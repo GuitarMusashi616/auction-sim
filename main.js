@@ -259,7 +259,7 @@ function workshop() {
 function world() {
   const crafting = page === 1
   const sub = crafting
-    ? `<div class="dock">${btn('wing', 'Craftsmen', 0, false, !wing ? 'active' : '')}${btn('wing', 'Mystics & cloth', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
+    ? `<div class="dock">${btn('wing', 'Cooking · Blacksmithing · Engineering', 0, false, !wing ? 'active' : '')}${btn('wing', 'Tailoring · Alchemy · Enchanting', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
     : ''
   const content = faces[scene()]
     ? people() + sub
@@ -284,11 +284,9 @@ function dialogue() {
   if (page === 1) {
     const skill = s.skills[j],
       rank = skill ? skill.rank + 1 : 0
-    const locked =
-      !skill &&
-      ((j >= 4 && slots(s) < 3) || Object.keys(s.skills).length >= slots(s))
+    const locked = !skill && Object.keys(s.skills).length >= slots(s)
     options = locked
-      ? '<p>Unlock more trades with every four crafts or new dungeon cleared. Alchemy and enchanting open at three slots.</p>'
+      ? '<p>Unlock more trades with every four crafts or new dungeon cleared.</p>'
       : rank < 5
         ? action(
             'train',
