@@ -1,7 +1,8 @@
 import {log} from './core.js'
 import {initMarket,tickMarket,forecast} from './market.js'
 import * as exchange from './market-ui.js'
-const pages={'Auction House':exchange}
+import * as workshop from './workshop.js'
+const pages={'Auction House':exchange, Workshop:workshop}
 const key='ember-exchange-v1'
 let page='Auction House',timer,s
 const $=selector=>document.querySelector(selector)
@@ -36,6 +37,7 @@ document.addEventListener('click',event=>{
  let message
  if(a==='help'){
   $('dialog').innerHTML=`<div class="row"><h2>Merchant’s handbook</h2><form method="dialog"><button>Close</button></form></div>
+  <p>Try buying two iron ore and one coal. Craft an iron sword in the Workshop, then click the sword to find a buyer. Check bids before spending.</p>
   <p>Buy from the lowest ask, sell to the highest bid. The chart tracks daily trade prices, using estimates on quiet days.</p>
   <p>Limit orders hold your goods or gold for five days. A bigger bid can draw prospectors away from other materials. Watch the next event for clues about what to stockpile.</p>
   <p>Next day settles trades and refreshes the town. Progress saves in this browser.</p>
