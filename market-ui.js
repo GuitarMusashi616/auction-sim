@@ -95,6 +95,30 @@ function depth(s, direction) {
     ${[...levels].slice(0,3).map(([price,qty]) => `<div class="ex-flex" style="--depth:${100*qty/max}%"><b>${money(price)}</b>${qty}</div>`).join('') || '<span class="muted">No orders</span>'}</div>`
 }
 
+function marketActivity(s) {
+  const { agents, gathered } = s.market
+  const material = ITEMS[selected].type === 'Material'
+  const buyers = book(s,selected,'buy')
+  const sellers = book(s,selected,'sell')
+  const supply = material ? gathered[selected] :
+    agents.filter(a => a.role === 'Artisan' && a.product === selected).length
+  const demand = material ? buyers.reduce((n,o) => n + o.qty, 0) :
+    agents.filter(a => a.role === 'Adventurer' && a.need === selected && !count(a,selected)).length
+  const tip = material ? 'Higher and larger buy orders draw gatherers to this resource on their next trip.' :
+    forecast(s).now.items.includes(selected) ? 'Today’s event raises the chance that adventurers seek this item and pay more for it.' :
+    'Adventurers may seek an item before they can afford to bid. Unsold stock pushes artisans to cut prices.'
+  const leaders = [buyers[0] && `Top bid · ${buyers[0].owner}`, sellers[0] && `Best ask · ${sellers[0].owner}`].filter(Boolean)
+  return `<div class="ex-activity">
+    <h3>Supply &amp; demand</h3>
+    <div class="ex-flex">
+      <span><b>${supply}</b> ${material ? 'gathered today' : 'rival artisans'}</span>
+      <span><b>${demand}</b> ${material ? 'units on funded bids' : 'companies seeking'}</span>
+    </div>
+    <div class="ex-note muted">${tip}</div>
+    ${leaders.length ? `<div class="ex-flex gold">${leaders.map(line=>`<span>${line}</span>`).join('')}</div>` : ''}
+  </div>`
+}
+
 function ticket(s) {
   const item = ITEMS[selected]
   const history = s.market.history[selected]
@@ -114,6 +138,7 @@ function ticket(s) {
     <label id="ex-price" ${mode==='instant'?'hidden':''}>Limit price per item (gold)<input id="ex-limit" type="number" value="${limit || item.base}" min="1" max="9999"></label>
     <div id="ex-receipt" aria-live="polite">${receipt(s)}</div>
     <div class="ex-depth"><h3>Order book</h3><div>${depth(s,'buy')}${depth(s,'sell')}</div></div>
+    ${marketActivity(s)}
   </section>`
 }
 
