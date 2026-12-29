@@ -45,13 +45,7 @@ const merchant = {
     ['troll', 'plate', '793330', 'Sword'],
   ],
 }
-const party = [
-  ['orc', 'plate', '80281e', 'Sword'],
-  ['troll', 'robe', '247881', 'Staff'],
-  ['elf', 'coat', '547544', 'Bow'],
-  ['smith', 'plate', '2f5685', 'Hammer'],
-  ['sage', 'robe', '7b449e', 'Staff'],
-  ['cook', 'coat', '722937', 'Dagger'],
+const monsters = [
   ['fiend', 'coat', '802514', 'Dagger'],
   ['Wolf'],
   ['troll', 'plate', '383044', 'Sword'],
@@ -96,6 +90,7 @@ function surface(dye, wood) {
       side: T.DoubleSide,
       roughness: wood ? 0.84 : 0.63,
     })
+    const plain = dye === '947654'
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.grain = { value: noise }
       shader.uniforms.tint = { value: new T.Color('#' + (dye || 'ffffff')) }
@@ -112,6 +107,7 @@ function surface(dye, wood) {
           `#include <color_fragment>
  vec3 c=diffuseColor.rgb;
  ${dye ? 'if(c.b>c.r*3.3 && c.b>c.g*2.5) c=tint*c.b*2.0;' : ''}
+ ${plain ? 'if(c.r>.23 || c.g>c.r*1.2)c=vec3(.22,.14,.081);' : ''}
  vec2 st=vec2(localPoint.x+.53*localPoint.z,localPoint.y+.78*localPoint.z);
  float grit=texture2D(grain,st*1.48).r-.5;
  float broad=texture2D(grain,st*.046).r-.5;
@@ -128,7 +124,7 @@ function surface(dye, wood) {
  `,
         )
     }
-    mat.customProgramCacheKey = () => String(wood) + Boolean(dye)
+    mat.customProgramCacheKey = () => String(wood) + Boolean(dye) + plain
     return mat
   })
 }
@@ -273,9 +269,248 @@ function fireplace(x, z) {
   light(x, 0.73, z + 0.54, 0xff6617, 6, 4.6, true)
   candles(x - 0.91, 2.436, z + 0.2, 0.83)
 }
-function actor(def, x, y, z, size, phase) {
-  const [face, outfit, dye, tool] = def
-  const rig = group(x, y, z, size)
+// Shared low-poly scenery and equipment parts.
+function part(root, shape, color, x, y, z, w, h, d) {
+  const geo = once(shape, () =>
+    ({
+      box: () => new T.BoxGeometry(),
+      rock: () => new T.IcosahedronGeometry(1, 0),
+      cone: () => new T.CylinderGeometry(0, 1, 1, 9),
+      tube: () => new T.CylinderGeometry(1, 1, 1, 12),
+      arc: () => new T.TorusGeometry(1, 0.048, 5, 32, 2.5),
+    })[shape](),
+  )
+  const mat = once(
+    'paint' + color,
+    () =>
+      new T.MeshStandardMaterial({ color, flatShading: true, roughness: 0.76 }),
+  )
+  const o = put(root, new T.Mesh(geo, mat), x, y, z)
+  o.scale.set(w, h, d)
+  o.castShadow = o.receiveShadow = true
+  return o
+}
+function terrace(room) {
+  const market = room === 'market',
+    dusk = room === 'masters'
+  const green = dusk ? 0x256571 : market ? 0x77a343 : 0x417c4c
+  part(stage, 'box', green, 0, -0.24, -7, 64, 0.42, 44)
+  part(stage, 'tube', market ? 0xd4aa74 : 0x8b8984, 0, -0.08, 0, 5, 0.16, 5)
+  for (let i = 0; i < 15; i++) {
+    const x = (i - 7) * 3.2,
+      z = -16 - Math.cos(i) * 4,
+      h = 4 + Math.sin(i * 7) * 2
+    part(
+      stage,
+      'cone',
+      dusk ? 0x54558f : 0x779bb0,
+      x,
+      h * 0.35,
+      z,
+      5,
+      h * 1.8,
+      5,
+    )
+    part(stage, 'cone', 0xeeeef9, x, h * 1.025, z, 1.26, h * 0.45, 1.26)
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = (i - 10.5) * 1.35,
+      z = -7 + 2 * Math.cos(i * 9)
+    const h = 2.4 + 1.1 * Math.sin(5 * i)
+    part(stage, 'tube', 0x643f2a, x, h / 2, z, 0.16, h, 0.16)
+    if (market || dusk) {
+      for (let j = 0; j < 3; j++)
+        part(
+          stage,
+          'rock',
+          j === 1 ? green : dusk ? 0x634c9e : 0xb2bf43,
+          x + Math.cos(j * 3) * 0.6,
+          h + j * 0.48,
+          z + 0.4 * Math.sin(j),
+          1.4,
+          1.3,
+          1.24,
+        )
+    } else
+      for (let j = 0; j < 3; j++)
+        part(
+          stage,
+          'cone',
+          j === 1 ? green : 0x285446,
+          x,
+          h * (0.6 + j * 0.42),
+          z,
+          1.25 - j * 0.23,
+          h * 0.93,
+          1.25 - j * 0.23,
+        )
+    part(stage, 'rock', green, x, 0.35, z + 2, 1.1, 0.75, 0.95)
+  }
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = k * (0.55 + i * 1.18)
+      part(stage, 'box', 0x91857b, x, 0.33, -3.55, 1.16, 0.7, 0.52)
+      part(stage, 'box', 0xc6b39a, x, 0.72, -3.55, 1.18, 0.1, 0.64)
+    }
+    mesh('Cask', k * 3, 0, -1)
+    if (market) {
+      part(stage, 'tube', 0x854226, k * 2.66, 1.62, -1.88, 0.084, 3.3, 0.084)
+      mesh('Table', k * 2.25, 0, -2.42, 0.9)
+      mesh('Fruit', k * 2.25, 0.89, -2.42, 0.85)
+    } else {
+      mesh('Standard', k * 3.16, 0, -2.44, 0.85)
+      mesh('Altar', k * 2.07, 0, -2.31, 0.92)
+      if (dusk) glow(stage, k * 2.07, 1.22, -2.31, 1.5, 1.5, 0xb48aff)
+      else fire(stage, k * 2.07, 0.96, -2.31, 3)
+    }
+  }
+  if (dusk)
+    for (let i = 0; i < 30; i++) {
+      const spark = glow(
+        stage,
+        Math.cos(i * 8) * 4,
+        1,
+        -1 - (i % 3),
+        0.12,
+        0.12,
+        0x80ffff,
+      )
+      updates.push(
+        (t) => (spark.position.y = 1.55 + 1.4 * Math.sin(t * 0.55 + i * 7)),
+      )
+    }
+}
+const faces = ['orc', 'troll', 'elf', 'smith', 'sage', 'cook']
+function outfitFor(m) {
+  const [outfit, dye] = {
+    robe: ['robe', '862887'],
+    vest: ['coat', '5953c8'],
+    shield: ['plate', '718091'],
+    mail: ['plate', '28bcea'],
+    shell: ['plate', 'c17b2a'],
+  }[m.armor] || ['coat', '947654']
+  return [faces[m.type], outfit, dye, m.weapon, m]
+}
+function accessories(m, torso, skull) {
+  if (m.head)
+    for (const k of [-1, 1]) {
+      part(
+        skull,
+        'tube',
+        0xe5ad40,
+        k * 0.094,
+        0.231,
+        0.174,
+        0.091,
+        0.062,
+        0.091,
+      ).rotation.x = Math.PI / 2
+      part(
+        skull,
+        'tube',
+        0x28ccff,
+        k * 0.094,
+        0.231,
+        0.21,
+        0.067,
+        0.015,
+        0.067,
+      ).rotation.x = Math.PI / 2
+    }
+  if (m.back) {
+    const pack = m.back === 'pack',
+      color = pack ? 0xa75523 : m.back === 'cloak' ? 0x318054 : 0x38a3dc
+    for (const k of [-1, 1]) {
+      part(torso, 'rock', color, k * 0.31, 1.36, 0, 0.19, 0.112, 0.24)
+      part(torso, 'rock', 0xffbd53, k * 0.258, 1.34, 0.2, 0.06, 0.06, 0.04)
+    }
+    if (pack) {
+      part(torso, 'box', color, 0, 1.09, -0.31, 0.66, 0.7, 0.28)
+      part(
+        torso,
+        'tube',
+        0xcda065,
+        0,
+        1.48,
+        -0.29,
+        0.116,
+        0.84,
+        0.116,
+      ).rotation.z = Math.PI / 2
+    } else
+      for (let i = -3; i <= 3; i++) {
+        const fold = part(
+          torso,
+          'box',
+          color,
+          i * 0.132,
+          0.84,
+          -0.342,
+          0.146,
+          1.23,
+          0.068,
+        )
+        fold.rotation.x = 0.285
+        fold.rotation.z = i * 0.052
+      }
+  }
+  if (m.armor) {
+    const color = {
+      mail: 0x55dfff,
+      shell: 0xdd882a,
+      shield: 0xbac6d8,
+      robe: 0xf461ab,
+      vest: 0xb398ff,
+    }[m.armor]
+    part(torso, 'rock', color, 0, 1.24, 0.225, 0.115, 0.15, 0.058)
+    for (const k of [-1, 1])
+      part(
+        torso,
+        'box',
+        color,
+        k * 0.152,
+        1.16,
+        0.196,
+        0.052,
+        0.35,
+        0.046,
+      ).rotation.z = k * 0.46
+  }
+  if (m.enchant) glow(torso, -0.46, 1.24, 0.53, 0.72, 0.87, 0xb079ff)
+}
+function weapon(arm, id) {
+  const prop = group(0.02, -0.517, 0.416, 1, arm)
+  if (id === 'blade' || id === 'cleaver') {
+    mesh('Sword', 0, 0, 0, id === 'blade' ? 0.8 : 1.1, prop)
+    if (id === 'cleaver')
+      part(prop, 'box', 0xffba44, 0, 0.67, 0, 0.05, 0.88, 0.09)
+  } else if (id === 'axe') {
+    part(prop, 'tube', 0x87421c, 0, 0.22, 0, 0.036, 1, 0.036)
+    part(prop, 'rock', 0xc1d3e1, 0.132, 0.553, 0, 0.297, 0.221, 0.064)
+    part(prop, 'box', 0xe3ae41, 0, 0.56, 0, 0.108, 0.245, 0.102)
+  } else {
+    const r = id === 'cannon' ? 0.123 : 0.063,
+      len = id === 'bolt' ? 0.39 : 0.86
+    part(prop, 'box', 0x995323, 0, 0.02, 0, 0.109, 0.33, 0.105)
+    part(prop, 'tube', 0x505f6d, 0, 0.144, len * 0.28, r, len, r).rotation.x =
+      Math.PI / 2
+    part(
+      prop,
+      'tube',
+      0xf3af3d,
+      0,
+      0.144,
+      len * 0.73,
+      r * 1.2,
+      0.081,
+      r * 1.2,
+    ).rotation.x = Math.PI / 2
+  }
+  return prop
+}
+function actor(def, x, y, z, size, phase, root = stage) {
+  const [face, outfit, dye, tool, member] = def
+  const rig = group(x, y, z, size, root)
   shadow(rig, 0, 0.013, 0, 1.8, 1.1)
   if (!outfit) {
     const beast = mesh(face, 0, 0, 0, 1, rig)
@@ -299,21 +534,23 @@ function actor(def, x, y, z, size, phase) {
   )
   mesh(face, 0, 0, 0, 1, skull)
   const eyes = mesh(face + 'Eyes', 0, 0, 0, 1, skull)
+  if (member) accessories(member, torso, skull)
   const arms = [-1, 1].map((k) => {
     const arm = group(k * 0.325, 1.347, 0, 1, torso)
     arm.scale.x = k
     mesh(outfit + 'Arm', 0, 0, 0, 1, arm, dye)
     if (k === -1 && tool) {
-      const prop = mesh(tool, 0.02, -0.517, 0.416, 1, arm)
+      const prop = member
+        ? weapon(arm, tool)
+        : mesh(tool, 0.02, -0.517, 0.416, 1, arm)
       prop.rotation.z = -0.282
       prop.rotation.x = 0.49
-      if (current.s.fight)
+      if (['bolt', 'rifle', 'cannon'].includes(tool)) prop.rotation.x = 0.39
+      else if (current.s.fight)
         updates.push((t) => {
           const angle = pulse(t, phase)
           prop.rotation.x =
-            tool === 'Bow' || tool === 'Staff'
-              ? 0.51 + 0.93 * angle
-              : 0.71 + 2.31 * angle
+            tool === 'Staff' ? 0.51 + 0.93 * angle : 0.71 + 2.31 * angle
         })
     }
     return arm
@@ -339,13 +576,23 @@ function actor(def, x, y, z, size, phase) {
       Math.min(0, Math.sin(moving * 0.53)) ** 4 * -0.35 -
       swing * 0.91
     arms[1].rotation.x = -0.12 + 0.055 * Math.cos(moving) + 0.12 * swing
+    if (['bolt', 'rifle', 'cannon'].includes(tool)) {
+      arms[0].rotation.x = -0.39 - 0.055 * swing
+      arms[0].position.z = -0.09 * swing
+    }
     arms[0].rotation.z = -0.117 - swing * 0.3
     arms[1].rotation.z = 0.118
   })
   return rig
 }
 function pulse(t, phase) {
-  return Math.sin(Math.PI * clamp((t - turnTime - phase * 0.03) / 0.54, 0, 1))
+  const f = current.s.fight
+  if (!f?.damage) return 0
+  if (phase === 3)
+    return f.hp
+      ? Math.sin(Math.PI * clamp((t - turnTime - 0.34) / 0.34, 0, 1))
+      : 0
+  return Math.sin(Math.PI * clamp((t - turnTime - phase * 0.046) / 0.46, 0, 1))
 }
 function interactive(rig, selector, height) {
   rig.userData.selector = selector
@@ -369,55 +616,48 @@ function residents(room) {
 }
 function interior(room, s) {
   const home = room === 'home',
-    guild = room === 'guild',
     auction = room === 'auction',
     market = room === 'market'
-  mesh('GreatHall')
-  if (!auction && !market) mesh('Carpet', 0, 0.014, 0.1, 1.23)
+  if (!home && !auction) terrace(room)
+  else mesh('GreatHall')
+  if (home) mesh('Carpet', 0, 0.014, 0.1, 1.23)
   if (market) mesh('Canopy', 0, 3.28, -1.87)
-  if (guild || home) {
+  if (home) {
     for (const k of [-1, 1]) {
       mesh('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
       mesh('Standard', k * 1.38, 0.32, -3.05, 0.77)
     }
   }
-  for (const k of [-1, 1]) {
-    const x = k * 1.42
-    if (!market) {
+  if (home || auction) {
+    for (const k of [-1, 1]) {
+      const x = k * 1.42
       mesh('Lantern', x, 2.548, -2.57)
       glow(stage, x, 2.55, -2.417, 1.25, 1.51, 0xff9623, 0.83)
       light(x, 2.58, -2.262, 0xff9a37, 1.37, 2.7, true)
     }
-  }
-  for (const k of [-1, 1]) {
-    const x = k * 2.62
-    mesh('Lancet', x, 0, -3.61)
-    mesh('Glass', x, 0, -3.61)
-    glow(stage, x, 2.42, -3.44, 3.6, 4.11, 0x629ddf, 0.39)
-    light(x, 2.9, -2.91, 0x67baff, 3, 5)
-    mesh('Cask', k * 3.89, 0, -1.55)
-    mesh('Cask', k * 3.48, 0, -0.67, 0.87)
-    mesh('Standard', k * 4.55, -0.67, -3.12, 0.97)
-    if (!home) mesh('Library', k * 3.97, 0, -2.7, 0.86).rotation.y = -k * 0.62
-    if (auction || market) {
-      mesh('Table', k * 2.8, 0, -2.23, 0.91)
-      for (let i = 0; i < 4; i++)
-        mesh(
-          market ? 'Potions' : 'Books',
-          k * (1.69 + i * 0.598),
-          0.891,
-          -2.1,
-          0.84 + i * 0.087,
-        )
-      candles(k * 2.59, 0.898, -1.682)
+    for (const k of [-1, 1]) {
+      const x = k * 2.62
+      mesh('Lancet', x, 0, -3.61)
+      mesh('Glass', x, 0, -3.61)
+      glow(stage, x, 2.42, -3.44, 3.6, 4.11, 0x629ddf, 0.39)
+      light(x, 2.9, -2.91, 0x67baff, 3, 5)
+      mesh('Cask', k * 3.89, 0, -1.55)
+      mesh('Cask', k * 3.48, 0, -0.67, 0.87)
+      mesh('Standard', k * 4.55, -0.67, -3.12, 0.97)
+      if (!home) mesh('Library', k * 3.97, 0, -2.7, 0.86).rotation.y = -k * 0.62
+      if (auction) {
+        mesh('Table', k * 2.8, 0, -2.23, 0.91)
+        for (let i = 0; i < 4; i++)
+          mesh('Books', k * (1.69 + i * 0.598), 0.891, -2.1, 0.84 + i * 0.087)
+        candles(k * 2.59, 0.898, -1.682)
+      }
     }
-  }
-  if (home || guild || room === 'trainers') fireplace(0, -3.06)
-  else {
-    if (market) mesh('Library', 0, 0, -3.14, 0.96)
-    else mesh('Standard', 0, -0.39, -3.23, 1.24)
-    mesh('Cask', -0.5, 0, -2.48)
-    mesh('Cask', 0.48, 0, -2.56, 0.88)
+    if (home) fireplace(0, -3.06)
+    else {
+      mesh('Standard', 0, -0.39, -3.23, 1.24)
+      mesh('Cask', -0.5, 0, -2.48)
+      mesh('Cask', 0.48, 0, -2.56, 0.88)
+    }
   }
   if (auction || market) {
     mesh('Counter', 0, 0, 0.956)
@@ -431,14 +671,6 @@ function interior(room, s) {
       mesh('Fruit', 1.779, 0.902, -2.19, 0.93)
     } else mesh('Books', 0.129, 1.092, 1.043, 0.674).rotation.y = 0.32
     if (auction) mesh('Crowns', -0.33, 1.092, 1.188)
-  } else if (guild) {
-    mesh('Table', 0, 0, 0.39, 1.29)
-    mesh('Runner', 0, 1.269, 0.39, 1.29)
-    for (let i = -1; i <= 1; i++)
-      mesh('Books', i * 1.294, 1.313, 0.51, 0.647).rotation.y = i * 0.234
-    candles(0, 1.32, 1.123, 0.71)
-    actor([...party[3].slice(0, 3), ''], -0.74, 0, -0.94, 1.14, 1)
-    actor([...party[2].slice(0, 3), ''], 0.74, 0, -1.03, 1.04, 2)
   } else if (home) {
     const keys = Object.keys(s.skills)
     keys.forEach((id, i) => {
@@ -531,22 +763,67 @@ function dungeon(s) {
     const x = fighting
       ? -1.17 - i * 0.68
       : (i - (s.team.length - 1) * 0.5) * 1.32
-    const def = [...party[m.type]]
-    if (m.armor) def[1] = 'plate'
-    if (m.weapon) def[3] = m.weapon === 'axe' ? 'Hammer' : 'Sword'
+    const def = outfitFor(m)
     const rig = actor(def, x, 0, fighting ? i * 0.61 - 0.32 : 0.61, 0.904, i)
     rig.rotation.y = fighting ? 1.1 : -x * 0.24
-    if (m.enchant) glow(rig, -0.46, 1.45, 0.71, 0.58, 0.85, 0xb079ff)
+
     if (!fighting) return
-    const ranged = ['Staff', 'Bow'].includes(def[3])
+    const ranged = ['bolt', 'rifle', 'cannon'].includes(def[3])
+    // Stagger the party's strikes, then give the surviving enemy a counterattack.
+    const arc = part(
+      stage,
+      'arc',
+      m.enchant ? 0xca84ff : 0xffcf65,
+      0.57,
+      1,
+      0.21,
+      0.66,
+      0.76,
+      0.44,
+    )
+    arc.castShadow = false
+    const sparks = Array.from({ length: 7 }, () =>
+      glow(stage, 0, 0, 0, 0.1, 0.1, ranged ? 0x69faff : 0xffb94c),
+    )
+    updates.push((t) => {
+      const age = t - turnTime - i * 0.046
+      const progress = clamp((age - 0.16) / 0.255, 0, 1)
+      const hit = m.hp > 0 && s.fight.damage && progress > 0 && progress < 1
+      arc.visible = !!hit && !ranged && !!m.weapon
+      arc.rotation.set(0.32, 0.6, 1.1 - progress * 2.9)
+      arc.scale.setScalar(0.39 + progress * 0.5)
+      sparks.forEach((spark, j) => {
+        spark.visible = !!hit
+        const a = j * 2.4 + i
+        spark.position.set(
+          0.9 + Math.cos(a) * progress * 0.82,
+          1.21 + Math.sin(a) * progress * 0.88 - progress * progress * 0.28,
+          0.23 + Math.sin(j) * progress * 0.4,
+        )
+        spark.scale.setScalar(0.23 * (1 - progress))
+      })
+      const counter =
+        s.fight.target === i && s.fight.hp
+          ? Math.sin(Math.PI * clamp((t - turnTime - 0.42) / 0.27, 0, 1))
+          : 0
+      if (m.hp > 0) {
+        rig.rotation.z = 0.28 * counter
+        rig.position.x -= counter * 0.28
+      }
+    })
     const shot = glow(stage, x, 1, 0, 0.4, 0.4, ranged ? 0x57dbff : 0xffc868)
     updates.push((t) => {
       const action = clamp((t - turnTime - i * 0.052) / 0.385, 0, 1)
-      const strike = m.hp > 0 ? pulse(t, i) : 0
-      rig.position.x = x + strike * (ranged ? 0.15 : 0.933 + i * 0.435)
-      rig.position.y = 0.062 * strike
+      const strike = m.hp > 0 && s.fight.damage ? pulse(t, i) : 0
+      rig.position.x = x + strike * (ranged ? 0.15 : 1.42 + i * 0.62)
+      rig.position.y = 0.11 * strike
+      rig.position.z = (i * 0.61 - 0.32) * (1 - 0.68 * strike)
       shot.visible =
-        m.hp > 0 && action > 0 && action < 1 && (ranged || action > 0.68)
+        m.hp > 0 &&
+        s.fight.damage > 0 &&
+        action > 0 &&
+        action < 1 &&
+        (ranged || action > 0.68)
       shot.position.set(
         ranged ? x + (1 - x) * action : 0.48,
         1 + Math.sin(action * Math.PI) * 0.23,
@@ -554,14 +831,14 @@ function dungeon(s) {
       )
       shot.scale.setScalar(0.52 * Math.sin(action * Math.PI))
 
-      rig.rotation.z = m.hp <= 0 ? 1.55 : 0
+      if (m.hp <= 0) rig.rotation.z = 1.55
       if (m.hp <= 0) rig.position.y = 0.184
     })
   })
   if (fighting) {
     const f = s.fight
     const foe = actor(
-      party[f.type],
+      monsters[f.type - 6],
       1.484,
       0,
       0,
@@ -581,8 +858,18 @@ function dungeon(s) {
           0xff550f,
         )
     updates.push((t) => {
-      foe.position.x = 1.484 - pulse(t, 5) * 0.81
-      foe.rotation.z = f.hp ? -0.063 * pulse(t, 0) : -1.41
+      const age = t - turnTime
+      const recoil = f.damage
+        ? Math.sin(Math.PI * clamp((age - 0.19) / 0.22, 0, 1))
+        : 0
+      const counter =
+        f.hp && f.hit ? Math.sin(Math.PI * clamp((age - 0.34) / 0.34, 0, 1)) : 0
+      const fall = f.hp ? 0 : clamp((age - 0.27) / 0.36, 0, 1)
+      foe.position.x =
+        1.484 + recoil * 0.24 - counter * (1.5 + (f.target || 0) * 0.62)
+      foe.position.z = counter * ((f.target || 0) * 0.61 - 0.32)
+      foe.rotation.z = -0.21 * recoil + 0.22 * counter - 1.48 * fall * fall
+      foe.position.y = 0.22 * fall
     })
   }
 }
@@ -597,6 +884,18 @@ function build() {
   stage.background = new T.Color(outside ? 0x111a37 : 0x2c1917)
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
   stage.add(new T.HemisphereLight(0xc2c8f4, 0x965136, 0.79))
+  if (['trainers', 'market', 'masters'].includes(room)) {
+    const dusk = room === 'masters'
+    stage.background = new T.Color(dusk ? 0x63579a : 0xa9def9)
+    stage.fog = new T.FogExp2(dusk ? 0x9680bb : 0xc5e4ed, 0.054)
+    stage.add(
+      new T.HemisphereLight(
+        dusk ? 0x9377ff : 0xeaffff,
+        0xb5a061,
+        dusk ? 0.9 : 1.49,
+      ),
+    )
+  }
   const key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
   key.castShadow = true
   Object.assign(key.shadow.camera, {
@@ -613,7 +912,7 @@ function build() {
   light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
   light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
   // Slowly drifting embers catch the light close to the fire or portal.
-  if (outside || room === 'home' || room === 'trainers' || room === 'guild') {
+  if (outside || room === 'home' || room === 'trainers') {
     for (let i = 0; i < 22; i++) {
       const ember = glow(
         stage,
@@ -641,24 +940,20 @@ function build() {
 const portraits = new Map()
 function paintCards() {
   for (const el of document.querySelectorAll('[data-hero]')) {
-    const id = Number(el.dataset.hero)
+    const id = el.dataset.hero
     if (!portraits.has(id)) {
       const card = new T.Scene(),
-        cam = new T.PerspectiveCamera(29, 1, 0.05, 4)
+        cam = new T.PerspectiveCamera(32, 1, 0.05, 7)
       card.background = new T.Color(0x282223)
       card.add(new T.HemisphereLight(0xffebd4, 0x987565, 1.85))
       put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
       put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
-      const [face, outfit, dye] = party[id]
-      const bust = group(0, 0, 0, 1, card)
-      mesh(face, 0, 1.47, 0, 1, bust)
-      mesh(face + 'Eyes', 0, 1.47, 0, 1, bust)
-      mesh(outfit, 0, 0, 0, 1, bust, dye)
-      for (const k of [-1, 1])
-        mesh(outfit + 'Arm', 0.325 * k, 1.347, 0, 1, bust, dye).scale.x = k
-      bust.rotation.y = 0.26
-      cam.position.set(0, 1.74, 1.46)
-      cam.lookAt(0, 1.657, 0)
+      const before = updates.length
+      const bust = actor(outfitFor(JSON.parse(id)), 0, 0, 0, 1, 0, card)
+      updates.splice(before)
+      bust.rotation.y = 0.38
+      cam.position.set(0, 1.43, 3.64)
+      cam.lookAt(0, 1.02, 0)
       const size = 160 / renderer.getPixelRatio()
       renderer.setViewport(0, 0, size, size)
       renderer.render(card, cam)
@@ -667,6 +962,7 @@ function paintCards() {
       copy
         .getContext('2d')
         .drawImage(canvas, 0, canvas.height - 160, 160, 160, 0, 0, 160, 160)
+      if (portraits.size >= 64) portraits.clear()
       portraits.set(id, copy)
       renderer.setViewport(0, 0, innerWidth, innerHeight)
     }
@@ -683,7 +979,14 @@ function sync() {
       : null,
     room === 'portal'
       ? [
-          s.team.map((m) => [m.type, m.armor, m.enchant, m.weapon]),
+          s.team.map((m) => [
+            m.type,
+            m.head,
+            m.back,
+            m.armor,
+            m.enchant,
+            m.weapon,
+          ]),
           s.fight?.type,
         ]
       : null,

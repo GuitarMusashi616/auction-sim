@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  start,
+  syncMarket,
+  purchase,
+  capacity,
+  setVolume,
+  list,
+} from './town.js'
+import { attack, health, hire, equip, dismiss, equipment } from './combat.js'
+import { ids } from './crafts.js'
+import { picture } from './art.js'
+
+test('every item has its own illustration', () => {
+  const images = ids.map(picture)
+  assert.ok(
+    images.every((svg) => !svg.includes('undefined') && svg.includes('<path')),
+  )
+  assert.equal(new Set(images).size, ids.length)
+})
+test('depleted material, gear and rare lots take 10, 15 and 30 minutes to fully recover', () => {
+  const s = start(0)
+  s.gold = 1e7
+  for (const [id, minutes] of [
+    ['grain', 10],
+    ['blade', 15],
+    ['crystal', 30],
+  ]) {
+    const lots = () => s.lots.filter((l) => l.id === id)
+    const cap = capacity(s, id)
+    for (const l of lots()) purchase(s, l.key, 0, true)
+    assert.equal(lots().length, 0)
+    const end = s.updated + minutes * 60000
+    syncMarket(s, end - 1)
+    assert.equal(lots().length, cap - 1)
+    syncMarket(s, end)
+    assert.equal(lots().length, cap)
+  }
+})
+test('market settings preserve escrow, settle once, scale restock and survive reload', () => {
+  const s = start(0)
+  const lot = s.lots.filter((l) => l.id === 'grain').at(-1)
+  purchase(s, lot.key, lot.buy - 1)
+  setVolume(s, 0.5)
+  assert.equal(s.lots.filter((l) => l.id === 'grain').length, 3)
+  assert.ok(s.lots.includes(lot))
+  s.speed = 2
+  syncMarket(s, 29999)
+  assert.equal(s.inv.grain, undefined)
+  const resumed = JSON.parse(JSON.stringify(s))
+  assert.equal(syncMarket(resumed, 30000).results.length, 1)
+  assert.equal(resumed.inv.grain, lot.qty)
+  assert.equal(syncMarket(resumed, 30000).results.length, 0)
+  list(resumed, 'grain', 1, 1, 2)
+  const gold = resumed.gold
+  setVolume(resumed, 2)
+  syncMarket(resumed, 86400000)
+  assert.equal(resumed.gold, gold + 2)
+  assert.equal(resumed.lots.filter((l) => l.id === 'grain').length, 12)
+})
+test('fresh recruits fight barehanded and return every equipped item when dismissed', () => {
+  const s = start()
+  hire(s, 0)
+  const m = s.team[0],
+    hp = health(m)
+  assert.ok(equipment.every((slot) => !m[slot]))
+  assert.equal(attack(m), 1)
+  const kit = ['blade', 'mail', 'goggles', 'pack', 'star']
+  for (const id of kit) {
+    s.inv[id] = 1
+    equip(s, 0, id)
+  }
+  assert.ok(attack(m) > 10)
+  assert.ok(health(m) > hp + 100)
+  assert.ok(equipment.every((slot) => m[slot]))
+  dismiss(s, 0)
+  assert.ok(kit.every((id) => s.inv[id] === 1))
+})

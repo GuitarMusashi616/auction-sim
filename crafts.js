@@ -101,6 +101,8 @@ lines.forEach((line, j) =>
     plans[id] = { id, inputs, j, rank, level: gates[rank] }
   }),
 )
+goods.goggles.slot = 'head'
+for (const id of ['pack', 'cloak', 'mantle']) goods[id].slot = 'back'
 export const ids = Object.keys(goods)
 export const held = (s) => ids.filter((id) => count(s, id) > 0)
 export const slots = (s) =>

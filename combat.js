@@ -40,7 +40,7 @@ export function hire(s, i) {
   s.team.push(m)
   recruit(s)
 }
-const equipment = ['weapon', 'armor', 'enchant']
+export const equipment = ['weapon', 'head', 'armor', 'back', 'enchant']
 export function equip(s, i, id) {
   const m = s.team[i],
     slot = goods[id]?.slot
@@ -61,17 +61,27 @@ export function dismiss(s, i) {
 }
 const power = (id) => goods[id]?.power || 0
 export const attack = (m) =>
-  5 +
-  Math.floor(m.lv * 0.65) +
-  power(m.weapon) +
-  power(m.enchant) +
-  ([2, 4, 5].includes(m.type) ? 2 : 0)
+  !m.weapon
+    ? 1 + Math.floor(m.lv / 10) + power(m.enchant)
+    : 5 +
+      Math.floor(m.lv * 0.65) +
+      power(m.weapon) +
+      power(m.enchant) +
+      ([2, 4, 5].includes(m.type) ? 2 : 0)
 export const health = (m) =>
-  24 + m.lv * 3 + power(m.armor) + ([0, 3].includes(m.type) ? 9 : 0)
+  24 +
+  m.lv * 3 +
+  power(m.armor) +
+  power(m.head) +
+  power(m.back) +
+  ([0, 3].includes(m.type) ? 9 : 0)
 function spawn(s, wave) {
   const hp = Math.round([32, 48, 69, 106][wave] * (1 + s.dungeon * 0.65))
   Object.assign(s.fight, {
     wave,
+    damage: 0,
+    target: null,
+    hit: 0,
     hp,
     max: hp,
     type: wave === 3 ? 11 : 6 + ((s.dungeon + wave) % 5),
@@ -136,7 +146,7 @@ export function step(s) {
     const id = pool[Math.floor(rand(s) * pool.length)]
     const n = f.wave === 3 ? 1 : 2 + s.dungeon
     add(s, id, n)
-    f.loot.push(n + ' × ' + goods[id].name)
+    f.loot.push({ id, qty: n })
     const gold = (f.wave + 1) * (150 + s.dungeon * 90)
     f.gold += gold
     s.gold += gold
