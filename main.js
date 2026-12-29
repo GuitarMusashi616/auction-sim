@@ -23,13 +23,18 @@ function notify(text){
  $('#toast').textContent=text
  timer=setTimeout(()=>$('#toast').textContent='',4200)
 }
+function canWork(){
+ return s.gold<15 && !s.workshop.spent && !s.market.orders.some(o=>o.owner==='You' && o.side==='buy')
+}
 function render(){
  const {now,next,days}=forecast(s)
  $('nav').innerHTML=Object.keys(pages).map(name=>`<button data-action="tab" data-name="${name}" class="${page===name?'active':''}">${name}</button>`).join('')
  $('#clock').innerHTML=`<b class="gold">◉ ${s.gold}g</b> Day ${s.day} <button data-action="next" class="primary">Next day →</button><button data-action="help" aria-label="Game guide">?</button>`
  $('#hero').innerHTML=`<div><small>EMBERFALL &nbsp; / &nbsp; MERCHANT GUILD</small><h1>${page}</h1></div>
  <div id="forecast"><b class="gold">${now.name}</b> &nbsp; ${now.text}<br><span class="muted">In ${days} day${days===1?'':'s'} · ${next.name} — ${next.text}</span></div>`
- $('#view').innerHTML=pages[page].render(s)
+ const hint=canWork() ? '<div class="panel row reminder">Short on gold? Spend today unloading caravans. <button data-action="labor">Work a day · +8g</button></div>'
+  : page==='Auction House' && s.day===1 && !s.workshop.spent ? '<div class="row reminder"><span class="gold">First trade</span> Check the sword bid, then buy its ingredients in the workshop. <button data-action="tab" data-name="Workshop">View recipes →</button></div>' : ''
+ $('#view').innerHTML=hint+pages[page].render(s)
  try{localStorage.setItem(key,JSON.stringify(s))}catch{notify('Storage unavailable. Progress is temporary.')}
 }
 document.addEventListener('click',event=>{
@@ -42,6 +47,8 @@ document.addEventListener('click',event=>{
   <p>Try buying two iron ore and one coal. Craft an iron sword in the Workshop, then click the sword to find a buyer. Check bids before spending.</p>
   <p>Buy from the lowest ask, sell to the highest bid. The chart tracks daily trade prices, using estimates on quiet days.</p>
   <p>Limit orders hold your goods or gold for five days. A bigger bid can draw prospectors away from other materials. Watch the next event for clues about what to stockpile.</p>
+  <p>Artisans keep their skills. Mercenaries can die and lose their gear. Choose equipment to suit the destination. Complete all five milestones under Guild to earn your charter.</p>
+  <p>Below 15g with no pending buy orders, you can trade a fresh workday for 8g.</p>
   <p>Next day settles trades and refreshes the town. Progress saves in this browser.</p>
   <button data-action="reset">Start over</button>`
   $('dialog').showModal()
@@ -57,15 +64,20 @@ document.addEventListener('click',event=>{
   page='Auction House'
   window.scrollTo(0,0)
   if(matchMedia('(max-width:880px)').matches)requestAnimationFrame(()=>$('.ex-ticket').scrollIntoView())
- }else if(a==='next'){
+ }else if(a==='next'||a==='labor'){
+  if(a==='labor'){
+   if(!canWork())return
+   s.gold+=8
+   log(s,'Caravan shift paid 8g.')
+  }
   s.day++
   const last=s.log[0]
   tickMarket(s)
   for(const feature of Object.values(pages))feature.tick?.(s)
-  message=s.log[0]!==last?s.log[0]:'Day '+s.day+' · New listings arrived.'
+  message=a==='labor'?'Caravan shift paid 8g.':s.log[0]!==last?s.log[0]:'Day '+s.day+' · New listings arrived.'
  }else{
   message=pages[page].act(s,a,d)
-  if(message && a==='market-trade')log(s,message)
+  if(message && ['market-trade','craft','learn','hire-artisan','send'].includes(a))log(s,message)
  }
  render()
  if(message)notify(message)
