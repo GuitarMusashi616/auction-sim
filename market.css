@@ -90,3 +90,9 @@
 .ex-market button.ex-item:hover:enabled{filter:none}
 .ex-market .ex-list tr:hover .ex-item{color:var(--gold)}
 .ex-form select,#ex-limit,.ex-step{color:var(--text)}
+.ex-activity{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.ex-activity h3{margin-bottom:6px}
+.ex-activity .ex-flex{flex-wrap:wrap;gap:3px 10px}
+.ex-activity b{font-size:16px;color:var(--good)}
+.ex-activity .ex-note{margin-top:5px}
+.ex-activity .gold{font-size:12px;margin-top:7px}
