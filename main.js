@@ -3,7 +3,8 @@ import {initMarket,tickMarket,forecast} from './market.js'
 import * as exchange from './market-ui.js'
 import * as workshop from './workshop.js'
 import * as raids from './raids.js'
-const pages={'Auction House':exchange, Workshop:workshop, Expeditions:raids}
+import * as guild from './guild.js'
+const pages={'Auction House':exchange, Workshop:workshop, Expeditions:raids, Guild:guild}
 const key='ember-exchange-v1'
 let page='Auction House',timer,s
 const $=selector=>document.querySelector(selector)
