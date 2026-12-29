@@ -6,10 +6,12 @@ A single-player fantasy trading and crafting game with five destinations with re
 
 ## Getting started
 
-- Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 5. Select a character or station by clicking the model or its name.
+- Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 5. Right-click or press Escape to clear a selection or step back. Select a character or station by clicking the model or its name.
 
 - Click a character to talk. Start with two professions. Pippa teaches cooking and Brom teaches blacksmithing. Tailoring is in the second wing.
-- Visit Ivy for grain and wild herb. Click the workshop cauldron to make stew. Return to Pippa at level 2 to train Apprentice and buy the next recipe.
+- Buy the stew recipe from Pippa and visit Ivy for grain and wild herb. Click the workshop cauldron to cook. Only learned recipes appear at stations.
+- Each rank offers four paid recipes. Two are available immediately and two unlock after 15 and 30 more skill points. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
+- Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
 - Every four completed crafts or new dungeon tier unlocks a profession slot, using the higher of those two totals. Alchemy and enchanting open at three slots.
 - Press B to open your backpack. Prepare one meal and two potions before combat. Food buffs the entire party. Health potions trigger when someone falls below 55% health. Mana adds damage to the next attack.
 - A party holds three mercenaries. Recruits start unarmed. Select Equip to fill weapon, head, chest, back and rune slots. Fallen mercenaries leave damaged gear. Repair it at Tarn’s counter or at your forge. Each fight awards loot immediately, even if the party later falls.
@@ -25,7 +27,7 @@ The new campaign uses the browser key `ember-exchange-v2`. The original save is 
 
 ## Graphics
 
-The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js, Meshopt and the Lucide icons into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
+The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js and Meshopt into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
 
 The [Blender sources](models/) generate four mesh libraries. Use a fresh background Blender 5.3 process for each script. They clear the current scene. Copy the Python sources into an empty working directory and run the following there, with Blender on your path.
 
