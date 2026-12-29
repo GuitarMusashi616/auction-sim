@@ -82,7 +82,6 @@ test('losing bids refunded, winning bids and sales settle once', () => {
 test('profession slots, timed casts, rank gates, study and gray recipes', () => {
   const s = start()
   assert.deepEqual(s.skills, {})
-  train(s, 4)
   train(s, 0)
   train(s, 1)
   train(s, 2)
@@ -248,4 +247,29 @@ test('unaffordable lessons and promotions leave coins and skills unchanged', () 
   assert.equal(s.skills[0].rank, 0)
   assert.deepEqual(s.known, [])
   assert.equal(s.gold, rankFees[1] - 1)
+})
+
+test('Alchemy and Enchanting can fill both starting slots and craft at their stations', () => {
+  const s = start()
+  train(s, 4)
+  train(s, 5)
+  train(s, 1)
+  assert.deepEqual(Object.keys(s.skills), ['4', '5'])
+  add(s, 'herb', 3)
+  add(s, 'ore', 1)
+  for (const [j, id] of [
+    [4, 'tea'],
+    [5, 'rune'],
+  ]) {
+    assert.equal(visiblePlans(s, j, true).length, 4)
+    study(s, id)
+    assert.deepEqual(
+      visiblePlans(s, j, false).map((p) => p.id),
+      [id],
+    )
+    cast(s, id, 0)
+    finish(s, 4000)
+    assert.equal(s.inv[id], 1)
+    assert.equal(s.skills[j].level, 2)
+  }
 })

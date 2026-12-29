@@ -310,14 +310,77 @@ function archway(x, y, z, r, color, width) {
     ).rotation.z = a
   }
 }
+// The same elliptical profile defines the ceiling and the ribs on each pair
+// of capitals. Each section spans the chord between consecutive points.
+function vaultedRoof() {
+  const spring = 3.12,
+    span = 3.75,
+    rise = 2.32
+  const sections = 18
+  const point = (i) => [
+    span * Math.cos((Math.PI * i) / sections),
+    spring + rise * Math.sin((Math.PI * i) / sections),
+  ]
+  for (let i = 0; i < sections; i++) {
+    const [x, y] = point(i),
+      [u, v] = point(i + 1)
+    const angle = Math.atan2(v - y, u - x)
+    const width = Math.hypot(u - x, v - y)
+    const course = (color, z, h, d, offset) => {
+      const block = part(
+        stage,
+        'box',
+        color,
+        (x + u) / 2,
+        (y + v) / 2,
+        z,
+        width + 0.028,
+        h,
+        d,
+      )
+      block.rotation.z = angle
+      block.translateY(offset)
+    }
+    course(i % 2 ? 0x535571 : 0x5c5d79, -1.48, 0.18, 8.25, -0.11)
+    for (const z of [-4.1, -1.6, 1.1]) {
+      course(stone, z, 0.22, 0.31, 0.085)
+      course(brass, z, 0.042, 0.095, 0.21)
+    }
+  }
+  for (const k of [-1, 1]) {
+    part(stage, 'box', stone, span * k, spring, -1.48, 0.61, 0.18, 8.25)
+    part(
+      stage,
+      'box',
+      brass,
+      span * k,
+      spring + 0.108,
+      -1.48,
+      0.64,
+      0.055,
+      8.25,
+    )
+    part(stage, 'box', 0x4c4958, k * 5.53, 3.29, -1.48, 3.46, 0.2, 8.25)
+  }
+  // Tie the rear arcade into the vault over the rose window.
+  part(stage, 'box', stone, 0, 5.14, -4.35, 10.64, 0.69, 0.46)
+  part(stage, 'box', brass, 0, 4.87, -4.35, 10.72, 0.08, 0.5)
+  light(0, 3.8, 0.15, 0xffd19a, 6, 5)
+}
 function castle(mystic) {
+  vaultedRoof()
   mesh('GreatHall', 0, 0, 0, 1.42)
   part(stage, 'box', 0x55546a, 0, -0.05, 0, 14, 0.105, 13)
   mesh('Carpet', 0, 0.012, 0.36, 1.42)
   const accent = mystic ? 0xbf85ff : 0x60caff
   for (const k of [-1, 1]) {
-    for (const z of [-4.3, -1.6, 1.1]) {
-      const x = k * (z === -4.3 ? 1.68 : 3.75)
+    for (const [distance, z] of [
+      [1.68, -4.35],
+      [5.16, -4.35],
+      [3.75, -1.6],
+      [3.75, 1.1],
+    ]) {
+      const x = k * distance
       part(stage, 'tube', stone, x, 1.46, z, 0.29, 2.92, 0.29)
       for (const [y, r, h, c] of [
         [0.18, 0.48, 0.36, stone],
@@ -328,8 +391,8 @@ function castle(mystic) {
       ])
         part(stage, 'tube', c, x, y, z, r, h, r)
     }
-    mesh('Standard', k * 1.68, -0.44, -3.93, 0.88)
-    mesh('Standard', k * 3.73, -0.8, -1.22, 1.1)
+    mesh('Standard', k * 1.68, -0.51, -3.93, 0.88)
+    mesh('Standard', k * 3.73, -0.89, -1.22, 1)
     mesh('Lancet', k * 3.49, -0.35, -5.1, 1.49)
     mesh('Glass', k * 3.49, -0.35, -5.1, 1.49)
     mesh('Altar', k * 2.86, 0, -1.87, 0.96)
@@ -369,6 +432,28 @@ function castle(mystic) {
   light(0, 3.4, -3.93, accent, 9, 5)
 }
 function countingHouse() {
+  // Oak canopy seated on the teller posts and the outer brass grilles.
+  part(stage, 'box', oak, 0, 3.095, 0.46, 6.64, 0.25, 0.42)
+  for (const [y, w, h, c] of [
+    [2.99, 6.68, 0.048, brass],
+    [3.21, 6.81, 0.09, 0x904626],
+    [3.28, 6.9, 0.045, brass],
+  ]) {
+    part(stage, 'box', c, 0, y, 0.49, w, h, 0.53)
+  }
+  part(stage, 'box', 0x44231d, 0, 3.34, -1.37, 6.84, 0.15, 4.18).rotation.x =
+    0.065
+  for (let i = -4; i <= 4; i++) {
+    const x = i * 0.79
+    part(stage, 'box', oak, x, 3.21, -1.41, 0.11, 0.19, 3.82).rotation.x = 0.065
+    part(stage, 'rock', brass, x, 3.103, 0.683, 0.052, 0.052, 0.03)
+  }
+  for (const k of [-1, 1]) {
+    part(stage, 'box', oak, k * 3.13, 2.01, 0.46, 0.17, 2.02, 0.22)
+    part(stage, 'box', oak, k * 3.13, 1.68, -2.42, 0.19, 3.36, 0.19)
+    light(k * 1.1, 2.53, 1.53, 0xffcb86, 1.65, 3.5)
+  }
+
   // Iron-bound treasury door, banks of lockboxes and a brass teller grille.
   archway(0, 1.96, -3, 1.15, stone, 0.27)
   part(stage, 'box', oak, 0, 1, -3.21, 2.23, 2, 0.2)
@@ -1200,17 +1285,26 @@ function frame(ms) {
   const { room, s } = current
   const counter = room === 'auction' || room === 'market',
     home = room === 'home'
-  const h = counter ? 1.46 : home ? 1.09 : room === 'portal' ? 1.47 : 1.66
+  const h =
+    room === 'auction'
+      ? 1.74
+      : counter
+        ? 1.46
+        : home
+          ? 1.09
+          : room === 'portal'
+            ? 1.47
+            : 1.93
   const radius =
     (room === 'market'
       ? 5.64
       : counter
-        ? 4.98
+        ? 5.94
         : home
           ? 6.243
           : room === 'portal'
             ? 6.68
-            : 6.42) *
+            : 7.48) *
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032

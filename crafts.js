@@ -286,11 +286,7 @@ export const slots = (s) =>
 export function train(s, j) {
   const skill = s.skills[j],
     rank = skill ? skill.rank + 1 : 0
-  if (
-    !skill &&
-    (Object.keys(s.skills).length >= slots(s) || (j >= 4 && slots(s) < 3))
-  )
-    return
+  if (!skill && Object.keys(s.skills).length >= slots(s)) return
   if (rank >= 5 || (skill?.level ?? 1) < gates[rank] || s.gold < rankFees[rank])
     return
   s.gold -= rankFees[rank]
