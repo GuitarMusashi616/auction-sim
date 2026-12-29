@@ -2,7 +2,8 @@ import {log} from './core.js'
 import {initMarket,tickMarket,forecast} from './market.js'
 import * as exchange from './market-ui.js'
 import * as workshop from './workshop.js'
-const pages={'Auction House':exchange, Workshop:workshop}
+import * as raids from './raids.js'
+const pages={'Auction House':exchange, Workshop:workshop, Expeditions:raids}
 const key='ember-exchange-v1'
 let page='Auction House',timer,s
 const $=selector=>document.querySelector(selector)
