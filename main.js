@@ -1,3 +1,32 @@
+import { display } from './world.js'
+import {
+  Backpack,
+  Gavel,
+  Hammer,
+  Anvil,
+  DoorOpen,
+  Scale,
+  Castle,
+  Sword,
+  Mountain,
+  Layers,
+  Wheat,
+  Scroll,
+  Flower,
+  Leaf,
+  Gem,
+  FlaskRound,
+  BookOpen,
+  Sun,
+  Shield,
+  Coins,
+  Store,
+  ShoppingBag,
+  Pickaxe,
+  Compass,
+  ChevronRight,
+  Users,
+} from './assets/engine.js'
 import { count, log } from './core.js'
 import { forecast } from './market.js'
 import {
@@ -135,8 +164,49 @@ const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 const join = (a, fn) => a.map(fn).join('')
 const btn = (a, label, v = '', off = false, cls = '') =>
   `<button data-a="${a}" data-v="${v}" class="${cls}" ${off ? 'disabled' : ''}>${label}</button>`
-const icon = (i) =>
-  `<i style="background-position:${((i % 4) * 100) / 3}% ${(Math.floor(i / 4) * 100) / 3}%"></i>`
+const symbols = [
+  Backpack,
+  Gavel,
+  Hammer,
+  Anvil,
+  DoorOpen,
+  Scale,
+  Castle,
+  Sword,
+  Mountain,
+  Layers,
+  Flower,
+  Scroll,
+  Wheat,
+  Leaf,
+  Gem,
+  FlaskRound,
+  BookOpen,
+  Sun,
+  Shield,
+  Coins,
+  Store,
+  ShoppingBag,
+  Pickaxe,
+  Compass,
+  ChevronRight,
+  Users,
+]
+function icon(i) {
+  const paths = join(
+    symbols[i].node,
+    ([tag, attrs]) =>
+      '<' +
+      tag +
+      ' ' +
+      Object.entries(attrs)
+        .filter(([k]) => k !== 'key')
+        .map(([k, v]) => k + '="' + v + '"')
+        .join(' ') +
+      '/>',
+  )
+  return '<svg aria-hidden="true" viewBox="0 0 24 24">' + paths + '</svg>'
+}
 const item = (id) =>
   icon(goods[id].art ?? 8 + Object.keys(goods).indexOf(id)) + goods[id].name
 const stats = (id) =>
@@ -160,8 +230,10 @@ const row = (a, b = '') =>
 const title = (t) => `<h2>${t}</h2>`
 const action = (a, t, v = '', off = false) =>
   btn(a, '✦　' + t, v, off, 'choice')
-const sprite = (type, cls = '') =>
-  `<div class="sprite ${cls}" style="background-position:${((type % 4) * 100) / 3}% ${[0, 49, 100][Math.floor(type / 4)]}%"></div>`
+const portrait = (type) =>
+  '<canvas class="portrait" data-hero="' +
+  type +
+  '" width="160" height="160"></canvas>'
 function notify(t) {
   clearTimeout(timer)
   $('#toast').textContent = t
@@ -177,8 +249,7 @@ function save() {
 function people() {
   const group = faces[scene()]
   return join(group, ([name, role], i) => {
-    const x = (group.length === 3 ? [20, 50, 80] : [31, 69])[i]
-    return `<button class="person" style="left:${x}%" data-a="talk" data-v="${i}"><span class="plate"><b>${name}</b><small>${role}</small></span></button>`
+    return `<button class="person" data-a="talk" data-v="${i}"><b>${name}</b><small>‹ ${role} ›</small></button>`
   })
 }
 function workshop() {
@@ -189,7 +260,7 @@ function workshop() {
     const { rank, level } = s.skills[k]
     return btn(
       'bench',
-      `<div class="station rank${rank}" style="background-position:${(k % 3) * 50}% ${k < 3 ? 0 : 100}%"></div><span class="plate"><span class="gems">${'◆'.repeat(rank + 1)}</span>${stations[k]}<small>${ranks[rank]} · Lv ${level}</small></span>`,
+      `<b>${stations[k]}</b><small>${ranks[rank]} · Lv ${level}</small>`,
       k,
     )
   })}</div>`
@@ -208,7 +279,7 @@ function world() {
         : s.fight
           ? battle()
           : `<div class="dock">${btn('panel', dungeons[s.dungeon] + ' · Select dungeon', 'map')}${btn('panel', 'Assemble party · ' + s.team.length + '/3', 'party')}${btn('panel', 'Recruit mercenaries', 'hire')}${btn('enter', 'Enter dungeon', 0, !s.team.length, 'active')}</div>`
-  return `<div class="world ${scene()}" style="--scene:url(assets/${scene()}.webp)">${content}</div><div class="heading"><h1>${s.fight ? dungeons[s.dungeon] : pages[page]}</h1><div>◆</div></div>`
+  return `<div class="world ${scene()}">${content}</div>`
 }
 function dialogue() {
   const [name, role, text] = faces[scene()][npc]
@@ -459,7 +530,7 @@ function party(hiring) {
     wallet() +
     join(hiring ? s.offers : s.team, (m, i) =>
       row(
-        sprite(m.type) +
+        portrait(m.type) +
           heroes[m.type] +
           ' · Lv ' +
           m.lv +
@@ -515,8 +586,8 @@ function battle() {
   const f = s.fight
   const bar = (hp, max) =>
     `<progress max="${max}" value="${hp}"></progress> ${hp} HP`
-  return `<div class="arena"><div class="allies">${join(s.team, (m, i) => `<div class="${m.hp ? '' : 'dead'}">${sprite(m.type, 'strike')}${heroes[m.type]}${bar(m.hp, health(m))}${f.hp && f.target === i ? '<strong>−' + f.hit + '</strong>' : ''}</div>`)}</div>
- <div class="foe">${sprite(f.type)}${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${f.hp ? '−' + (f.damage || 0) : 'Defeated'}</strong></div></div>
+  return `<div class="arena"><div class="allies">${join(s.team, (m, i) => `<div class="${m.hp ? '' : 'dead'}">${heroes[m.type]}${bar(m.hp, health(m))}${f.hp && f.target === i ? '<strong>−' + f.hit + '</strong>' : ''}</div>`)}</div>
+ <div class="foe">${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${f.hp ? '−' + (f.damage || 0) : 'Defeated'}</strong></div></div>
  <div class="dock">${f.loot.join('　·　') || 'Battle begins'}　${coins(f.gold)}</div>`
 }
 function milestones() {
@@ -591,7 +662,7 @@ const panels = {
     title('Auction results') + join(results, (t) => '<p>' + t + '</p>'),
   guide: () =>
     title('Welcome to Emberfall') +
-    '<p>Click a character to talk. Choose two free professions in the Professions Hall. Check both wings. Craft four items or clear a dungeon to unlock another slot. Repeat to earn all six.</p><p>Buy materials at auction or visit the merchants. Try grain and wild herb for stew. Use your workshop, then return to a trainer for ranks and recipes. Orange recipes earn the most XP. Gray recipes give none.</p><p>Next day resolves bids and sales and restocks merchants. Work at the Guild for extra silver. Hire three mercenaries and equip them before entering a dungeon.</p><p>Progress saves in this browser. Press B for your pack or Escape to close a window.</p>' +
+    '<p>Drag the world to orbit, scroll to zoom, or double-click empty space to reset. Press 1–6 to travel. Click a character to talk. Choose two free professions in the Professions Hall. Check both wings. Craft four items or clear a dungeon to unlock another slot. Repeat to earn all six.</p><p>Buy materials at auction or visit the merchants. Try grain and wild herb for stew. Use your workshop, then return to a trainer for ranks and recipes. Orange recipes earn the most XP. Gray recipes give none.</p><p>Next day resolves bids and sales and restocks merchants. Work at the Guild for extra silver. Hire three mercenaries and equip them before entering a dungeon.</p><p>Progress saves in this browser. Press B for your pack or Escape to close a window.</p>' +
     btn('reset', 'Start over'),
 }
 function render(keep = false) {
@@ -604,8 +675,10 @@ function render(keep = false) {
     : []
   $('header').innerHTML =
     '<div class="brand">' +
-    icon(5) +
-    'Ember Exchange</div>' +
+    icon([1, 16, 3, 20, 6, 4][page]) +
+    '<div><small>Emberfall</small><h1>' +
+    (s.fight ? dungeons[s.dungeon] : pages[page]) +
+    '</h1></div></div>' +
     wallet() +
     `<span class="day">Day ${s.day}</span>` +
     btn('next', 'Next day ›', 0, s.fight) +
@@ -615,7 +688,7 @@ function render(keep = false) {
   $('nav').innerHTML = join(pages, (p, i) =>
     btn(
       'page',
-      icon([1, 2, 3, 5, 6, 4][i]) + p,
+      '<kbd>' + (i + 1) + '</kbd>' + p,
       i,
       s.fight,
       page === i ? 'active' : '',
@@ -641,6 +714,7 @@ function render(keep = false) {
   $('#progress').innerHTML = s.cast
     ? `<div>${goods[s.cast.id].name}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
+  display(scene(), s, panel, npc)
   save()
 }
 const number = (id) => Number($('#' + id).value)
@@ -729,6 +803,14 @@ document.addEventListener('click', (e) => {
   render(old === panel && !['filter', 'select', 'next', 'labor'].includes(a))
 })
 document.addEventListener('keydown', (e) => {
+  if (
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey &&
+    e.target.tagName !== 'INPUT' &&
+    /^[1-6]$/.test(e.key)
+  )
+    document.querySelectorAll('nav button')[Number(e.key) - 1].click()
   if (e.key === 'Escape') {
     if (bag) bag = false
     else panel = ''

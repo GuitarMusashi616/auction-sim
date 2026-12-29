@@ -2,9 +2,11 @@
 
 [Play on GitHub Pages](https://guitarmusashi616.github.io/auction-sim/)
 
-A single-player fantasy trading and crafting game with six illustrated locations. Serve this directory with `python3 -m http.server 8080`. Run `node --test` with Node 22 or later. The main branch publishes through GitHub Pages.
+A single-player fantasy trading and crafting game with six real-time 3D locations. Use a desktop browser with WebGL 2 enabled. Serve this directory with `python3 -m http.server 8080`. Run `node --test` with Node 22 or later. The main branch publishes through GitHub Pages.
 
 ## Getting started
+
+- Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 6. Select a character or station by clicking the model or its name.
 
 - Click a character to talk. Start with two professions. Pippa teaches cooking and Brom teaches blacksmithing. Tailoring is in the second wing.
 - Visit Ivy for grain and wild herb. Click the workshop cauldron to make stew. Return to Pippa at level 2 to train Apprentice and buy the next recipe.
@@ -18,3 +20,18 @@ A single-player fantasy trading and crafting game with six illustrated locations
 Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform daily retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Buyouts are immediate. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return at dawn.
 
 The new campaign uses the browser key `ember-exchange-v2`. The original save is untouched and is not imported. There is no account or cloud sync.
+
+## Graphics
+
+The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js, Meshopt and the Lucide icons into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
+
+The [Blender sources](models/) generate four mesh libraries. Use a fresh background Blender 5.3 process for each script. They clear the current scene. Copy the Python sources into an empty working directory and run the following there, with Blender on your path.
+
+```sh
+for kit in actors halls props decor; do
+  blender --background --factory-startup --python-exit-code 1 --python "$kit.py"
+  npx --yes @gltf-transform/cli@4.5.1 meshopt "$kit.glb" "$kit.compressed.glb"
+done
+```
+
+Each script outputs an editable Blender file and a GLB. Copy the compressed files into `assets/` under the original kit names, for example `actors.glb`. The scripts also work through Blender MCP's execute_blender_code tool when the working directory contains the five Python files. Use the Color attribute to see vertex paint in Blender. The web renderer assembles and animates the parts at runtime.
