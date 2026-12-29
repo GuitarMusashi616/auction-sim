@@ -40,3 +40,5 @@ dialog{width:min(560px,95%);color:inherit}
 dialog::backdrop{background:#05080cbd}
 @media(max-width:1050px){header>.wrap{padding-top:12px}nav{order:3;width:100%;justify-content:space-around}nav button{padding:10px 5px}}
 @media(max-width:640px){.brand{font-size:19px}#clock{width:100%;justify-content:space-between;gap:4px}nav button{font-size:13px}#hero{margin:14px 0;gap:10px}.panel{padding:13px}#forecast{font-size:13px}}
+.reminder{margin-bottom:15px;background:#25252a;border:1px solid #534635;padding:9px 15px;border-radius:9px;font-size:14px}
+.reminder button{margin-left:auto;padding:5px 10px;color:var(--gold);background:transparent;border-color:#665438}
