@@ -1,3 +1,4 @@
+import { goods } from './crafts.js'
 import { unpack } from './geometry.js'
 // One WebGL context for the whole campaign. Imported meshes are immutable and shared.
 import * as T from './assets/engine.js'
@@ -290,27 +291,180 @@ function part(root, shape, color, x, y, z, w, h, d) {
   o.castShadow = o.receiveShadow = true
   return o
 }
-function terrace(room) {
-  const market = room === 'market',
-    dusk = room === 'masters'
-  const green = dusk ? 0x256571 : market ? 0x77a343 : 0x417c4c
+const brass = 0xc88a3d,
+  stone = 0x9c99a3,
+  oak = 0x65301d
+function archway(x, y, z, r, color, width) {
+  for (let i = 0; i < 21; i++) {
+    const a = (Math.PI * (i + 0.5)) / 21
+    part(
+      stage,
+      'box',
+      i === 10 ? brass : color,
+      x + r * Math.cos(a),
+      y + r * Math.sin(a),
+      z,
+      width,
+      r * 0.148,
+      0.3,
+    ).rotation.z = a
+  }
+}
+function castle(mystic) {
+  mesh('GreatHall', 0, 0, 0, 1.42)
+  part(stage, 'box', 0x55546a, 0, -0.05, 0, 14, 0.105, 13)
+  mesh('Carpet', 0, 0.012, 0.36, 1.42)
+  const accent = mystic ? 0xbf85ff : 0x60caff
+  for (const k of [-1, 1]) {
+    for (const z of [-4.3, -1.6, 1.1]) {
+      const x = k * (z === -4.3 ? 1.68 : 3.75)
+      part(stage, 'tube', stone, x, 1.46, z, 0.29, 2.92, 0.29)
+      for (const [y, r, h, c] of [
+        [0.18, 0.48, 0.36, stone],
+        [0.42, 0.4, 0.13, brass],
+        [2.68, 0.34, 0.11, brass],
+        [2.89, 0.46, 0.3, stone],
+        [3.08, 0.51, 0.09, brass],
+      ])
+        part(stage, 'tube', c, x, y, z, r, h, r)
+    }
+    mesh('Standard', k * 1.68, -0.44, -3.93, 0.88)
+    mesh('Standard', k * 3.73, -0.8, -1.22, 1.1)
+    mesh('Lancet', k * 3.49, -0.35, -5.1, 1.49)
+    mesh('Glass', k * 3.49, -0.35, -5.1, 1.49)
+    mesh('Altar', k * 2.86, 0, -1.87, 0.96)
+    fire(stage, k * 2.86, 0.97, -1.87, 3)
+    light(k * 2.86, 1.38, -1.87, 0xff8a3b, 4, 4, true)
+    light(k * 3.27, 3.12, -4.53, accent, 7, 7)
+    archway(k * 3.42, 3.09, -4.35, 1.74, stone, 0.33)
+    mesh('Lantern', k * 2.51, 3.19, -0.63, 1.2)
+    glow(stage, k * 2.51, 3.17, -0.59, 1.55, 1.55, 0xffb545)
+  }
+  archway(0, 3.09, -4.35, 1.68, stone, 0.39)
+  archway(0, 3.09, -4.17, 1.49, brass, 0.073)
+  // Rose window with a ring of faceted stained glass petals.
+  for (const [r, c, z] of [
+    [1.47, stone, -5.12],
+    [1.33, brass, -5],
+    [1.25, 0x202849, -4.91],
+  ]) {
+    part(stage, 'tube', c, 0, 2.82, z, r, 0.12, r).rotation.x = Math.PI / 2
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8
+    part(
+      stage,
+      'rock',
+      i % 2 ? accent : 0x346fbf,
+      0.76 * Math.cos(a),
+      2.82 + 0.76 * Math.sin(a),
+      -4.79,
+      0.49,
+      0.168,
+      0.09,
+    ).rotation.z = a
+  }
+  mesh('Gem', 0, 2.82, -4.65, 0.64)
+  glow(stage, 0, 2.82, -4.47, 3, 3, accent)
+  light(0, 3.4, -3.93, accent, 9, 5)
+}
+function countingHouse() {
+  // Iron-bound treasury door, banks of lockboxes and a brass teller grille.
+  archway(0, 1.96, -3, 1.15, stone, 0.27)
+  part(stage, 'box', oak, 0, 1, -3.21, 2.23, 2, 0.2)
+  part(stage, 'tube', oak, 0, 1.95, -3.21, 1.11, 0.2, 1.11).rotation.x =
+    Math.PI / 2
+  for (let i = -5; i <= 5; i++) {
+    const h = 1.96 + Math.sqrt(1.2 - (i * 0.2) ** 2)
+    part(stage, 'box', 0x321f1d, i * 0.2, h / 2, -3.09, 0.024, h, 0.03)
+  }
+  for (const y of [0.65, 1.68, 2.49]) {
+    part(stage, 'box', 0x34303b, 0, y, -3.01, 2, 0.13, 0.08)
+    for (let i = -3; i <= 3; i++)
+      part(stage, 'rock', brass, i * 0.28, y, -2.95, 0.041, 0.041, 0.04)
+  }
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 6; j++) {
+        const x = k * (1.56 + 0.53 * i),
+          y = 0.42 + 0.435 * j
+        part(
+          stage,
+          'box',
+          i % 2 ? oak : 0x754027,
+          x,
+          y,
+          -2.78,
+          0.514,
+          0.422,
+          0.37,
+        )
+        part(stage, 'box', brass, x, y, -2.58, 0.2, 0.083, 0.048)
+        part(stage, 'rock', 0x2a1e1b, x, y, -2.55, 0.037, 0.036, 0.023)
+      }
+    for (const x of [0.24, 1.96]) {
+      part(stage, 'tube', oak, x * k, 2, 0.46, 0.065, 2, 0.065)
+      for (const y of [1.16, 2.37, 2.88])
+        part(stage, 'tube', brass, k * x, y, 0.46, 0.091, 0.084, 0.091)
+    }
+    archway(k * 1.1, 2.12, 0.46, 0.86, oak, 0.097)
+    for (let i = 0; i < 6; i++)
+      part(
+        stage,
+        'tube',
+        brass,
+        k * (2.12 + 0.15 * i),
+        2,
+        0.46,
+        0.024,
+        1.96,
+        0.024,
+      )
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3 - i; j++)
+        part(
+          stage,
+          'box',
+          0xf6ab39,
+          k * (1.51 + j * 0.154 + i * 0.077),
+          1.145 + i * 0.108,
+          1.06,
+          0.143,
+          0.1,
+          0.27,
+        )
+  }
+  // Counter balance and suspended pans.
+  part(stage, 'tube', brass, 0, 1.44, 1.06, 0.025, 0.72, 0.025)
+  part(stage, 'tube', brass, 0, 1.125, 1.06, 0.17, 0.067, 0.17)
+  part(stage, 'box', brass, 0, 1.71, 1.06, 0.84, 0.033, 0.035)
+  part(stage, 'rock', brass, 0, 1.82, 1.06, 0.06, 0.09, 0.06)
+  for (const k of [-1, 1]) {
+    part(stage, 'tube', brass, k * 0.36, 1.39, 1.06, 0.147, 0.036, 0.147)
+    for (const side of [-1, 1])
+      part(
+        stage,
+        'tube',
+        brass,
+        k * 0.36 + side * 0.061,
+        1.55,
+        1.06,
+        0.007,
+        0.34,
+        0.007,
+      ).rotation.z = side * 0.36
+    mesh('Crowns', k * 0.36, 1.415, 1.06, 0.42)
+  }
+}
+function booth() {
+  const green = 0x77a343
   part(stage, 'box', green, 0, -0.24, -7, 64, 0.42, 44)
-  part(stage, 'tube', market ? 0xd4aa74 : 0x8b8984, 0, -0.08, 0, 5, 0.16, 5)
+  part(stage, 'tube', 0xd4aa74, 0, -0.08, 0, 5, 0.16, 5)
   for (let i = 0; i < 15; i++) {
     const x = (i - 7) * 3.2,
       z = -16 - Math.cos(i) * 4,
       h = 4 + Math.sin(i * 7) * 2
-    part(
-      stage,
-      'cone',
-      dusk ? 0x54558f : 0x779bb0,
-      x,
-      h * 0.35,
-      z,
-      5,
-      h * 1.8,
-      5,
-    )
+    part(stage, 'cone', 0x779bb0, x, h * 0.35, z, 5, h * 1.8, 5)
     part(stage, 'cone', 0xeeeef9, x, h * 1.025, z, 1.26, h * 0.45, 1.26)
   }
   for (let i = 0; i < 22; i++) {
@@ -318,32 +472,19 @@ function terrace(room) {
       z = -7 + 2 * Math.cos(i * 9)
     const h = 2.4 + 1.1 * Math.sin(5 * i)
     part(stage, 'tube', 0x643f2a, x, h / 2, z, 0.16, h, 0.16)
-    if (market || dusk) {
-      for (let j = 0; j < 3; j++)
-        part(
-          stage,
-          'rock',
-          j === 1 ? green : dusk ? 0x634c9e : 0xb2bf43,
-          x + Math.cos(j * 3) * 0.6,
-          h + j * 0.48,
-          z + 0.4 * Math.sin(j),
-          1.4,
-          1.3,
-          1.24,
-        )
-    } else
-      for (let j = 0; j < 3; j++)
-        part(
-          stage,
-          'cone',
-          j === 1 ? green : 0x285446,
-          x,
-          h * (0.6 + j * 0.42),
-          z,
-          1.25 - j * 0.23,
-          h * 0.93,
-          1.25 - j * 0.23,
-        )
+
+    for (let j = 0; j < 3; j++)
+      part(
+        stage,
+        'rock',
+        j === 1 ? green : 0xb2bf43,
+        x + Math.cos(j * 3) * 0.6,
+        h + j * 0.48,
+        z + 0.4 * Math.sin(j),
+        1.4,
+        1.3,
+        1.24,
+      )
     part(stage, 'rock', green, x, 0.35, z + 2, 1.1, 0.75, 0.95)
   }
   for (const k of [-1, 1]) {
@@ -353,35 +494,27 @@ function terrace(room) {
       part(stage, 'box', 0xc6b39a, x, 0.72, -3.55, 1.18, 0.1, 0.64)
     }
     mesh('Cask', k * 3, 0, -1)
-    if (market) {
-      part(stage, 'tube', 0x854226, k * 2.66, 1.62, -1.88, 0.084, 3.3, 0.084)
-      mesh('Table', k * 2.25, 0, -2.42, 0.9)
-      mesh('Fruit', k * 2.25, 0.89, -2.42, 0.85)
-    } else {
-      mesh('Standard', k * 3.16, 0, -2.44, 0.85)
-      mesh('Altar', k * 2.07, 0, -2.31, 0.92)
-      if (dusk) glow(stage, k * 2.07, 1.22, -2.31, 1.5, 1.5, 0xb48aff)
-      else fire(stage, k * 2.07, 0.96, -2.31, 3)
-    }
+    part(stage, 'box', oak, k * 2.08, 1.48, -1.27, 0.13, 2.96, 0.13)
+    part(stage, 'box', oak, k * 2.08, 2.47, 0, 0.15, 0.13, 2.74)
+    part(stage, 'box', oak, k * 2.08, 0.48, -0.27, 0.16, 0.96, 2.09)
+    mesh('Cask', k * 1.68, 0, -0.92, 0.91)
+    mesh('Fruit', k * 1.68, 0.94, -0.92, 0.81)
   }
-  if (dusk)
-    for (let i = 0; i < 30; i++) {
-      const spark = glow(
-        stage,
-        Math.cos(i * 8) * 4,
-        1,
-        -1 - (i % 3),
-        0.12,
-        0.12,
-        0x80ffff,
-      )
-      updates.push(
-        (t) => (spark.position.y = 1.55 + 1.4 * Math.sin(t * 0.55 + i * 7)),
-      )
-    }
+  mesh('Canopy', 0, 2.94, 0).scale.set(0.62, 1, 2.52)
+  part(stage, 'box', oak, 0, 2.58, 1.22, 4.34, 0.16, 0.14)
+  for (const y of [0.33, 0.67, 1.02])
+    part(stage, 'box', oak, 0, y, -1.25, 4.23, 0.32, 0.11)
 }
 const faces = ['orc', 'troll', 'elf', 'smith', 'sage', 'cook']
 function outfitFor(m) {
+  const model = (id) => goods[id]?.model || id
+  m = {
+    ...m,
+    weapon: model(m.weapon),
+    armor: model(m.armor),
+    back: model(m.back),
+  }
+
   const [outfit, dye] = {
     robe: ['robe', '862887'],
     vest: ['coat', '5953c8'],
@@ -618,17 +751,19 @@ function interior(room, s) {
   const home = room === 'home',
     auction = room === 'auction',
     market = room === 'market'
-  if (!home && !auction) terrace(room)
+  if (market) booth()
+  else if (!home && !auction) castle(room === 'masters')
   else mesh('GreatHall')
   if (home) mesh('Carpet', 0, 0.014, 0.1, 1.23)
-  if (market) mesh('Canopy', 0, 3.28, -1.87)
+
   if (home) {
     for (const k of [-1, 1]) {
       mesh('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
       mesh('Standard', k * 1.38, 0.32, -3.05, 0.77)
     }
   }
-  if (home || auction) {
+  if (auction) countingHouse()
+  if (home) {
     for (const k of [-1, 1]) {
       const x = k * 1.42
       mesh('Lantern', x, 2.548, -2.57)
@@ -644,33 +779,19 @@ function interior(room, s) {
       mesh('Cask', k * 3.89, 0, -1.55)
       mesh('Cask', k * 3.48, 0, -0.67, 0.87)
       mesh('Standard', k * 4.55, -0.67, -3.12, 0.97)
-      if (!home) mesh('Library', k * 3.97, 0, -2.7, 0.86).rotation.y = -k * 0.62
-      if (auction) {
-        mesh('Table', k * 2.8, 0, -2.23, 0.91)
-        for (let i = 0; i < 4; i++)
-          mesh('Books', k * (1.69 + i * 0.598), 0.891, -2.1, 0.84 + i * 0.087)
-        candles(k * 2.59, 0.898, -1.682)
-      }
     }
-    if (home) fireplace(0, -3.06)
-    else {
-      mesh('Standard', 0, -0.39, -3.23, 1.24)
-      mesh('Cask', -0.5, 0, -2.48)
-      mesh('Cask', 0.48, 0, -2.56, 0.88)
-    }
+    fireplace(0, -3.06)
   }
   if (auction || market) {
-    mesh('Counter', 0, 0, 0.956)
+    mesh('Counter', 0, 0, 0.956).scale.x = market ? 0.54 : 1
     for (const k of [-1, 1]) {
-      candles(k * 1.864, 1.092, 1.063, 0.95)
+      if (market) candles(k * 1.864, 1.092, 1.063, 0.95)
       mesh(market ? 'Potions' : 'Crowns', k * 1.213, 1.092, 1.19, 0.84)
       shadow(stage, k * 1.213, 1.094, 1.19, 1.06, 0.46)
     }
     if (market) {
       mesh('Fruit', 0, 1.092, 1.071, 0.724)
-      mesh('Fruit', 1.779, 0.902, -2.19, 0.93)
-    } else mesh('Books', 0.129, 1.092, 1.043, 0.674).rotation.y = 0.32
-    if (auction) mesh('Crowns', -0.33, 1.092, 1.188)
+    } else mesh('Books', -0.83, 1.092, 1.034, 0.58).rotation.y = 0.28
   } else if (home) {
     const keys = Object.keys(s.skills)
     keys.forEach((id, i) => {
@@ -884,17 +1005,10 @@ function build() {
   stage.background = new T.Color(outside ? 0x111a37 : 0x2c1917)
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
   stage.add(new T.HemisphereLight(0xc2c8f4, 0x965136, 0.79))
-  if (['trainers', 'market', 'masters'].includes(room)) {
-    const dusk = room === 'masters'
-    stage.background = new T.Color(dusk ? 0x63579a : 0xa9def9)
-    stage.fog = new T.FogExp2(dusk ? 0x9680bb : 0xc5e4ed, 0.054)
-    stage.add(
-      new T.HemisphereLight(
-        dusk ? 0x9377ff : 0xeaffff,
-        0xb5a061,
-        dusk ? 0.9 : 1.49,
-      ),
-    )
+  if (room === 'market') {
+    stage.background = new T.Color(0xa9def9)
+    stage.fog = new T.FogExp2(0xc5e4ed, 0.054)
+    stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.49))
   }
   const key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
   key.castShadow = true
@@ -1029,6 +1143,7 @@ function move(e) {
   canvas.style.cursor = hover ? 'pointer' : 'grab'
 }
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
   move(e)
   drag = { x: e.clientX, y: e.clientY, yaw, pitch }
   canvas.setPointerCapture(e.pointerId)
@@ -1036,6 +1151,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', move)
 canvas.addEventListener('pointercancel', () => (drag = null))
 canvas.addEventListener('pointerup', (e) => {
+  if (e.button !== 0) return
   if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 && hover)
     document.querySelector(hover.userData.selector)?.click()
   drag = null
@@ -1084,9 +1200,17 @@ function frame(ms) {
   const { room, s } = current
   const counter = room === 'auction' || room === 'market',
     home = room === 'home'
-  const h = counter ? 1.48 : home ? 1.09 : room === 'portal' ? 1.47 : 1.216
+  const h = counter ? 1.46 : home ? 1.09 : room === 'portal' ? 1.47 : 1.66
   const radius =
-    (counter ? 4.29 : home ? 6.243 : room === 'portal' ? 6.68 : 5.961) *
+    (room === 'market'
+      ? 5.64
+      : counter
+        ? 4.98
+        : home
+          ? 6.243
+          : room === 'portal'
+            ? 6.68
+            : 6.42) *
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032

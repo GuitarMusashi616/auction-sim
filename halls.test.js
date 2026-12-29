@@ -9,7 +9,7 @@ import {
   cancelListing,
   shop,
 } from './town.js'
-import { add } from './core.js'
+import { add, rand } from './core.js'
 import {
   train,
   study,
@@ -18,7 +18,10 @@ import {
   finish,
   repair,
   slots,
-  plans,
+  gates,
+  rankFees,
+  visiblePlans,
+  migrateSkills,
 } from './crafts.js'
 import {
   enter,
@@ -76,7 +79,7 @@ test('losing bids refunded, winning bids and sales settle once', () => {
   assert.equal(s.gold, old + 2)
   assert.equal(s.inv[b.id], 0)
 })
-test('profession slots, timed casts, rank gates, study and gray XP', () => {
+test('profession slots, timed casts, rank gates, study and gray recipes', () => {
   const s = start()
   assert.deepEqual(s.skills, {})
   train(s, 4)
@@ -86,6 +89,9 @@ test('profession slots, timed casts, rank gates, study and gray XP', () => {
   assert.deepEqual(Object.keys(s.skills), ['0', '1'])
   train(s, 0)
   assert.equal(s.skills[0].rank, 0)
+  assert.equal(s.known.length, 0)
+  assert.equal(visiblePlans(s, 0, false).length, 0)
+  study(s, 'stew')
   add(s, 'herb', 30)
   add(s, 'grain', 30)
   for (let i = 0; i < 4; i++) {
@@ -103,32 +109,87 @@ test('profession slots, timed casts, rank gates, study and gray XP', () => {
   train(s, 4)
   assert.ok(s.skills[4])
   assert.ok(!study(s, 'pie'))
+  s.skills[0].level = 49
+  train(s, 0)
+  assert.equal(s.skills[0].rank, 0)
+  s.skills[0].level = 50
+  assert.equal(visiblePlans(s, 0, true).length, 4)
   train(s, 0)
   study(s, 'pie')
   assert.ok(recipe(s, 'pie').ready)
-  s.skills[0].level = 7
-  assert.equal(recipe(s, 'stew').xp, 0)
+  assert.equal(recipe(s, 'stew').chance, 0)
 })
-test('each profession can reach master without XP dead ends', () => {
+test('every profession can train through Master without a skill dead end', () => {
   for (let j = 0; j < 6; j++) {
     const s = start()
     s.cleared = 5
-    s.gold = 100000
-    train(s, j)
-    for (const p of Object.values(plans).filter((p) => p.j === j)) {
-      if (p.rank) {
-        train(s, j)
-        study(s, p.id)
-      }
-      assert.equal(s.skills[j].rank, p.rank)
-      for (let i = 0; i < 16; i++) {
-        for (const [k, n] of Object.entries(p.inputs)) add(s, k, n)
+    s.gold = 1e7
+    for (let rank = 0; rank < 5; rank++) {
+      const before = s.gold
+      train(s, j)
+      assert.equal(s.gold, before - rankFees[rank])
+      assert.equal(s.skills[j].rank, rank)
+      const lessons = visiblePlans(s, j, true)
+      assert.equal(lessons.length, 4 * (rank + 1))
+      assert.equal(visiblePlans(s, j, false).length, rank * 4)
+      const end = gates[rank + 1] ?? 235
+      for (let tries = 0; s.skills[j].level < end; tries++) {
+        assert.ok(tries < 200)
+        const available = lessons.filter(
+          (p) => p.rank === rank && p.level <= s.skills[j].level,
+        )
+        for (const p of available) {
+          const money = s.gold,
+            known = s.known.includes(p.id)
+          study(s, p.id)
+          assert.ok(p.fee > 0)
+          assert.equal(s.gold, money - (known ? 0 : p.fee))
+        }
+        const p = available.at(-1)
+        for (const [id, n] of Object.entries(p.inputs)) add(s, id, n)
         cast(s, p.id, 0)
         finish(s, 5000)
       }
+      assert.equal(visiblePlans(s, j, false).length, 4 * (rank + 1))
     }
-    assert.ok(s.known.length === 5)
   }
+})
+test('skill rolls award at most one point, with no fractional XP', () => {
+  const s = start()
+  train(s, 0)
+  study(s, 'stew')
+  for (const [level, color, chance] of [
+    [1, 'orange', 100],
+    [13, 'yellow', 85],
+    [26, 'green', 50],
+    [41, 'gray', 0],
+  ]) {
+    for (const seed of [0, 900, 1700]) {
+      s.skills[0].level = level
+      s.seed = seed
+      const roll = rand({ seed }) * 100
+      const p = recipe(s, 'stew')
+      assert.equal(p.chance, chance)
+      assert.equal(p.color, color)
+      add(s, 'grain', 1)
+      add(s, 'herb', 1)
+      cast(s, 'stew', 0)
+      finish(s, 5000)
+      assert.equal(s.skills[0].level, level + Number(roll < chance))
+    }
+  }
+})
+test('old progression keeps trained recipes and pending crafts through one migration', () => {
+  const s = start()
+  s.skills[0] = { rank: 1, level: 2, xp: 0 }
+  s.known = ['stew', 'pie']
+  s.cast = { id: 'pie', end: 5000, xp: 100 }
+  migrateSkills(s)
+  migrateSkills(s)
+  assert.equal(s.skills[0].level, 50)
+  assert.equal(visiblePlans(s, 0, false).length, 2)
+  finish(s, 5000)
+  assert.equal(s.skills[0].level, 51)
 })
 test('wipe keeps drops, damaged gear and a repair path', () => {
   const s = start()
@@ -172,4 +233,19 @@ test('equipped teams can clear each dungeon and collect four rewards', () => {
     assert.equal(s.cleared, i + 1)
     assert.equal(s.report.loot.length, 4)
   }
+})
+test('unaffordable lessons and promotions leave coins and skills unchanged', () => {
+  const s = start()
+  train(s, 0)
+  s.gold = 99
+  study(s, 'stew')
+  assert.deepEqual(s.known, [])
+  assert.equal(s.gold, 99)
+  s.skills[0].level = 50
+  s.gold = rankFees[1] - 1
+  train(s, 0)
+  study(s, 'pie')
+  assert.equal(s.skills[0].rank, 0)
+  assert.deepEqual(s.known, [])
+  assert.equal(s.gold, rankFees[1] - 1)
 })

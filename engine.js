@@ -32,33 +32,5 @@ export {
   ACESFilmicToneMapping,
 } from 'three'
 export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-export {
-  Backpack,
-  Gavel,
-  Hammer,
-  Anvil,
-  DoorOpen,
-  Scale,
-  Castle,
-  Sword,
-  Mountain,
-  Layers,
-  Wheat,
-  Scroll,
-  Flower,
-  Leaf,
-  Gem,
-  FlaskRound,
-  BookOpen,
-  Sun,
-  Shield,
-  Coins,
-  Store,
-  ShoppingBag,
-  Pickaxe,
-  Compass,
-  ChevronRight,
-  Users,
-} from '@lucide/icons'
 export { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 export { Float32BufferAttribute } from 'three'

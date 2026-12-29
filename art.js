@@ -1,3 +1,4 @@
+import { goods, plans } from './crafts.js'
 // Miniatures share a 48-unit canvas, dark outlines and a top-left highlight.
 const path = (fill, d) => `<path fill="#${fill}" d="${d}"/>`
 const oval = (fill, x, y, r, h = r) =>
@@ -183,6 +184,56 @@ for (const [i, id] of ['stew', 'pie', 'roast', 'feast', 'supper'].entries()) {
   if (i !== 1 && i !== 2)
     art[id] += oval('8dce37', 13, 24, 5, 3) + oval('ff5134', 30, 21, 4)
   if (i === 4) art[id] += shine
+}
+art.bank =
+  path(
+    '8e9cb9',
+    'M4 39H44V44H4ZM8 18H14V37H8ZM21 18H27V37H21ZM34 18H40V37H34Z',
+  ) +
+  path('d9e7fa', 'M2 16L24 3 46 16Z') +
+  oval('43ada9', 24, 11, 4)
+art.castle =
+  path('becdea', 'M4 42V12H10V17H15V12H20V26H28V12H33V17H38V12H44V42Z') +
+  path('bd4762', 'M16 12L24 2 32 12Z') +
+  path('748aae', 'M17 12H31V32H17Z') +
+  path('322638', 'M18 42V34Q24 23 30 34V42Z')
+art.anvil =
+  path('816148', 'M14 32H34L40 44H8Z') +
+  path('8497ae', 'M3 13H45L41 23Q29 23 30 31L36 36H11L17 31Q19 24 13 24Z') +
+  path('daedff', 'M2 13H20V9H46V17H7Z')
+art.stall =
+  path('9d5c3d', 'M7 16H41V43H7Z') +
+  path('392c30', 'M11 18H37V31H11Z') +
+  path('49c9ae', 'M3 20L9 6H39L45 20Z') +
+  path('ffe4ce', 'M12 20L16 6H21L20 20ZM28 20L27 6H32L36 20Z') +
+  oval('f65e53', 18, 29, 4) +
+  oval('74cd63', 27, 29, 4)
+art.portal =
+  oval('724ea5', 24, 24, 18, 22) +
+  oval('50daff', 24, 24, 13, 18) +
+  oval('252154', 25, 25, 9, 14) +
+  shine
+art.bag =
+  path('965536', 'M15 15V8Q24 -1 33 8V15H29V10Q24 5 19 10V15Z') +
+  path('c2673c', 'M8 41V17Q8 9 24 9T40 17V41Q24 47 8 41Z') +
+  path('3b9c9a', 'M5 12H43L39 24 24 28 9 24Z') +
+  path('85422e', 'M13 30H35V40H13Z') +
+  path('f4b780', 'M20 19H28V29H20Z') +
+  oval('d7faff', 24, 24, 2)
+for (const [id, { model }] of Object.entries(goods)) {
+  if (!model) continue
+  const rank = plans[id].rank
+  const colors = ['d86e4a', '50c48c', '5aabff', 'bf75f2', 'ef5577']
+  art[id] =
+    `<g style="filter:hue-rotate(${[-12, 12, -23, 26, -35][rank]}deg)">${art[model]}</g>` +
+    path(colors[rank], 'M2 30H17V41L10 47 2 41Z') +
+    [
+      oval('fff6df', 9, 37, 2),
+      path(light, 'M5 37L9 33 14 37 9 42Z'),
+      path(light, 'M4 41L9 32 15 41Z'),
+      path(light, 'M4 35H15V39H4ZM8 32H11V42H8Z'),
+      path(light, 'M4 34L8 37 10 32 12 37 16 34 14 41H6Z'),
+    ][rank]
 }
 export const picture = (id) =>
   `<svg class="art" aria-hidden="true" viewBox="0 0 48 48">${art[id]}</svg>`

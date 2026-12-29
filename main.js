@@ -1,39 +1,13 @@
 import { picture } from './art.js'
 import { display } from './world.js'
-import {
-  Backpack,
-  Gavel,
-  Hammer,
-  Anvil,
-  DoorOpen,
-  Scale,
-  Castle,
-  Sword,
-  Mountain,
-  Layers,
-  Wheat,
-  Scroll,
-  Flower,
-  Leaf,
-  Gem,
-  FlaskRound,
-  BookOpen,
-  Sun,
-  Shield,
-  Coins,
-  Store,
-  ShoppingBag,
-  Pickaxe,
-  Compass,
-  ChevronRight,
-  Users,
-} from './assets/engine.js'
 import { count, log } from './core.js'
 import { forecast } from './market.js'
 import {
   goods,
   held,
-  plans,
+  rankFees,
+  visiblePlans,
+  migrateSkills,
   ranks,
   jobs,
   stations,
@@ -82,6 +56,7 @@ try {
   s = JSON.parse(localStorage.getItem(key))
 } catch {}
 s ??= start()
+migrateSkills(s)
 for (const m of s.team)
   if (m.armor && goods[m.armor].slot !== 'armor') {
     m[goods[m.armor].slot] = m.armor
@@ -172,49 +147,6 @@ const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 const join = (a, fn) => a.map(fn).join('')
 const btn = (a, label, v = '', off = false, cls = '') =>
   `<button data-a="${a}" data-v="${v}" class="${cls}" ${off ? 'disabled' : ''}>${label}</button>`
-const symbols = [
-  Backpack,
-  Gavel,
-  Hammer,
-  Anvil,
-  DoorOpen,
-  Scale,
-  Castle,
-  Sword,
-  Mountain,
-  Layers,
-  Flower,
-  Scroll,
-  Wheat,
-  Leaf,
-  Gem,
-  FlaskRound,
-  BookOpen,
-  Sun,
-  Shield,
-  Coins,
-  Store,
-  ShoppingBag,
-  Pickaxe,
-  Compass,
-  ChevronRight,
-  Users,
-]
-function icon(i) {
-  const paths = join(
-    symbols[i].node,
-    ([tag, attrs]) =>
-      '<' +
-      tag +
-      ' ' +
-      Object.entries(attrs)
-        .filter(([k]) => k !== 'key')
-        .map(([k, v]) => k + '="' + v + '"')
-        .join(' ') +
-      '/>',
-  )
-  return '<svg aria-hidden="true" viewBox="0 0 24 24">' + paths + '</svg>'
-}
 const uses = {
   ore: 'Smelt into weapons, armor and mechanisms.',
   coal: 'Fuel for smithing and engineering.',
@@ -288,7 +220,7 @@ const row = (a, b = '') =>
   `<div class="row"><div>${a}</div><div>${b}</div></div>`
 const title = (t) => `<h2>${t}</h2>`
 const action = (a, t, v = '', off = false) =>
-  btn(a, (a === 'repair' ? icon(3) : '✦　') + t, v, off, 'choice')
+  btn(a, (a === 'repair' ? picture('anvil') : '') + t, v, off, 'choice')
 const portrait = (m) =>
   '<canvas class="portrait" data-hero="' +
   JSON.stringify(m).replaceAll('"', '&quot;') +
@@ -319,7 +251,7 @@ function workshop() {
     const { rank, level } = s.skills[k]
     return btn(
       'bench',
-      `<b>${stations[k]}</b><small>${ranks[rank]} · Lv ${level}</small>`,
+      `<b>${stations[k]}</b><small>${ranks[rank]} · Skill ${level}</small>`,
       k,
     )
   })}</div>`
@@ -365,14 +297,20 @@ function dialogue() {
               ' ' +
               role +
               (rank
-                ? ' · Lv ' + gates[rank] + ' · ' + coins(rank * 200)
+                ? ' · Skill ' + gates[rank] + ' · ' + coins(rankFees[rank])
                 : ' · Free'),
             j,
-            s.gold < rank * 200 || (skill?.level ?? 1) < gates[rank],
+            s.gold < rankFees[rank] || (skill?.level ?? 1) < gates[rank],
           )
         : ''
     if (skill)
-      options +=
+      options =
+        '<small>' +
+        ranks[skill.rank] +
+        ' · Skill ' +
+        skill.level +
+        '</small>' +
+        options +
         action('panel', 'Teach me a recipe', 'lessons') +
         action('page', 'Visit workshop', 2)
   }
@@ -397,36 +335,24 @@ function cookbook(learn) {
   const skill = s.skills[j]
   return (
     title(jobs[j] + ' · ' + ranks[skill.rank]) +
-    `<p>Level ${skill.level}　✦　${skill.xp} / 100 XP</p>` +
-    join(
-      Object.values(plans).filter((p) => p.j === j),
-      ({ id }) => {
-        const { level, rank, color, xp, duration, inputs, ready } = recipe(
-            s,
-            id,
-          ),
-          known = s.known.includes(id),
-          locked = skill.level < level || skill.rank < rank
-        const materials = join(Object.entries(inputs), ([k, n]) =>
-          tile(k, count(s, k) + '/' + n, '', null, false, count(s, k) < n),
-        )
-        return row(
-          `<div class="formula">${tile(id, 1)} ← ${materials}</div><small class="${locked ? 'red' : color}">${ranks[rank]} · Lv ${level} · ${duration / 1000}s · ${xp} XP</small>`,
-          learn
-            ? known
-              ? 'Known'
-              : btn(
-                  'study',
-                  'Learn · ' + coins(rank * 100),
-                  id,
-                  locked || s.gold < rank * 100,
-                )
-            : known
-              ? btn('cast', j === 0 ? 'Cook' : 'Craft', id, !ready || s.cast)
-              : 'See trainer',
-        )
-      },
-    ) +
+    `<p>Skill ${skill.level}${gates[skill.rank + 1] ? ' / ' + gates[skill.rank + 1] : ''}</p>` +
+    (join(visiblePlans(s, j, learn), ({ id }) => {
+      const { level, rank, color, chance, fee, duration, inputs, ready } =
+          recipe(s, id),
+        known = s.known.includes(id),
+        locked = skill.level < level || skill.rank < rank
+      const materials = join(Object.entries(inputs), ([k, n]) =>
+        tile(k, count(s, k) + '/' + n, '', null, false, count(s, k) < n),
+      )
+      return row(
+        `<div class="formula">${tile(id, 1)} ← ${materials}</div><small class="${locked ? 'red' : color}">${ranks[rank]} · Skill ${level} · ${duration / 1000}s · ${chance}% +1</small>`,
+        learn
+          ? known
+            ? 'Known'
+            : btn('study', coins(fee), id, locked || s.gold < fee)
+          : btn('cast', j === 0 ? 'Cook' : 'Craft', id, !ready || s.cast),
+      )
+    }) || '<p>Learn a recipe from your trainer first.</p>') +
     (!learn && j === 1 ? repairs(true) : '')
   )
 }
@@ -455,7 +381,7 @@ function backpack() {
       }),
     ) || '<p>Empty</p>') +
     (s.broken.length ? title('Damaged') + stacks(s.broken) : '') +
-    `<small>Prepared　♥ +${s.food || 0} HP　✚ ${s.boost?.health || 0}　⚡ ${s.boost?.mana || 0}</small>`
+    `<small>Prepared　♥ +${s.food || 0} HP　✚ ${s.boost?.health || 0}　<span class="mana">◆</span> ${s.boost?.mana || 0}</small>`
   )
 }
 function store() {
@@ -520,17 +446,19 @@ function exchange() {
     '</div>'
   if (panel === 'sell') {
     const stock = held(s).filter((id) => id !== 'junk')
-    if (!stock.includes(selected)) selected = stock[0]
+    if (!stock.includes(selected)) selected = ''
     return (
       bar +
-      (selected
+      (stock.length
         ? grid(
             join(stock, (id) =>
               tile(id, count(s, id), 'select', null, false, id === selected),
             ),
           ) +
-          prices(selected) +
-          `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
+          (selected
+            ? prices(selected) +
+              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
+            : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
   }
@@ -545,8 +473,7 @@ function exchange() {
       ? [...new Set(lots.map((l) => l.id))]
       : tradable.filter((id) => tabs.indexOf(filter) === category(id))
   ).sort((a, b) => goods[a].base - goods[b].base || a.localeCompare(b))
-  if (!lots.some((l) => l.id === chosen))
-    chosen = stock.find((id) => lots.some((l) => l.id === id))
+  if (!lots.some((l) => l.id === chosen)) chosen = ''
   const listings = mine
     ? join(s.listings, (l) =>
         row(
@@ -576,7 +503,7 @@ function exchange() {
           }),
         ) +
         (!chosen
-          ? '<p>Sold out</p>'
+          ? ''
           : title(goods[chosen].name) +
             prices(chosen) +
             '<small>Bid in copper or click the price for instant buyout · 30–60s at 1×</small>' +
@@ -726,7 +653,7 @@ const panels = {
     ) +
     '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Esc close</p><p>Choose two professions. Four crafts or a dungeon clear unlock another. Click food and potions to prepare them. Equip recruits before battle. Repair fallen allies’ gear at Tarn’s counter.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Choose two professions. Four crafts or a dungeon clear unlock another. Click food and potions to prepare them. Equip recruits before battle. Repair fallen allies’ gear at Tarn’s counter.</p>' +
     btn('reset', 'Start over'),
 }
 function render(keep = false) {
@@ -740,13 +667,13 @@ function render(keep = false) {
     : []
   $('header').innerHTML =
     '<div class="brand">' +
-    icon([1, 16, 3, 20, 4][page]) +
+    picture(['bank', 'castle', 'anvil', 'stall', 'portal'][page]) +
     '<div><small>Emberfall</small><h1>' +
     (s.fight ? dungeons[s.dungeon] : pages[page]) +
     '</h1></div></div>' +
     wallet() +
-    btn('guide', '⚙ Menu') +
-    btn('bag', icon(0) + '<span>Backpack</span>', 0, false, 'bag')
+    btn('guide', 'Menu') +
+    btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag')
   $('.bag').setAttribute('aria-label', 'Backpack')
   $('nav').innerHTML = join(pages, (p, i) =>
     btn(
@@ -782,6 +709,26 @@ function render(keep = false) {
   save()
 }
 const number = (id) => Number($('#' + id).value)
+const trail = []
+function back() {
+  if (bag) {
+    bag = false
+    $('aside').hidden = true
+    tip.hidden = true
+    return
+  } else if (panel === 'browse' && chosen) chosen = ''
+  else if (panel === 'sell' && selected) selected = ''
+  else if (trail.length) {
+    const prev = trail.pop()
+    ;({ page, panel, filter, chosen, selected, wing, npc, j, member } = prev)
+  } else panel = ''
+  tip.hidden = true
+  render()
+}
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault()
+  back()
+})
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]')
   if (!b || b.disabled) return
@@ -789,14 +736,52 @@ document.addEventListener('click', (e) => {
     n = Number(v),
     old = panel
   let msg
+  if (['close', 'enter'].includes(a)) {
+    trail.length = 0
+    chosen = selected = ''
+  } else if (
+    [
+      'talk',
+      'panel',
+      'guide',
+      'bench',
+      'wing',
+      'gear',
+      'filter',
+      'map',
+      'page',
+    ].includes(a)
+  ) {
+    const repeated =
+      (a === 'wing' && wing === n) ||
+      (a === 'page' && page === n && !panel) ||
+      (a === 'filter' && filter === v && panel === 'browse' && !chosen) ||
+      (a === 'guide' && panel === 'guide') ||
+      (a === 'panel' && panel === v)
+    if (!repeated)
+      trail.push({
+        page,
+        panel,
+        filter,
+        chosen,
+        selected,
+        wing,
+        npc,
+        j,
+        member,
+      })
+    if (a === 'filter' || a === 'panel' || a === 'page') chosen = selected = ''
+  }
   if (a === 'bag') {
     bag = !bag
     $('aside').hidden = !bag
     if (bag) $('aside').innerHTML = backpack()
     return
   } else if (a === 'use') consume(s, v)
-  else if (a === 'guide') panel = 'guide'
-  else if (a === 'reset') {
+  else if (a === 'guide') {
+    bag = false
+    panel = 'guide'
+  } else if (a === 'reset') {
     if (confirm('Erase your progress and start again?')) {
       localStorage.removeItem(key)
       location.reload()
@@ -857,13 +842,16 @@ document.addEventListener('click', (e) => {
     panel = ''
     bag = false
   }
+  // Dismissal changes party indices, so older gear views may no longer exist.
+  if (a === 'dismiss')
+    for (const prev of trail) if (prev.panel === 'gear') prev.panel = 'party'
   if (msg) {
     notify(msg)
     log(s, msg)
   }
   render(old === panel && !['filter', 'select', 'choose'].includes(a))
-  if (a === 'choose')
-    $('.window .grid + h2')?.scrollIntoView({ block: 'nearest' })
+  if (a === 'choose' || a === 'select')
+    $('.window .grid + *')?.scrollIntoView({ block: 'start' })
 })
 document.addEventListener('keydown', (e) => {
   if (
@@ -874,11 +862,7 @@ document.addEventListener('keydown', (e) => {
     /^[1-5]$/.test(e.key)
   )
     document.querySelectorAll('nav button')[Number(e.key) - 1].click()
-  if (e.key === 'Escape') {
-    if (bag) bag = false
-    else panel = ''
-    render()
-  }
+  if (e.key === 'Escape') back()
   if (
     e.key.toLowerCase() === 'b' &&
     !e.ctrlKey &&
@@ -898,7 +882,10 @@ setInterval(() => {
 setInterval(() => {
   if (!s.fight) return
   step(s)
-  if (!s.fight) panel = 'report'
+  if (!s.fight) {
+    trail.length = 0
+    panel = 'report'
+  }
   render(true)
 }, 700)
 render()
