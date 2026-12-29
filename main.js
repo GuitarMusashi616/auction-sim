@@ -1,3 +1,4 @@
+import { picture } from './art.js'
 import { display } from './world.js'
 import {
   Backpack,
@@ -47,7 +48,9 @@ import {
 } from './crafts.js'
 import {
   start,
-  coins,
+  syncMarket,
+  tradable,
+  setVolume,
   counters,
   price,
   payout,
@@ -55,10 +58,10 @@ import {
   purchase,
   list,
   cancelListing,
-  advance,
 } from './town.js'
 import {
   heroes,
+  equipment,
   enemies,
   dungeons,
   level,
@@ -79,16 +82,21 @@ try {
   s = JSON.parse(localStorage.getItem(key))
 } catch {}
 s ??= start()
+for (const m of s.team)
+  if (m.armor && goods[m.armor].slot !== 'armor') {
+    m[goods[m.armor].slot] = m.armor
+    delete m.armor
+  }
+syncMarket(s)
 const $ = (q) => document.querySelector(q)
 const pages = [
   'Auction House',
   'Professions Hall',
   'Workshop',
-  'Merchant Hall',
-  'Guild',
+  'Market Square',
   'Dungeons',
 ]
-const scenes = ['auction', 'trainers', 'home', 'market', 'guild', 'portal']
+const scenes = ['auction', 'trainers', 'home', 'market', 'portal']
 const faces = {
   auction: [
     [
@@ -140,7 +148,7 @@ const faces = {
     [
       'Ivy Fernleaf',
       'Provisions & remedies',
-      'Fresh bread, spring water and a few herbs from my garden. I restock at dawn.',
+      'Fresh bread, spring water and a few herbs from my garden.',
     ],
     [
       'Tarn Stonehide',
@@ -149,7 +157,7 @@ const faces = {
     ],
   ],
 }
-let page = s.fight ? 5 : 0,
+let page = s.fight ? 4 : 0,
   wing = 0,
   panel = '',
   npc = 0,
@@ -158,7 +166,7 @@ let page = s.fight ? 5 : 0,
   filter = 'Materials',
   selected = '',
   member = 0,
-  results = [],
+  chosen = '',
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 const join = (a, fn) => a.map(fn).join('')
@@ -207,32 +215,83 @@ function icon(i) {
   )
   return '<svg aria-hidden="true" viewBox="0 0 24 24">' + paths + '</svg>'
 }
-const item = (id) =>
-  icon(goods[id].art ?? 8 + Object.keys(goods).indexOf(id)) + goods[id].name
-const stats = (id) =>
-  goods[id].slot
-    ? ' +' +
-      goods[id].power +
+const uses = {
+  ore: 'Smelt into weapons, armor and mechanisms.',
+  coal: 'Fuel for smithing and engineering.',
+  flax: 'Weave into garments at the loom.',
+  hide: 'Leather for packs, cloaks and equipment.',
+  grain: 'Staple for meals and potions.',
+  herb: 'Season meals or brew healing draughts.',
+  crystal: 'Rare reagent for masterwork equipment and magic.',
+  junk: 'Trade at a merchant for coins.',
+}
+const describe = (id) => {
+  const { slot, power } = goods[id]
+  return (
+    uses[id] ||
+    '+' +
+      power +
       ' ' +
       {
         weapon: 'attack',
-        armor: 'HP',
+        armor: 'HP · Chest',
+        head: 'HP · Head',
+        back: 'HP · Back',
         enchant: 'rune damage',
-        food: 'party HP',
-        health: 'healing',
-        mana: 'burst damage',
-      }[goods[id].slot]
-    : ''
-const wallet = () =>
-  `<b class="wallet">${join([Math.floor(s.gold / 10000), Math.floor(s.gold / 100) % 100, s.gold % 100], (n, i) => `<span>${n}<em title="${['Gold', 'Silver', 'Copper'][i]}"></em></span>`)}</b>`
+        food: 'party HP next fight',
+        health: 'healing below 55% HP',
+        mana: 'damage on next strike',
+      }[slot]
+  )
+}
+const coins = (n, all = false) =>
+  '<b class="coins">' +
+  join([Math.floor(n / 10000), Math.floor(n / 100) % 100, n % 100], (v, i) =>
+    v || all || (!n && i === 2)
+      ? `<span>${v}<em class="metal${i}" role="img" aria-label="${['Gold', 'Silver', 'Copper'][i]}"></em></span>`
+      : '',
+  ) +
+  '</b>'
+const wallet = () => '<div class="wallet">' + coins(s.gold, true) + '</div>'
+const grid = (html) => (html ? '<div class="grid">' + html + '</div>' : '')
+function tile(
+  id,
+  n,
+  a = '',
+  cost = null,
+  off = false,
+  active = false,
+  hint = '',
+  value = id,
+) {
+  const label =
+    goods[id].name + ' · ' + describe(id) + (hint ? ' · ' + hint : '')
+  return `<button class="tile ${active ? 'active' : ''}" data-item="${id}" aria-label="${label} × ${n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a && !off ? 'data-a="' + a + '" data-v="' + value + '"' : 'aria-disabled="true"'}>${picture(id)}<b class="qty">${n}</b>${cost == null ? '' : coins(cost)}</button>`
+}
+function stacks(items) {
+  const totals = {}
+  for (let entry of items) {
+    if (typeof entry === 'string') {
+      const [n, name] = entry.split(' × ')
+      entry = goods[entry]
+        ? { id: entry, qty: 1 }
+        : {
+            id: Object.keys(goods).find((k) => goods[k].name === name),
+            qty: Number(n),
+          }
+    }
+    if (goods[entry.id]) totals[entry.id] = (totals[entry.id] || 0) + entry.qty
+  }
+  return grid(join(Object.entries(totals), ([id, n]) => tile(id, n)))
+}
 const row = (a, b = '') =>
   `<div class="row"><div>${a}</div><div>${b}</div></div>`
 const title = (t) => `<h2>${t}</h2>`
 const action = (a, t, v = '', off = false) =>
-  btn(a, '✦　' + t, v, off, 'choice')
-const portrait = (type) =>
+  btn(a, (a === 'repair' ? icon(3) : '✦　') + t, v, off, 'choice')
+const portrait = (m) =>
   '<canvas class="portrait" data-hero="' +
-  type +
+  JSON.stringify(m).replaceAll('"', '&quot;') +
   '" width="160" height="160"></canvas>'
 function notify(t) {
   clearTimeout(timer)
@@ -274,11 +333,9 @@ function world() {
     ? people() + sub
     : page === 2
       ? workshop()
-      : page === 4
-        ? `<div class="dock">${btn('panel', 'Open guild ledger', 'ledger')}${btn('labor', 'Work a day · +8s')}</div>`
-        : s.fight
-          ? battle()
-          : `<div class="dock">${btn('panel', dungeons[s.dungeon] + ' · Select dungeon', 'map')}${btn('panel', 'Assemble party · ' + s.team.length + '/3', 'party')}${btn('panel', 'Recruit mercenaries', 'hire')}${btn('enter', 'Enter dungeon', 0, !s.team.length, 'active')}</div>`
+      : s.fight
+        ? battle()
+        : `<div class="dock">${btn('panel', dungeons[s.dungeon] + ' · Select dungeon', 'map')}${btn('panel', 'Assemble party · ' + s.team.length + '/3', 'party')}${btn('panel', 'Recruit mercenaries', 'hire')}${btn('enter', 'Enter dungeon', 0, !s.team.length, 'active')}</div>`
   return `<div class="world ${scene()}">${content}</div>`
 }
 function dialogue() {
@@ -350,13 +407,11 @@ function cookbook(learn) {
           ),
           known = s.known.includes(id),
           locked = skill.level < level || skill.rank < rank
-        const materials = join(
-          Object.entries(inputs),
-          ([k, n]) =>
-            `<span class="${count(s, k) < n ? 'red' : ''}">${goods[k].name} ${count(s, k)}/${n}</span>　`,
+        const materials = join(Object.entries(inputs), ([k, n]) =>
+          tile(k, count(s, k) + '/' + n, '', null, false, count(s, k) < n),
         )
         return row(
-          `<b class="${color}">${item(id)}</b> ${stats(id)}<small class="${locked ? 'red' : ''}">${ranks[rank]} · Lv ${level} · ${duration / 1000}s · ${xp} XP</small><small>${materials}</small>`,
+          `<div class="formula">${tile(id, 1)} ← ${materials}</div><small class="${locked ? 'red' : color}">${ranks[rank]} · Lv ${level} · ${duration / 1000}s · ${xp} XP</small>`,
           learn
             ? known
               ? 'Known'
@@ -379,56 +434,54 @@ function backpack() {
   return (
     btn('bag', '×', '', '', 'close') +
     title('Backpack') +
-    wallet() +
-    '<p>100 copper = 1 silver · 100 silver = 1 gold</p>' +
-    (join(held(s), (id) =>
-      row(
-        item(id) + ' × ' + count(s, id) + '<small>' + stats(id) + '</small>',
-        ['health', 'mana', 'food'].includes(goods[id].slot)
-          ? btn(
-              'use',
-              'Prepare',
-              id,
-              goods[id].slot === 'food'
-                ? s.food || s.fight
-                : s.boost?.[goods[id].slot],
-            )
-          : '',
-      ),
-    ) || '<p>No items in your pack.</p>') +
-    join(s.broken, (id) => row(item(id), '<span class="red">Damaged</span>')) +
-    '<p>Prepared for battle · ' +
-    (s.food || 0) +
-    ' party HP, ' +
-    (s.boost?.health || 0) +
-    ' emergency healing, ' +
-    (s.boost?.mana || 0) +
-    ' burst damage.</p>'
+    (grid(
+      join(held(s), (id) => {
+        const slot = goods[id].slot,
+          usable = ['food', 'mana', 'health'].includes(slot)
+        const off = slot === 'food' ? s.food || s.fight : s.boost?.[slot]
+        return tile(
+          id,
+          count(s, id),
+          usable ? 'use' : '',
+          null,
+          off,
+          false,
+          usable
+            ? off
+              ? 'Already prepared or in combat'
+              : 'Click to prepare'
+            : '',
+        )
+      }),
+    ) || '<p>Empty</p>') +
+    (s.broken.length ? title('Damaged') + stacks(s.broken) : '') +
+    `<small>Prepared　♥ +${s.food || 0} HP　✚ ${s.boost?.health || 0}　⚡ ${s.boost?.mana || 0}</small>`
   )
 }
 function store() {
   return (
     title('Merchant counter') +
-    wallet() +
-    join(Object.keys(counters[npc]), (id) =>
-      row(
-        item(id) + ' × ' + s.stock[id] + '<small>' + stats(id) + '</small>',
-        btn(
-          'buy',
-          'Buy · ' + coins(price(id)),
+    grid(
+      join(Object.keys(counters[npc]), (id) =>
+        tile(
           id,
+          s.stock[id],
+          'buy',
+          price(id),
           !s.stock[id] || s.gold < price(id),
+          false,
+          'Purchase one',
         ),
       ),
     ) +
     (npc ? repairs(false) : '') +
     title('Sell from backpack') +
-    (join(held(s), (id) =>
-      row(
-        item(id) + ' × ' + count(s, id),
-        btn('dump', 'Sell · ' + coins(payout(id)), id),
+    (grid(
+      join(held(s), (id) =>
+        tile(id, count(s, id), 'dump', payout(id), false, false, 'Sell one'),
       ),
-    ) || 'No goods to sell.')
+    ) || '<p>Empty</p>') +
+    btn('labor', 'Caravan work　+ ' + coins(800), '', s.worked === s.day)
   )
 }
 const field = (id, label, n) =>
@@ -442,23 +495,18 @@ function prices(id) {
     history,
     (v) => `<span style="height:${(100 * v) / peak}%"></span>`,
   )
-  return `<small>Fair · ${unit} each <span class="trend" title="14 days of wholesale prices">${bars}</span></small>`
+  return `<small>Fair · ${unit} each <span class="trend" title="Recent wholesale prices">${bars}</span></small>`
 }
 function exchange() {
-  const { now, next, days } = forecast(s)
+  const { now } = forecast(s)
   const tabs = ['Materials', 'Equipment', 'Consumables', 'My auctions']
   const bar =
     title('Auction House') +
-    wallet() +
-    '<p>' +
+    '<small>' +
     now.name +
     ' · ' +
     now.text +
-    ' Next in ' +
-    days +
-    'd · ' +
-    next.name +
-    '</p><div class="tabs">' +
+    '</small><div class="tabs">' +
     join(tabs, (t) =>
       btn(
         'filter',
@@ -476,50 +524,83 @@ function exchange() {
     return (
       bar +
       (selected
-        ? `<p>Choose stock and set prices for the whole lot in copper.</p><div class="tabs">${join(stock, (id) => btn('select', item(id) + ' × ' + count(s, id), id, false, id === selected ? 'active' : ''))}</div>${prices(selected)}${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List until tomorrow')}`
+        ? grid(
+            join(stock, (id) =>
+              tile(id, count(s, id), 'select', null, false, id === selected),
+            ),
+          ) +
+          prices(selected) +
+          `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
         : '<p>Your backpack has no tradable items.</p>')
     )
   }
   const mine = filter === tabs[3]
+  const category = (id) =>
+    !goods[id].slot ? 0 : equipment.includes(goods[id].slot) ? 1 : 2
   const lots = s.lots.filter((l) =>
-    mine
-      ? l.bid
-      : tabs.indexOf(filter) ===
-        (!goods[l.id].slot
-          ? 0
-          : ['weapon', 'armor', 'enchant'].includes(goods[l.id].slot)
-            ? 1
-            : 2),
+    mine ? l.bid : tabs.indexOf(filter) === category(l.id),
   )
+  const stock = (
+    mine
+      ? [...new Set(lots.map((l) => l.id))]
+      : tradable.filter((id) => tabs.indexOf(filter) === category(id))
+  ).sort((a, b) => goods[a].base - goods[b].base || a.localeCompare(b))
+  if (!lots.some((l) => l.id === chosen))
+    chosen = stock.find((id) => lots.some((l) => l.id === id))
+  const listings = mine
+    ? join(s.listings, (l) =>
+        row(
+          tile(l.id, l.qty) + ' ' + coins(l.min) + ' – ' + coins(l.buy),
+          btn('cancel', 'Withdraw', l.key),
+        ),
+      )
+    : ''
   return (
     bar +
-    '<p>Bid in copper for the entire stack. More rivals increase the chance of losing. Bids settle at dawn.</p>' +
-    (mine
-      ? join(s.listings, (l) =>
-          row(
-            item(l.id) +
-              ' × ' +
-              l.qty +
-              ' · ' +
-              coins(l.min) +
-              ' – ' +
-              coins(l.buy),
-            btn('cancel', 'Withdraw', l.key),
-          ),
+    listings +
+    (stock.length
+      ? grid(
+          join(stock, (id) => {
+            const offers = lots.filter((l) => l.id === id)
+            if (!offers.length)
+              return tile(id, 0, '', null, true, false, 'Sold out')
+            return tile(
+              id,
+              offers.reduce((sum, l) => sum + l.qty, 0),
+              'choose',
+              Math.min(...offers.map((l) => l.buy)),
+              false,
+              id === chosen,
+              'View lots',
+            )
+          }),
+        ) +
+        (!chosen
+          ? '<p>Sold out</p>'
+          : title(goods[chosen].name) +
+            prices(chosen) +
+            '<small>Bid in copper or click the price for instant buyout · 30–60s at 1×</small>' +
+            join(
+              lots.filter((l) => l.id === chosen),
+              ({ key, id, qty, bid, min, buy, interest }) =>
+                row(
+                  tile(id, qty) +
+                    ' ' +
+                    (qty > 1 ? coins(Math.round(buy / qty)) + ' each · ' : '') +
+                    interest +
+                    (interest === 1 ? ' rival' : ' rivals'),
+                  `<div class="order">${bid ? 'Bid ' + coins(bid) : ''}${field('bid' + key, '', bid ? bid + 1 : min)}${btn('bid', 'Bid', key)}${btn('instant', coins(buy), key, s.gold + (bid || 0) < buy)}</div>`,
+                ),
+            ))
+      : listings
+        ? ''
+        : '<p>No matching lots.</p>') +
+    (mine && s.receipts.length
+      ? title('Recent trades') +
+        join(s.receipts, ({ id, qty, amount, status }) =>
+          row(tile(id, qty) + ' ' + status, amount ? coins(amount) : ''),
         )
-      : '') +
-    (join(lots, (l) => {
-      const { key, id, qty, bid, min, buy, interest } = l
-      return row(
-        item(id) +
-          ' × ' +
-          qty +
-          ' ' +
-          stats(id) +
-          `<small>${interest} rivals · ${coins(Math.round(buy / qty))} each · Held ${count(s, id)}</small>${prices(id)}`,
-        `<div class="order">${bid ? 'Bid ' + coins(bid) : ''}${field('bid' + key, '', bid ? bid + 1 : min)}${btn('bid', 'Bid', key)}${btn('instant', 'Buyout · ' + coins(buy), key, s.gold + (bid || 0) < buy)}</div>`,
-      )
-    }) || '<p>No matching lots.</p>')
+      : '')
   )
 }
 function party(hiring) {
@@ -527,10 +608,9 @@ function party(hiring) {
     title(
       hiring ? 'Recruit mercenaries' : 'Your party · ' + s.team.length + '/3',
     ) +
-    wallet() +
     join(hiring ? s.offers : s.team, (m, i) =>
       row(
-        portrait(m.type) +
+        portrait(m) +
           heroes[m.type] +
           ' · Lv ' +
           m.lv +
@@ -566,19 +646,33 @@ function gear() {
   const m = s.team[member]
   return (
     title(heroes[m.type] + ' · Lv ' + m.lv) +
-    join(['weapon', 'armor', 'enchant'], (slot) =>
-      row(
-        slot + ' · ' + (m[slot] ? goods[m[slot]].name : 'Empty'),
-        m[slot] ? btn('equip', 'Remove', slot) : '',
-      ),
+    row(portrait(m), health(m) + ' HP · ' + attack(m) + ' attack') +
+    grid(
+      join(equipment, (slot) => {
+        const name = {
+          weapon: 'Weapon',
+          head: 'Head',
+          armor: 'Chest',
+          back: 'Back',
+          enchant: 'Rune',
+        }[slot]
+        return (
+          '<div class="slot">' +
+          (m[slot]
+            ? tile(m[slot], 1, 'equip', null, false, false, 'Remove', slot)
+            : '<div class="empty">+</div>') +
+          name +
+          '</div>'
+        )
+      }),
     ) +
     title('Backpack') +
-    (join(
-      held(s).filter((id) =>
-        ['weapon', 'armor', 'enchant'].includes(goods[id].slot),
+    (grid(
+      join(
+        held(s).filter((id) => equipment.includes(goods[id].slot)),
+        (id) => tile(id, count(s, id), 'equip', null, false, false, 'Equip'),
       ),
-      (id) => row(item(id) + stats(id), btn('equip', 'Equip', id)),
-    ) || '<p>Make gear in your workshop or buy it at auction.</p>') +
+    ) || '<p>No equipment.</p>') +
     btn('panel', 'Back to party', 'party')
   )
 }
@@ -587,42 +681,8 @@ function battle() {
   const bar = (hp, max) =>
     `<progress max="${max}" value="${hp}"></progress> ${hp} HP`
   return `<div class="arena"><div class="allies">${join(s.team, (m, i) => `<div class="${m.hp ? '' : 'dead'}">${heroes[m.type]}${bar(m.hp, health(m))}${f.hp && f.target === i ? '<strong>−' + f.hit + '</strong>' : ''}</div>`)}</div>
- <div class="foe">${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${f.hp ? '−' + (f.damage || 0) : 'Defeated'}</strong></div></div>
- <div class="dock">${f.loot.join('　·　') || 'Battle begins'}　${coins(f.gold)}</div>`
-}
-function milestones() {
-  const goals = [
-    ['Practice a craft', s.made > 0],
-    ['Train with two masters', Object.keys(s.skills).length >= 2],
-    ['Learn a second recipe', s.known.length > Object.keys(s.skills).length],
-    ['Clear a dungeon', s.cleared > 0],
-    ['Save 5 gold', s.gold >= 50000],
-  ]
-  return (
-    title('Guild charter') +
-    join(goals, ([name, done]) => row(name, done ? '✓' : '○')) +
-    (goals.every(([, done]) => done) ? '<p>Charter fulfilled</p>' : '')
-  )
-}
-function ledger() {
-  const value = held(s).reduce(
-    (a, id) => a + goods[id].base * 100 * count(s, id),
-    0,
-  )
-  return (
-    title('Guild ledger') +
-    wallet() +
-    row('Stock value', coins(value)) +
-    row('Bid escrow', coins(s.lots.reduce((v, l) => v + (l.bid || 0), 0))) +
-    row('Crafts completed', s.made) +
-    row('Dungeons cleared', s.cleared + '/' + dungeons.length) +
-    join(Object.entries(s.skills), ([k, v]) =>
-      row(jobs[k], ranks[v.rank] + ' · Lv ' + v.level),
-    ) +
-    milestones() +
-    title('Recent activity') +
-    join(s.log.slice(0, 20), (v) => '<p>' + v + '</p>')
-  )
+ <div class="foe">${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${!f.hp ? 'Defeated' : f.damage ? '−' + f.damage : ''}</strong></div></div>
+ <div class="dock">${stacks(f.loot)}${f.gold ? coins(f.gold) : 'Battle begins'}</div>`
 }
 const panels = {
   talk: dialogue,
@@ -634,7 +694,7 @@ const panels = {
   hire: () => party(true),
   party: () => party(false),
   gear,
-  ledger,
+
   map: () =>
     title('Choose a dungeon') +
     join(dungeons, (name, i) =>
@@ -650,22 +710,27 @@ const panels = {
     ),
   report: () =>
     title(s.report.won ? 'Victory' : 'Party defeated') +
-    '<p>' +
-    s.report.loot.join(' · ') +
-    '　' +
+    stacks(s.report.loot) +
     coins(s.report.gold) +
-    '</p><p>' +
-    s.broken.length +
-    ' damaged items. Visit Tarn or your forge for repairs.</p>' +
-    btn('panel', 'Choose dungeon', 'map'),
-  results: () =>
-    title('Auction results') + join(results, (t) => '<p>' + t + '</p>'),
+    (s.broken.length ? title('Damaged') + stacks(s.broken) : '') +
+    row(btn('panel', 'Party', 'party'), btn('panel', 'Choose dungeon', 'map')),
   guide: () =>
-    title('Welcome to Emberfall') +
-    '<p>Drag the world to orbit, scroll to zoom, or double-click empty space to reset. Press 1–6 to travel. Click a character to talk. Choose two free professions in the Professions Hall. Check both wings. Craft four items or clear a dungeon to unlock another slot. Repeat to earn all six.</p><p>Buy materials at auction or visit the merchants. Try grain and wild herb for stew. Use your workshop, then return to a trainer for ranks and recipes. Orange recipes earn the most XP. Gray recipes give none.</p><p>Next day resolves bids and sales and restocks merchants. Work at the Guild for extra silver. Hire three mercenaries and equip them before entering a dungeon.</p><p>Progress saves in this browser. Press B for your pack or Escape to close a window.</p>' +
+    title('Market settings') +
+    join(
+      [
+        ['speed', 'Transaction speed'],
+        ['volume', 'Goods volume'],
+      ],
+      ([id, name]) =>
+        `<label class="slider">${name} <output>${s[id]}×</output><input id="${id}" type="range" min="0.5" max="${id === 'speed' ? 4 : 3}" step="0.5" value="${s[id]}"></label>`,
+    ) +
+    '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
+    title('Emberfall') +
+    '<p>1–5 travel · B backpack · Esc close</p><p>Choose two professions. Four crafts or a dungeon clear unlock another. Click food and potions to prepare them. Equip recruits before battle. Repair fallen allies’ gear at Tarn’s counter.</p>' +
     btn('reset', 'Start over'),
 }
 function render(keep = false) {
+  const focused = keep ? document.activeElement?.id : null
   const top = $('.window')?.scrollTop || 0
   const drafts = keep
     ? [...document.querySelectorAll('.window input')].map((el) => [
@@ -675,14 +740,12 @@ function render(keep = false) {
     : []
   $('header').innerHTML =
     '<div class="brand">' +
-    icon([1, 16, 3, 20, 6, 4][page]) +
+    icon([1, 16, 3, 20, 4][page]) +
     '<div><small>Emberfall</small><h1>' +
     (s.fight ? dungeons[s.dungeon] : pages[page]) +
     '</h1></div></div>' +
     wallet() +
-    `<span class="day">Day ${s.day}</span>` +
-    btn('next', 'Next day ›', 0, s.fight) +
-    btn('guide', '?') +
+    btn('guide', '⚙ Menu') +
     btn('bag', icon(0) + '<span>Backpack</span>', 0, false, 'bag')
   $('.bag').setAttribute('aria-label', 'Backpack')
   $('nav').innerHTML = join(pages, (p, i) =>
@@ -714,6 +777,7 @@ function render(keep = false) {
   $('#progress').innerHTML = s.cast
     ? `<div>${goods[s.cast.id].name}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true })
   display(scene(), s, panel, npc)
   save()
 }
@@ -733,7 +797,7 @@ document.addEventListener('click', (e) => {
   } else if (a === 'use') consume(s, v)
   else if (a === 'guide') panel = 'guide'
   else if (a === 'reset') {
-    if (confirm('Erase your guild and start again?')) {
+    if (confirm('Erase your progress and start again?')) {
       localStorage.removeItem(key)
       location.reload()
     }
@@ -762,7 +826,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'filter') {
     filter = v
     panel = 'browse'
-  } else if (a === 'select') selected = v
+  } else if (a === 'choose') chosen = v
+  else if (a === 'select') selected = v
   else if (a === 'list') {
     const before = s.listings.length
     msg = list(s, selected, number('qty'), number('min'), number('buy'))
@@ -773,14 +838,10 @@ document.addEventListener('click', (e) => {
   } else if (a === 'cancel') cancelListing(s, n)
   else if (a === 'bid' || a === 'instant')
     msg = purchase(s, n, a === 'bid' ? number('bid' + n) : 0, a === 'instant')
-  else if (a === 'next' || a === 'labor') {
-    if (a === 'labor') {
-      s.gold += 800
-      log(s, 'Caravan work · +8s')
-    }
-    results = advance(s)
-    if (results.length) panel = 'results'
-    else msg = 'Day ' + s.day + ' · New stock arrived'
+  else if (a === 'labor') {
+    s.worked = s.day
+    s.gold += 800
+    msg = 'Caravan wages received.'
   } else if (a === 'map') {
     s.dungeon = n
     recruit(s)
@@ -800,7 +861,9 @@ document.addEventListener('click', (e) => {
     notify(msg)
     log(s, msg)
   }
-  render(old === panel && !['filter', 'select', 'next', 'labor'].includes(a))
+  render(old === panel && !['filter', 'select', 'choose'].includes(a))
+  if (a === 'choose')
+    $('.window .grid + h2')?.scrollIntoView({ block: 'nearest' })
 })
 document.addEventListener('keydown', (e) => {
   if (
@@ -808,7 +871,7 @@ document.addEventListener('keydown', (e) => {
     !e.altKey &&
     !e.metaKey &&
     e.target.tagName !== 'INPUT' &&
-    /^[1-6]$/.test(e.key)
+    /^[1-5]$/.test(e.key)
   )
     document.querySelectorAll('nav button')[Number(e.key) - 1].click()
   if (e.key === 'Escape') {
@@ -839,3 +902,59 @@ setInterval(() => {
   render(true)
 }, 700)
 render()
+
+const tip = document.body.appendChild(document.createElement('div'))
+tip.className = 'tip'
+tip.hidden = true
+function inspect(e) {
+  const el = e.target.closest('.tile')
+  if (!el) {
+    tip.hidden = true
+    return
+  }
+  const { item: id, hint } = el.dataset
+  tip.innerHTML =
+    '<b>' +
+    goods[id].name +
+    '</b><small>' +
+    describe(id) +
+    '</small>' +
+    (hint ? '<small>' + hint + '</small>' : '')
+  tip.hidden = false
+  const r = el.getBoundingClientRect()
+  tip.style.left =
+    Math.max(
+      6,
+      Math.min(
+        innerWidth - tip.offsetWidth - 6,
+        r.left + (r.width - tip.offsetWidth) / 2,
+      ),
+    ) + 'px'
+  tip.style.top =
+    (r.bottom + tip.offsetHeight + 8 > innerHeight
+      ? r.top - tip.offsetHeight - 5
+      : r.bottom + 5) + 'px'
+}
+for (const name of ['pointerover', 'focusin'])
+  document.addEventListener(name, inspect)
+for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
+  document.addEventListener(name, () => (tip.hidden = true), true)
+
+document.addEventListener('input', ({ target }) => {
+  if (target.type !== 'range') return
+  const value = Number(target.value)
+  if (target.id === 'volume') setVolume(s, value)
+  else s.speed = value
+  target.previousElementSibling.value = value + '×'
+  save()
+})
+setInterval(() => {
+  const { ticks, results } = syncMarket(s)
+  if (!ticks) return
+  if (results.length) notify(results.join(' · '))
+  if (panel === 'guide') {
+    $('.wallet').outerHTML = wallet()
+    if (bag) $('aside').innerHTML = backpack()
+    save()
+  } else render(true)
+}, 1000)

@@ -30,7 +30,7 @@ import {
   consume,
 } from './combat.js'
 
-test('currency, limited merchant stock, daily refill and sale discount', () => {
+test('currency, limited merchant stock, timed refill and sale discount', () => {
   const s = start()
   assert.equal(coins(10203), '1g 2s 3c')
   shop(s, 'herb', true)
@@ -61,6 +61,7 @@ test('losing bids refunded, winning bids and sales settle once', () => {
   purchase(s, b.key, b.buy - 1)
   s.seed = 42
   advance(s)
+  advance(s)
   assert.equal(s.gold, 18000 - b.buy + 1)
   assert.equal(s.inv[b.id], b.qty)
   list(s, b.id, 1, 1, 2)
@@ -70,6 +71,7 @@ test('losing bids refunded, winning bids and sales settle once', () => {
   assert.equal(s.inv[b.id], b.qty)
   list(s, b.id, b.qty, 1, 2)
   const old = s.gold
+  advance(s)
   advance(s)
   assert.equal(s.gold, old + 2)
   assert.equal(s.inv[b.id], 0)
