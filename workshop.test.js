@@ -78,3 +78,49 @@ test('margin accounts for order depth and stock replacement', () => {
   s.market.orders.shift()
   assert.match(render(s), /Inputs — · Bid 22g/)
 })
+
+function marketStart() {
+  const s = start()
+  s.inv = {}
+  s.market = {
+    volume:{ore:0, coal:0}, turnover:{ore:0, coal:0},
+    agents:[{name:'Miner', gold:0}],
+    orders:[
+      {id:'ore', price:1, qty:3, owner:'You', side:'sell'},
+      {id:'ore', price:5, qty:1, owner:'Miner', side:'sell'},
+      {id:'ore', price:8, qty:1, owner:'Miner', side:'sell'},
+      {id:'coal', price:4, qty:1, owner:'Miner', side:'sell'}
+    ]
+  }
+  return s
+}
+
+test('one-click purchasing uses multiple asks, excludes own listings and buys only missing materials', () => {
+  const s = marketStart()
+  s.gold = 17
+  assert.match(render(s), /Buy missing inputs · 17g/)
+  act(s, 'buy-inputs', {id:'blade', price:'17'})
+  assert.deepEqual(s.inv, {ore:2, coal:1})
+  assert.equal(s.gold, 0)
+  assert.equal(s.market.agents[0].gold, 17)
+  assert.equal(s.market.orders.length, 1)
+  assert.equal(s.workshop.spent, 0)
+  assert.match(render(s), /Craft one/)
+  const partial = marketStart()
+  partial.inv.ore = 1
+  assert.match(render(partial), /Buy missing inputs · 9g/)
+  act(partial, 'buy-inputs', {id:'blade', price:'9'})
+  assert.deepEqual(partial.inv, {ore:2, coal:1})
+  assert.equal(partial.gold, 171)
+})
+
+test('a failed basket leaves all balances and orders untouched', () => {
+  for (const failure of ['gold', 'stock', 'stale']) {
+    const s = marketStart()
+    if (failure === 'gold') s.gold = 16
+    if (failure === 'stock') s.market.orders.pop()
+    const before = structuredClone(s)
+    act(s, 'buy-inputs', {id:'blade', price:failure === 'stale' ? '15' : '17'})
+    assert.deepEqual(s, before)
+  }
+})

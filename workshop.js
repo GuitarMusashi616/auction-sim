@@ -1,5 +1,5 @@
 import { ITEMS, RECIPES, add, count, log } from './core.js'
-import { quote, bid } from './market.js'
+import { quote, bid, trade } from './market.js'
 import { icon } from './icons.js'
 
 const artisans = { Smithing: 'Bryn', Tailoring: 'Linn', Cooking: 'Moss' }
@@ -48,7 +48,21 @@ export function tick(s) {
   }
 }
 
-export function act(s, action, { id, job }) {
+function shoppingList(s, recipe) {
+  const items = []
+  let cost = 0
+  for (const [id, n] of Object.entries(recipe.inputs)) {
+    const qty = n - count(s, id)
+    if (qty <= 0) continue
+    const price = quote(s, id, 'buy', qty)
+    if (price.qty < qty) return null
+    items.push({id, qty})
+    cost += price.total
+  }
+  return {items, cost}
+}
+
+export function act(s, action, { id, job, price }) {
   const w = s.workshop
   if (action === 'hire-artisan') {
     if (!jobs.includes(job) || w.team[job]) return 'No vacancy.'
@@ -75,6 +89,19 @@ export function act(s, action, { id, job }) {
     return `Learned to make ${ITEMS[id].name}.`
   }
   if (!w.learned.includes(id)) return 'Learn this recipe first.'
+  if (action === 'buy-inputs') {
+    const list = shoppingList(s, r)
+    if (!list) return 'Some materials are unavailable. Place a buy order.'
+    if (!list.items.length) return 'You already have all the materials.'
+    if (list.cost > s.gold) return 'Not enough gold.'
+    if (price !== undefined && Number(price) !== list.cost) return 'Price changed. Review the new total.'
+    // Inputs use distinct order books. Validate the whole basket before
+    // settling synchronously so the first fill cannot strand a later one.
+    for (const {id, qty} of list.items) trade(s, id, 'buy', qty)
+    const message = `Bought materials for ${ITEMS[id].name} for ${list.cost}g.`
+    log(s, message)
+    return message
+  }
   if (action === 'assign-artisan') {
     if (!w.team[r.job]) return 'Hire an artisan first.'
     w.team[r.job].task = id
@@ -103,7 +130,18 @@ function recipeCard(s, r) {
   const cost = prices.reduce((sum, price) => sum + price.total, 0)
   const sale = bid(s, id)
   const margin = sale - cost
-  const reason = w.spent >= capacity(w) ? 'Out of slots' : !ready(s, r) ? 'Missing materials' : ''
+  const list = shoppingList(s, r)
+  const full = w.spent >= capacity(w)
+  let button
+  if (!known) {
+    button = `<button data-action="learn" data-id="${id}" ${!qualified || s.gold < r.cost ? 'disabled' : ''}>${qualified ? 'Learn from trainer' : 'Trainer · Level ' + r.level} · ${r.cost}g</button>`
+  } else if (!list) {
+    button = '<button disabled>Insufficient listings</button>'
+  } else if (list.items.length) {
+    button = `<button data-action="buy-inputs" data-id="${id}" data-price="${list.cost}" ${list.cost > s.gold ? 'disabled' : ''}>Buy missing inputs · ${list.cost}g</button>`
+  } else {
+    button = `<button class="primary" data-action="craft" data-id="${id}" ${full ? 'disabled' : ''}>${full ? 'Out of slots' : 'Craft one'}</button>`
+  }
   return `<div class="ws-recipe">
     <button class="ws-product" data-action="market-item" data-id="${id}" data-side="sell" title="Sell at the auction house">
       ${icon(id)}<strong>${ITEMS[id].name}</strong><span class="muted">${count(s, id)} held ↗</span>
@@ -111,9 +149,7 @@ function recipeCard(s, r) {
     <div class="ws-inputs">${parts.map(([key, n]) => `<button data-action="market-item" data-id="${key}" data-side="buy" title="Shop for ${ITEMS[key].name}">${icon(key)} ${ITEMS[key].name} <b class="${count(s, key) >= n ? 'good' : 'bad'}">${count(s, key)}/${n}</b></button>`).join('')}</div>
     <div class="ws-line muted"><span>Inputs ${available ? cost + 'g' : '—'} · Bid ${sale ? sale + 'g' : '—'}</span>
       ${sale && available ? `<b class="${margin < 0 ? 'bad' : 'good'}">${margin > 0 ? '+' : ''}${margin}g</b>` : '<span>No quote</span>'}</div>
-    ${known
-      ? `<button class="primary" data-action="craft" data-id="${id}" ${reason ? 'disabled' : ''}>${reason || 'Craft one'}</button>`
-      : `<button data-action="learn" data-id="${id}" ${!qualified || s.gold < r.cost ? 'disabled' : ''}>${qualified ? 'Learn from trainer' : 'Trainer · Level ' + r.level} · ${r.cost}g</button>`}
+    ${button}
   </div>`
 }
 
