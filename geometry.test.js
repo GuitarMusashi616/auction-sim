@@ -1,0 +1,73 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { GLTFLoader, MeshoptDecoder } from './assets/engine.js'
+import { unpack } from './geometry.js'
+
+test('compressed Blender meshes keep their authored pivots and paint', async () => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const meshes = {}
+  for (const file of ['actors', 'decor', 'props', 'halls']) {
+    const data = await readFile(
+      new URL('./assets/' + file + '.glb', import.meta.url),
+    )
+    unpack(
+      await loader.parseAsync(
+        data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+        '',
+      ),
+      meshes,
+    )
+  }
+  for (const [name, mesh] of Object.entries(meshes)) {
+    assert.ok(mesh.attributes.color, name)
+    assert.ok(
+      mesh.boundingSphere.radius > 0 &&
+        Number.isFinite(mesh.boundingSphere.radius),
+      name,
+    )
+  }
+  for (const head of [
+    'gob',
+    'vex',
+    'tinker',
+    'smith',
+    'cook',
+    'elf',
+    'sage',
+    'troll',
+    'orc',
+    'fiend',
+  ]) {
+    const eyes = meshes[head + 'Eyes'].boundingBox
+    assert.ok(
+      eyes.min.x < -0.12 &&
+        eyes.max.x > 0.12 &&
+        eyes.min.y > 0.15 &&
+        eyes.max.y < 0.34,
+      head,
+    )
+  }
+  for (const outfit of ['apron', 'coat', 'robe', 'plate']) {
+    const bounds = meshes[outfit + 'Arm'].boundingBox
+    assert.ok(
+      bounds.min.y < -0.58 && bounds.max.y > 0.09 && bounds.max.z > 0.43,
+      outfit,
+    )
+  }
+  for (const name of [
+    'GreatHall',
+    'Counter',
+    'Gate',
+    'Kettle',
+    'Anvil',
+    'Gears',
+    'Loom',
+    'Retort',
+    'Altar',
+    'Canopy',
+    'Spider',
+    'Wolf',
+  ])
+    assert.ok(meshes[name], name)
+})

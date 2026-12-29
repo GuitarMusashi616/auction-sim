@@ -1,0 +1,16 @@
+{
+  "name": "ember-exchange",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild engine.js --bundle --format=esm --minify --supported:template-literal=false --outfile=assets/engine.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "@lucide/icons": "1.96.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
