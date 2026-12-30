@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { GLTFLoader, MeshoptDecoder } from './assets/engine.js'
-import { unpack } from './geometry.js'
+import { gnomeHead, unpack } from './geometry.js'
 
 test('compressed Blender meshes keep their authored pivots and paint', async () => {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -48,6 +48,15 @@ test('compressed Blender meshes keep their authored pivots and paint', async () 
       head,
     )
   }
+  // The gnome keeps no green skin or tusks, and the goblin stays as it was.
+  const skins = ({ attributes: { color } }) =>
+    Array.from({ length: color.count }, (_, i) => i).filter(
+      (i) => color.getY(i) > color.getX(i) * 1.25,
+    ).length
+  const gnome = gnomeHead(meshes.gob)
+  assert.equal(skins(gnome), 0)
+  assert.ok(skins(meshes.gob) > 1000)
+  assert.ok(gnome.index.count < meshes.gob.index.count)
   for (const outfit of ['apron', 'coat', 'robe', 'plate']) {
     const bounds = meshes[outfit + 'Arm'].boundingBox
     assert.ok(
@@ -56,6 +65,10 @@ test('compressed Blender meshes keep their authored pivots and paint', async () 
     )
   }
   for (const name of [
+    'Sword',
+    'Dagger',
+    'Bow',
+    'Staff',
     'GreatHall',
     'Counter',
     'Gate',

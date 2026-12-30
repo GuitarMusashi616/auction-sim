@@ -5,9 +5,12 @@ The static app uses browser ES modules. The [player guide](README.md) describes 
 - `main.js` handles navigation, dialogue, render timers, local saves and input.
 - `core.js` and `market.js` simulate the wholesale market and supply the seeded random generator.
 - `town.js` manages retail lots, copper balances, daily events and merchant counters.
-- `crafts.js` defines products, recipes, timed crafts, progression, stations and repairs.
-- `combat.js` owns recruitment, equipment, consumables and round-by-round combat.
-- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions, rank progression and dungeon outcomes.
+- `items.js` derives every good from tables: rarity, slots, classes, weapon types, stats, value and ingredients. `forge` adds other versions of a kind, such as plain or found gear.
+- `crafts.js` defines professions, recipe levels and fees, timed crafts, progression, stations and repairs.
+- `combat.js` owns recruitment, equipment rules, member stats, consumables and round-by-round combat.
+- `art.js` draws one illustration per kind of item and colors it by rank.
+- `world.js` builds and animates the scenes. `models.js` holds the shared mesh primitives and `wardrobe.js` the gear worn by characters.
+- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions, rank progression and dungeon outcomes. `items.test.js` checks item balance, class coverage, equipment conservation and combat stats.
 
 Run `node --test` before merging to main. GitHub Pages serves the repository root.
 

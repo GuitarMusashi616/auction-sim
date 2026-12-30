@@ -3,11 +3,11 @@ import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 const ids = Object.keys(ITEMS)
 const materials = ids.filter(id => ITEMS[id].type === 'Material')
 const events = [
-  { name:'Border muster', text:'Recruits need blades and stew before marching north.', items:['blade','stew'] },
-  { name:'Frost crossing', text:'Caravans are stocking up on cloaks and packs.', items:['cloak','pack'] },
-  { name:'Crypt breach', text:'Vault hunters need mail and tonics against the blight.', items:['mail','tonic'] },
-  { name:'Harvest fair', text:'Travellers are buying stew and packs at the fair.', items:['stew','pack'] },
-  { name:'Night patrol', text:'The watch needs fresh cloaks and blades.', items:['cloak','blade'] },
+  { name:'Border muster', text:'Swords and stew sell high.', items:['sword_0','stew_0'] },
+  { name:'Frost crossing', text:'Cloaks and packs sell high.', items:['cloak_0','pack_1'] },
+  { name:'Crypt breach', text:'Mail and tonics sell high.', items:['mail_2','tonic_1'] },
+  { name:'Harvest fair', text:'Stew and packs sell high.', items:['stew_0','pack_1'] },
+  { name:'Night patrol', text:'Cloaks and swords sell high.', items:['cloak_0','sword_0'] },
 ]
 export function forecast(s) {
   const i = Math.floor((s.day-1)/4)
