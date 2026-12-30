@@ -13,21 +13,45 @@ A single-player fantasy trading and crafting game with five destinations with re
 - Each rank offers four to eight paid recipes. Two are available immediately and the rest unlock over the next 30 skill points. Starred masterworks cost the most and are the strongest. From Journeyman they need a rare reagent, but you can always train without them. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
 - Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
 - Every four completed crafts or new dungeon tier unlocks a profession slot, up to six, using the higher of those two totals.
-- Press B to open your backpack. Prepare one meal and two potions before combat. Food buffs the entire party. Health potions trigger when someone falls below 55% health. Mana adds damage to the next attack.
+- Press B to open your backpack.
 - Border colors show rarity: white common, green uncommon, blue rare, purple epic and orange legendary.
-- A party holds three mercenaries. Recruits start unarmed, and each class uses its own armor and weapon types. Select Equip to fill six slots. Weapon, chest and wrist each take an enchant while filled, and removing the item returns both. Tarn sells common starter gear for every class.
-- Armor reduces hits and dodge avoids them. Critical hits deal double damage. Fire adds damage, frost weakens enemy hits and poison builds up each round. Casters spend mana for stronger attacks. Axes and guns swing widely while swords stay steady.
-- Fallen mercenaries leave damaged gear. Repair it at Tarn’s counter or at your forge. Each fight awards loot immediately, even if the party later falls.
 - Hover or focus an item for details. Click its tile to buy or sell one at a merchant. Caravan work at the counter pays eight silver once per market tick.
 - The auction house stocks materials and rare or better goods. You can list anything except junk. Auction tiles show the price of one unit. Choose an item, set a quantity and buy. The order fills from the cheapest units first and splits lots when needed. You can also bid on whole lots.
+
+## Dungeons
+
+Dungeons are a dangerous source of materials, not an income. Expect to lose unless the whole party wears good gear.
+
+1. **Choose** a dungeon. The list shows mercenary levels and the recommended gear. A victory unlocks the next one.
+2. **Recruit** up to three mercenaries for one run. The top offer is the cheapest and lowest level, the bottom one the most expensive and highest. Each dungeon keeps its own offers and party. Three rerolls get more expensive each time and come back after a victory there. Dismissing returns gear but not the fee.
+3. **Equip** them. Each class uses its own armor and weapon types. Weapon, chest and wrist each take an enchant while filled. Tarn sells common starter gear for every class.
+4. **Pack** up to eight meals and potions.
+5. **Fight** three waves and a boss. Fallen members stay down for the rest of the run.
+
+There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click one to give it to whoever needs it most, or let members drink when they run low. Each member can drink one of each kind per wave.
+
+| Class | Skill |
+| --- | --- |
+| Orc warrior | Draws attacks and shrugs off part of each hit |
+| Dwarf paladin | Shields the weakest ally |
+| Troll shaman | Heals the weakest ally |
+| Elf ranger | Aimed shots with a high critical chance |
+| Human mage | Spells that ignore armor |
+| Gnome rogue | Dodges and poisons |
+
+Paladins, shamans, rangers and mages spend mana on their skill and hit weakly without it. Armor reduces hits and dodge avoids them. Critical hits deal double damage. Fire adds damage, frost weakens enemy hits and poison builds up over a few rounds. Each enemy has a trait, such as armor, poison or attacks on the whole party, and its strength varies from run to run.
+
+**Victory** brings home coins, materials, leftover supplies and all worn gear. That gear is damaged and must be repaired at Tarn’s counter or your forge before you can use or sell it. Repairs cost a share of the item’s value, and blacksmiths pay 10% to 30% less. Bosses drop crystals and the rare reagents that cost far more at auction. Dropped gear is mostly common.
+
+**Defeat** destroys the gear, enchants, supplies and loot the party carried. Coins and everything in your backpack are safe, and caravan work always pays for a new start. Reloading the page resumes a run where it was.
 
 ## Economy and saves
 
 Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
 
-Menu sliders control transaction speed and the target number of lots. At 1× the market ticks every 30 seconds and bids and listings settle after two ticks. Empty shelves refill gradually over 10 minutes for materials, 15 for rare goods, 30 for crystals, epic and legendary goods, and 60 for reagents. Higher volume adds supply gradually. The game processes up to 30 simulated minutes on return.
+Menu sliders control transaction speed and the target number of lots. At 1× the market ticks every 30 seconds and bids and listings settle after two ticks. Empty shelves refill gradually over 10 minutes for materials, 15 for rare goods, 30 for crystals, epic and legendary goods, and two hours for reagents, which sell at more than twice their value. Higher volume adds supply gradually. The game processes up to 30 simulated minutes on return.
 
-The campaign uses the browser key `ember-exchange-v3`. Older saves stay in the browser untouched and are not imported. There is no account or cloud sync.
+The campaign uses the browser key `ember-exchange-v3`. Saves from before the dungeon rework keep their party, gear and prepared supplies, and any fight in progress is called off. Saves from older versions stay in the browser untouched and are not imported. There is no account or cloud sync.
 
 ## Graphics
 

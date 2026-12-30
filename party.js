@@ -1,0 +1,109 @@
+import { rand, add, count } from './core.js'
+import {
+  classes,
+  equipment,
+  goods,
+  hosts,
+  proficient,
+  slotNames,
+  statNames,
+} from './items.js'
+import { dungeons, level, tiers } from './dungeons.js'
+
+// Mercenaries stay with the dungeon they were hired for, so every dungeon keeps
+// its own party and offers. A contract ends with the run.
+export const team = (s) => s.parties[s.dungeon]
+const shares = [0.15, 0.4, 1]
+function offer(s, d, tier, type) {
+  return {
+    type,
+    tier,
+    lv: level(d, tier),
+    cost: Math.round(dungeons[d].hire * shares[tier]),
+    gear: {},
+  }
+}
+// Three offers of different classes, from the lowest to the highest tier.
+export function post(s, d) {
+  const pool = classes.map((_, i) => i)
+  s.offers[d] = tiers.map((_, tier) =>
+    offer(s, d, tier, pool.splice(Math.floor(rand(s) * pool.length), 1)[0]),
+  )
+}
+export function choose(s, d) {
+  if (!s.fight && dungeons[d] && d <= s.cleared) s.dungeon = d
+}
+export function hire(s, i) {
+  const party = team(s),
+    m = s.offers[s.dungeon][i]
+  if (s.fight || !m || party.length >= 3 || s.gold < m.cost) return
+  s.gold -= m.cost
+  party.push(m)
+  s.offers[s.dungeon][i] = offer(
+    s,
+    s.dungeon,
+    i,
+    Math.floor(rand(s) * classes.length),
+  )
+}
+// Each reroll costs more. The count resets when the dungeon is cleared.
+const rerolls = [0.1, 0.3, 0.8]
+export const rerollsLeft = (s) => rerolls.length - s.rerolls[s.dungeon]
+export const rerollCost = (s) =>
+  Math.round(dungeons[s.dungeon].hire * rerolls[s.rerolls[s.dungeon]])
+export function reroll(s) {
+  if (s.fight || !rerollsLeft(s) || s.gold < rerollCost(s)) return
+  s.gold -= rerollCost(s)
+  s.rerolls[s.dungeon]++
+  post(s, s.dungeon)
+}
+// Why this member cannot wear an item, or undefined when it fits.
+export function obstacle(m, id) {
+  const { slot, type } = goods[id],
+    host = hosts[slot]
+  if (!proficient(m.type, id)) return type[0].toUpperCase() + type.slice(1)
+  if (host && !m.gear[host]) return 'Needs ' + slotNames[host].toLowerCase()
+}
+// Swapping an item keeps its enchant, while removing it returns both.
+export function equip(s, i, id) {
+  const m = team(s)[i],
+    slot = goods[id]?.slot
+  if (s.fight || !m || !equipment.includes(slot) || !count(s, id)) return
+  if (obstacle(m, id)) return
+  if (m.gear[slot]) add(s, m.gear[slot], 1)
+  m.gear[slot] = id
+  add(s, id, -1)
+}
+export function unequip(s, i, slot) {
+  const gear = team(s)[i]?.gear
+  if (s.fight || !gear?.[slot]) return
+  add(s, gear[slot], 1)
+  delete gear[slot]
+  for (const [rune, host] of Object.entries(hosts))
+    if (host === slot) unequip(s, i, rune)
+}
+// The fee is not refunded.
+export function dismiss(s, i) {
+  if (s.fight || !team(s)[i]) return
+  for (const slot of equipment) unequip(s, i, slot)
+  team(s).splice(i, 1)
+}
+// Everything a member brings to a fight, from level, class and gear.
+export function stats(m) {
+  const total = Object.fromEntries(statNames.map((k) => [k, 0]))
+  const base = {
+    attack: m.gear.weapon ? 4 + m.lv : 1,
+    health: 20 + m.lv * 4,
+    crit: 5,
+    mana: m.lv * 2.5,
+  }
+  const gear = Object.values(m.gear).map((id) => goods[id].stats)
+  for (const block of [base, classes[m.type].bonus, ...gear])
+    for (const [k, n] of Object.entries(block)) total[k] += n
+  if (!classes[m.type].bonus.mana) total.mana = 0
+  // Experienced fighters get more out of the same gear.
+  const mastery = 1 + m.lv / 20
+  for (const k of ['attack', 'health']) total[k] *= mastery
+  for (const k of statNames) total[k] = Math.round(total[k])
+  return total
+}

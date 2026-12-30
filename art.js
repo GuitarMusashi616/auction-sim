@@ -1,4 +1,4 @@
-import { goods } from './items.js'
+import { goods, rarities } from './items.js'
 // Miniatures share a 48-unit canvas, dark outlines and a top-left highlight.
 const path = (fill, d) => `<path fill="#${fill}" d="${d}"/>`
 const oval = (fill, x, y, r, h = r) =>
@@ -421,12 +421,20 @@ for (const [id, { kind, rank, rarity, slot, masterwork }] of Object.entries(
     : leathers.includes(kind)
       ? 'leather'
       : 'metal'
-  const colors = palettes[fabric][rarity ? rank + 1 : 0].split(' ')
+  const found = id.endsWith('_' + rarities[rarity])
+  const tones = palettes[fabric].map((row) => row.split(' '))
+  // Worn goods are dull with a trim and gem that still show their rank.
+  const colors = rarity
+    ? tones[rank + 1]
+    : [...tones[0].slice(0, 2), ...tones[rank && rank + 1].slice(2)]
   const filling = (liquids[slot] || meals)[rank]
   art[id] =
-    (rank === 4 ? glory : '') +
+    (rank === 4 && !found ? glory : '') +
     draw[kind](...colors, rank, filling) +
-    (rank === 3 ? shine : '') +
+    (rank === 3 && !found ? shine : '') +
+    (found
+      ? line('2b1824', 1.3, 'M30 33L37 40' + (rarity ? '' : 'M34 32L38 36'))
+      : '') +
     (masterwork
       ? path(
           gold,

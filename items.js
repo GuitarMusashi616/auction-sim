@@ -51,40 +51,53 @@ export const weapons = {
   staff: { spread: 0.25, ranged: true },
   wand: { spread: 0.12, ranged: true },
 }
-// Members store an index into this list. Only classes with bonus mana cast spells.
+// Members store an index into this list. Only classes with bonus mana cast, and
+// combat.js defines what each skill does.
 export const classes = [
   {
     name: 'Orc warrior',
+    skill: 'guard',
+    role: 'Draws attacks',
     armor: ['mail', 'plate'],
     weapons: ['sword', 'axe'],
     bonus: { health: 9 },
   },
   {
     name: 'Troll shaman',
+    skill: 'heal',
+    role: 'Heals allies',
     armor: ['cloth'],
     weapons: ['staff', 'mace'],
     bonus: { mana: 15 },
   },
   {
     name: 'Elf ranger',
+    skill: 'aim',
+    role: 'Aimed critical shots',
     armor: ['leather'],
     weapons: ['bow', 'gun'],
     bonus: { crit: 5, mana: 10 },
   },
   {
     name: 'Dwarf paladin',
+    skill: 'shield',
+    role: 'Shields allies',
     armor: ['mail', 'plate'],
     weapons: ['sword', 'mace'],
     bonus: { health: 9, mana: 10 },
   },
   {
     name: 'Human mage',
+    skill: 'burst',
+    role: 'Burst spells',
     armor: ['cloth'],
     weapons: ['staff', 'wand'],
     bonus: { mana: 20 },
   },
   {
     name: 'Gnome rogue',
+    skill: 'toxin',
+    role: 'Dodges and poisons',
     armor: ['leather'],
     weapons: ['dagger', 'sword'],
     bonus: { dodge: 5 },
@@ -416,7 +429,7 @@ const potency = [0.7, 1, 1.15, 1.35, 1.6]
 const markup = [0.35, 1.35, 1.5, 1.7, 2]
 const flair = 1.3
 // Meals and potions restore an amount that follows their value.
-const yields = { food: 1.3, health: 2, mana: 1.45 }
+export const yields = { food: 3, health: 3, mana: 1.45 }
 
 export const cost = (inputs) =>
   Object.entries(inputs).reduce((sum, [id, n]) => sum + n * goods[id].base, 0)
@@ -443,7 +456,7 @@ export function forge(kind, rank, rarity, details = {}) {
   const scale = strength[rank] * potency[rarity] * (masterwork ? flair : 1)
   goods[id] = {
     name: details.name || names.split('|')[rank],
-    base: Math.ceil(cost(inputs) * markup[rarity]),
+    base: details.base ?? Math.ceil(cost(inputs) * markup[rarity]),
     rarity,
     slot,
     kind,
@@ -460,7 +473,7 @@ export function forge(kind, rank, rarity, details = {}) {
         Math.max(1, Math.round(n * scale)),
       ]),
     )
-  return { id, inputs }
+  return { id, inputs, scale }
 }
 // Recipes in order of cost within each profession and rank.
 export const formulas = []
@@ -480,8 +493,8 @@ for (let rank = 0; rank < 5; rank++)
     list.forEach(({ kind, masterwork }, place) => {
       const rarity = crafted[rank][masterwork ? 2 : Math.min(place, 1)]
       const id = kind + '_' + rank
-      const { inputs } = forge(kind, rank, rarity, { id, masterwork })
-      formulas.push({ id, j, rank, inputs, place, of: list.length })
+      const { inputs, scale } = forge(kind, rank, rarity, { id, masterwork })
+      formulas.push({ id, j, rank, inputs, scale, place, of: list.length })
     })
   }
 // Plain goods sold by the merchants.
@@ -499,10 +512,42 @@ export const starters = Object.entries({
   cuffs: 'Plain cuffs',
 }).map(([kind, name]) => forge(kind, 0, 0, { name }).id)
 for (const [id, name, base, slot, power] of [
-  ['bread', 'Brown bread', 1, 'food', 4],
+  ['bread', 'Brown bread', 1, 'food', 9],
   ['water', 'Spring water', 1, 'mana', 3],
-  ['salve', 'Minor healing potion', 3, 'health', 9],
+  ['salve', 'Minor healing potion', 3, 'health', 14],
   ['dew', 'Minor mana potion', 3, 'mana', 7],
 ])
   goods[id] = { name, base, rarity: 0, slot, power }
+// Worn and sturdy gear mostly drops in dungeons. Its value follows
+// crafted gear of the same kind and similar strength.
+function appraise(kind, scale) {
+  const curve = formulas
+    .filter(({ id }) => goods[id].kind === kind)
+    .map((f) => [Math.log(f.scale), Math.log(goods[f.id].base)])
+    .sort((a, b) => a[0] - b[0])
+  const x = Math.log(scale)
+  const i = Math.max(
+    1,
+    curve.findIndex(([at]) => at >= x),
+  )
+  const [[x0, y0], [x1, y1]] = [curve[i - 1], curve[i]]
+  return Math.round(Math.exp(y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)))
+}
+export const wearable = (id) => equipment.includes(goods[id].slot)
+for (const [kind, { slot, names }] of Object.entries(kinds))
+  if (equipment.includes(slot) && !hosts[slot])
+    for (const [rank, name] of names.split('|').entries())
+      for (const [rarity, prefix] of ['Worn', 'Sturdy'].entries()) {
+        const id = [kind, rank, rarities[rarity]].join('_')
+        if (goods[id] || goods[kind + '_' + rank].rarity === rarity) continue
+        forge(kind, rank, rarity, {
+          name: prefix + ' ' + name[0].toLowerCase() + name.slice(1),
+          base: appraise(kind, strength[rank] * potency[rarity]),
+        })
+        // Rounding can give two versions the same stats, so they share a value.
+        const same = (g) =>
+          g.kind === kind &&
+          statNames.every((k) => g.stats[k] === goods[id].stats[k])
+        goods[id].base = Object.values(goods).find(same).base
+      }
 export const ids = Object.keys(goods)

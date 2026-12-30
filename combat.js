@@ -1,210 +1,221 @@
-import { rand, add, count, log } from './core.js'
-import {
-  classes,
-  equipment,
-  goods,
-  hosts,
-  proficient,
-  slotNames,
-  statNames,
-  weapons,
-} from './items.js'
-export const dungeons = [
-  'Cinder Chasm',
-  'Howling Burrows',
-  'Drowned Mines',
-  'Thornkeep',
-  'Ashen Cathedral',
-  'Obsidian Spire',
-]
-export const enemies = [
-  'Cinder imp',
-  'Dire wolf',
-  'Crypt guard',
-  'Fire spirit',
-  'Broodmother',
-  'Lord of Embers',
-]
-export const level = (d) => 5 + 4 * d
-// The rarest thing a boss can drop in each dungeon.
-const trophies = ['crystal', 'crystal', 'pearl', 'pearl', 'scale', 'heart']
-export function recruit(s) {
-  const pool = classes.map((_, i) => i)
-  s.offers = Array.from({ length: 3 }, () => {
-    const type = pool.splice(Math.floor(rand(s) * pool.length), 1)[0]
-    const lv = level(s.dungeon) + Math.floor(rand(s) * 3) - 1
-    return { type, lv, cost: lv * 135 + type * 23, gear: {} }
-  })
+import { rand, add, log } from './core.js'
+import { classes, goods, weapons } from './items.js'
+import { dungeons, foeFor, foes, grit, waves } from './dungeons.js'
+import { stats, team } from './party.js'
+import { sip } from './supplies.js'
+import { spoils } from './loot.js'
+
+// Class skills. Guard and toxin always work and the others cost mana. Threat
+// draws attacks, and basic scales the attacks of a caster without a spell.
+const skills = {
+  guard: { threat: 3, armor: 0.2 },
+  heal: { basic: 0.6, amount: 0.33 },
+  aim: { basic: 0.8, power: 1.5, crit: 30 },
+  shield: { basic: 0.8, power: 1, threat: 1.5, amount: 0.8 },
+  burst: { basic: 0.6, power: 1.6 },
+  toxin: { poison: 0.23 },
 }
-export function hire(s, i) {
-  const m = s.offers[i]
-  if (!m || s.team.length >= 3 || s.gold < m.cost || s.fight) return
-  s.gold -= m.cost
-  s.team.push(m)
-  recruit(s)
-}
-// Why this member cannot wear an item, or undefined when it fits.
-export function obstacle(m, id) {
-  const { slot, type } = goods[id],
-    host = hosts[slot]
-  if (!proficient(m.type, id)) return type[0].toUpperCase() + type.slice(1)
-  if (host && !m.gear[host]) return 'Needs ' + slotNames[host].toLowerCase()
-}
-// Swapping an item keeps its enchant, while removing it returns both.
-export function equip(s, i, id) {
-  const m = s.team[i],
-    slot = goods[id]?.slot
-  if (s.fight || !m || !equipment.includes(slot) || !count(s, id)) return
-  if (obstacle(m, id)) return
-  if (m.gear[slot]) add(s, m.gear[slot], 1)
-  m.gear[slot] = id
-  add(s, id, -1)
-}
-export function unequip(s, i, slot) {
-  const gear = s.team[i]?.gear
-  if (s.fight || !gear?.[slot]) return
-  add(s, gear[slot], 1)
-  delete gear[slot]
-  for (const [rune, host] of Object.entries(hosts))
-    if (host === slot) unequip(s, i, rune)
-}
-export function dismiss(s, i) {
-  if (s.fight || !s.team[i]) return
-  for (const slot of equipment) unequip(s, i, slot)
-  s.team.splice(i, 1)
-}
-// Everything a member brings to a fight, from level, class and gear.
-export function stats(m) {
-  const total = Object.fromEntries(statNames.map((k) => [k, 0]))
-  const level = {
-    attack: m.gear.weapon
-      ? 5 + Math.floor(m.lv * 0.65)
-      : 1 + Math.floor(m.lv / 10),
-    health: 24 + m.lv * 3,
-    crit: 5,
-  }
-  const gear = Object.values(m.gear).map((id) => goods[id].stats)
-  for (const block of [level, classes[m.type].bonus, ...gear])
-    for (const [k, n] of Object.entries(block)) total[k] += n
-  if (!classes[m.type].bonus.mana) total.mana = 0
-  return total
-}
-function spawn(s, wave) {
-  const hp = Math.round([45, 70, 100, 170][wave] * (1 + s.dungeon * 1.1))
-  Object.assign(s.fight, {
-    wave,
-    damage: 0,
-    target: null,
-    hit: 0,
-    poison: 0,
-    hp,
-    max: hp,
-    type: wave === 3 ? 11 : 6 + ((s.dungeon + wave) % 5),
-  })
-}
+const skill = (m) => skills[classes[m.type].skill]
+export const manaCost = (m) => 3 + Math.round(m.lv * 0.35)
+const alive = (s) => team(s).filter((m) => m.hp > 0)
+// The share of poison that lasts into the next round, so stacks level off.
+const linger = 0.4
+// Enemies grow stronger every round after this one, so no fight can drag on.
+const patience = 10
+
 export function enter(s) {
-  if (!s.team.length || s.fight) return
-  s.fight = { loot: [], turn: 0, gold: 0 }
-  for (const m of s.team) {
+  const party = team(s)
+  if (!party.length || s.fight) return
+  for (const m of party) {
     const { health, mana } = stats(m)
-    m.hp = health + (s.food || 0)
-    m.mana = mana
+    Object.assign(m, { hp: health, mana, shield: 0, poison: 0, drunk: [] })
   }
-  s.food = 0
+  s.fight = { turn: 0, gold: 0, loot: [], cheer: 0 }
   spawn(s, 0)
 }
-export function consume(s, id) {
-  if (!count(s, id)) return
-  const { slot, power } = goods[id]
-  if (slot === 'food' && !s.fight && !s.food) s.food = power
-  else if (['health', 'mana'].includes(slot) && !s.boost?.[slot]) {
-    s.boost ??= {}
-    s.boost[slot] = power
-  } else return
-  add(s, id, -1)
-}
-function conclude(s, won) {
-  if (won) s.cleared = Math.max(s.cleared, s.dungeon + 1)
-  s.team = s.team.filter((m) => {
-    if (m.hp > 0) return true
-    s.broken.push(...Object.values(m.gear))
-    return false
+function spawn(s, wave) {
+  const { health, attack } = dungeons[s.dungeon]
+  const kind = foeFor(s.dungeon, wave)
+  // No two enemies of a kind are equally strong.
+  const vigor = 1 + dungeons[s.dungeon].swing * (rand(s) * 2 - 1)
+  const hp = Math.round(health * foes[kind].health * waves[wave].health * vigor)
+  Object.assign(s.fight, {
+    wave,
+    foe: kind,
+    vigor,
+    camp: false,
+    hp,
+    max: hp,
+    attack: attack * foes[kind].attack * waves[wave].attack * vigor,
+    poison: 0,
+    round: 0,
+    damage: 0,
+    crit: false,
+    target: null,
+    events: [],
   })
-  s.report = { ...s.fight, won }
-  log(
-    s,
-    dungeons[s.dungeon] +
-      (won ? ' cleared' : ' defeated') +
-      ' · ' +
-      s.fight.loot.length +
-      ' drops',
-  )
+}
+// Leaves the camp for the next wave.
+export function march(s) {
+  if (s.fight?.camp) spawn(s, s.fight.wave + 1)
+}
+function rest(s) {
+  Object.assign(s.fight, { camp: true, cheer: 0, fed: false, events: [] })
+  for (const m of team(s)) Object.assign(m, { shield: 0, poison: 0, drunk: [] })
+}
+// Loot, coins and worn gear only come home with a victory. The gear is damaged
+// and waits for a repair.
+function conclude(s, won) {
+  const { loot, gold, wave } = s.fight
+  const party = team(s)
+  const gear = party.flatMap((m) => Object.values(m.gear))
+  const fallen = party.filter((m) => m.hp <= 0).map((m) => m.type)
+  s.report = {
+    won,
+    dungeon: s.dungeon,
+    wave,
+    loot,
+    gold,
+    gear,
+    belt: s.belt,
+    fallen,
+  }
+  if (won) {
+    s.gold += gold
+    for (const { id, qty } of loot) add(s, id, qty)
+    for (const id of s.belt) add(s, id, 1)
+    s.broken.push(...gear)
+    s.cleared = Math.max(s.cleared, s.dungeon + 1)
+    s.rerolls[s.dungeon] = 0
+  }
+  s.belt = []
+  s.parties[s.dungeon] = []
   s.fight = null
+  log(s, dungeons[s.dungeon].name + (won ? ' cleared' : ' · Party lost'))
 }
-// One attack. Fire always lands in full, poison and frost linger on the enemy.
-const spell = 8
-function strike(s, m) {
-  const { attack, crit, fire, frost, poison } = stats(m)
+// One member's turn. Spells need mana. Heals and shields wait until they help.
+function act(s, m, kit) {
+  const f = s.fight,
+    own = kit.get(m),
+    trick = skill(m)
+  const { basic = 1, crit = 0, power = basic, amount, poison = 0 } = trick
   const { spread = 0, venom = 1 } = weapons[goods[m.gear.weapon]?.type] || {}
+  const { armor = 0, dodge = 0 } = foes[f.foe]
+  const share = (ally) => ally.hp / kit.get(ally).health
+  const weakest = alive(s).sort((a, b) => share(a) - share(b))[0]
+  const useful =
+    trick === skills.heal
+      ? share(weakest) < 0.75
+      : trick === skills.shield
+        ? !weakest.shield
+        : own.mana > 0
+  const cast = useful && m.mana >= manaCost(m)
+  if (cast) m.mana -= manaCost(m)
+  if (cast && amount) {
+    let n = Math.round(own.attack * amount)
+    if (trick === skills.heal) {
+      n = Math.min(n, kit.get(weakest).health - weakest.hp)
+      weakest.hp += n
+    } else weakest.shield = n
+    f.events.push({
+      i: team(s).indexOf(weakest),
+      kind: classes[m.type].skill,
+      n,
+    })
+  }
+  if (rand(s) * 100 < dodge) return
+  const spell = cast && trick === skills.burst
+  const lucky = rand(s) * 100 < own.crit + (cast ? crit : 0)
+  const swing = 1 + spread * (rand(s) * 2 - 1)
+  const force = own.attack * swing * (lucky ? 2 : 1) * (cast ? power : basic)
+  // Spells, fire and poison ignore armor.
+  f.damage += Math.round(force / (1 + (spell ? 0 : armor))) + own.fire
+  f.crit ||= lucky
+  f.venom += (own.poison + own.attack * poison) * venom
+}
+function wound(s, m, raw, own) {
+  const f = s.fight,
+    { crit = 8, venom = 0 } = foes[f.foe]
+  const i = team(s).indexOf(m)
+  if (rand(s) * 100 < Math.min(50, own.dodge))
+    return f.events.push({ i, kind: 'dodge' })
   const lucky = rand(s) * 100 < crit
-  let damage = attack * (1 + spread * (rand(s) * 2 - 1)) * (lucky ? 2 : 1)
-  if (m.mana >= spell) {
-    m.mana -= spell
-    damage *= 1.4
-  }
-  return {
-    crit: lucky,
-    damage: Math.round(damage) + fire,
-    frost,
-    poison: Math.round(poison * venom),
-  }
+  const scale = grit(s.dungeon)
+  const hit =
+    (raw * (0.8 + rand(s) * 0.4) * (lucky ? 2 : 1) * scale) /
+    (scale + own.armor)
+  const n = Math.max(1, Math.round(hit * (1 - (skill(m).armor || 0))))
+  const absorbed = Math.min(m.shield, n)
+  m.shield -= absorbed
+  m.hp = Math.max(0, m.hp - n + absorbed)
+  m.poison += Math.round(n * venom)
+  f.events.push({ i, kind: lucky ? 'crit' : 'hit', n })
 }
-// Armor has diminishing returns and frost takes off up to half of a hit.
-function wound(s, raw, { armor, dodge }, chill) {
-  if (rand(s) * 100 < Math.min(60, dodge)) return 0
-  const cold = 1 - Math.min(50, chill) / 100
-  return Math.max(1, Math.floor((raw * cold * 60) / (60 + armor)))
+// A threatening member is hit more often.
+function aim(s, targets) {
+  const threat = (m) => skill(m).threat || 1
+  let roll = rand(s) * targets.reduce((n, m) => n + threat(m), 0)
+  return targets.find((m) => (roll -= threat(m)) < 0) || targets[0]
 }
+// One round. The party acts first, then the enemy strikes back.
 export function step(s) {
   const f = s.fight
-  if (!f) return
-  if (f.hp <= 0) {
-    if (f.wave === 3) return conclude(s, true)
-    spawn(s, f.wave + 1)
-    return
-  }
+  if (!f || f.camp) return
+  if (f.hp <= 0) return f.wave === 3 ? conclude(s, true) : rest(s)
   f.turn++
-  const alive = s.team.filter((m) => m.hp > 0)
-  const target = alive[Math.floor(rand(s) * alive.length)]
-  const blows = alive.map((m) => strike(s, m))
-  const sum = (k) => blows.reduce((n, blow) => n + blow[k], 0)
-  f.crit = blows.some((blow) => blow.crit)
-  f.damage = sum('damage') + f.poison + (s.boost?.mana || 0)
-  f.poison += sum('poison')
-  if (s.boost) s.boost.mana = 0
-  f.hp = Math.max(0, f.hp - f.damage)
+  f.round++
+  Object.assign(f, {
+    damage: 0,
+    venom: 0,
+    crit: false,
+    target: null,
+    events: [],
+  })
+  const kit = new Map(team(s).map((m) => [m, stats(m)]))
+  for (const own of kit.values()) own.attack *= 1 + f.cheer / 100
+  for (const m of alive(s)) {
+    const { health, mana } = kit.get(m)
+    const drinks = s.manual
+      ? []
+      : [
+          m.hp < health * 0.4 && 'health',
+          mana && m.mana < manaCost(m) && 'mana',
+        ]
+    for (const slot of drinks) {
+      const drunk = slot && sip(s, m, slot)
+      if (drunk)
+        f.events.push({ i: team(s).indexOf(m), kind: slot, n: drunk.power })
+    }
+    act(s, m, kit)
+  }
+  f.damage += f.poison
+  f.poison = Math.round(f.poison * linger + f.venom)
+  f.hp = f.hp > f.damage ? f.hp - f.damage : 0
   if (!f.hp) {
-    const pool =
-      f.wave === 3
-        ? ['crystal', 'crystal', 'crystal', 'crystal', trophies[s.dungeon]]
-        : ['ore', 'hide', 'herb', 'grain', 'junk', 'flax', 'coal']
-    const id = pool[Math.floor(rand(s) * pool.length)]
-    const n = f.wave === 3 ? 1 : 2 + s.dungeon
-    add(s, id, n)
-    f.loot.push({ id, qty: n })
-    const gold = (f.wave + 1) * (150 + s.dungeon * 90)
-    f.gold += gold
-    s.gold += gold
+    const boss = f.wave === 3
+    f.loot.push(...spoils(s, boss))
+    f.gold += Math.round(
+      dungeons[s.dungeon].coins * [0.1, 0.15, 0.2, 0.55][f.wave],
+    )
     return
   }
-  const defense = stats(target)
-  const raw = (12 + f.wave * 4) * (1 + s.dungeon * 0.8) * (0.8 + rand(s) * 0.5)
-  f.hit = wound(s, raw, defense, sum('frost'))
-  f.target = s.team.indexOf(target)
-  target.hp = Math.max(0, target.hp - f.hit)
-  if (s.boost?.health && target.hp < defense.health * 0.55) {
-    target.hp = Math.min(defense.health, target.hp + s.boost.health)
-    s.boost.health = 0
+  const chill = alive(s).reduce((n, m) => n + kit.get(m).frost, 0)
+  const cold = (2 * grit(s.dungeon)) / (2 * grit(s.dungeon) + chill)
+  const raw = f.attack * cold * 1.1 ** Math.max(0, f.round - patience)
+  const { strikes = 1, sweep } = foes[f.foe]
+  for (let n = 0; n < strikes; n++) {
+    const targets = alive(s)
+    if (!targets.length) break
+    const target = aim(s, targets)
+    f.target ??= team(s).indexOf(target)
+    for (const m of sweep && f.round % sweep === 0 ? targets : [target])
+      wound(s, m, raw, kit.get(m))
   }
-  if (!s.team.some((m) => m.hp > 0)) conclude(s, false)
+  for (const m of alive(s))
+    if (m.poison) {
+      m.hp = Math.max(0, m.hp - m.poison)
+      f.events.push({ i: team(s).indexOf(m), kind: 'poison', n: m.poison })
+      m.poison = Math.round(m.poison * linger)
+    }
+  if (!alive(s).length) conclude(s, false)
 }

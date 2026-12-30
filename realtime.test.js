@@ -8,7 +8,7 @@ import {
   setVolume,
   list,
 } from './town.js'
-import { stats, hire, equip, dismiss } from './combat.js'
+import { stats, hire, equip, dismiss } from './party.js'
 import { equipment, ids } from './items.js'
 import { picture } from './art.js'
 
@@ -61,9 +61,9 @@ test('market settings preserve escrow, settle once, scale restock and survive re
 })
 test('fresh recruits fight barehanded and return every equipped item when dismissed', () => {
   const s = start()
-  s.offers[0].type = 0
+  s.offers[0][0].type = 0
   hire(s, 0)
-  const m = s.team[0],
+  const m = s.parties[0][0],
     { health, attack } = stats(m)
   assert.deepEqual(m.gear, {})
   assert.equal(attack, 1)

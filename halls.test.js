@@ -20,7 +20,6 @@ import {
   recipe,
   cast,
   finish,
-  repair,
   slots,
   gates,
   rankFees,
@@ -28,16 +27,7 @@ import {
   jobs,
   plans,
 } from './crafts.js'
-import { classes, equipment, formulas, goods, proficient } from './items.js'
-import {
-  enter,
-  step,
-  hire,
-  equip,
-  level,
-  dungeons,
-  consume,
-} from './combat.js'
+import { formulas } from './items.js'
 
 test('currency, limited merchant stock, timed refill and sale discount', () => {
   const s = start()
@@ -282,55 +272,6 @@ test('skill rolls award at most one point, with no fractional XP', () => {
       assert.equal(s.skills[0].level, level + Number(roll < chance))
     }
   }
-})
-test('wipe keeps drops, damaged gear and a repair path', () => {
-  const s = start()
-  s.offers[0].type = 0
-  hire(s, 0)
-  add(s, 'sword_0', 1)
-  equip(s, 0, 'sword_0')
-  enter(s)
-  s.fight.hp = 1
-  step(s)
-  step(s)
-  s.team[0].hp = 1
-  step(s)
-  assert.equal(s.report.won, false)
-  assert.equal(s.report.loot.length, 1)
-  assert.deepEqual(s.broken, ['sword_0'])
-  const gold = s.gold
-  repair(s, true)
-  assert.equal(s.inv.sword_0, 0)
-  repair(s, false)
-  assert.equal(s.gold, gold - 250)
-  assert.equal(s.inv.sword_0, 1)
-})
-test('parties in Master gear clear each dungeon and collect four rewards', () => {
-  for (let dungeon = 0; dungeon < dungeons.length; dungeon++)
-    for (const types of [
-      [0, 1, 2],
-      [3, 4, 5],
-    ]) {
-      const s = start()
-      Object.assign(s, { dungeon, cleared: dungeon })
-      s.team = types.map((type) => ({ type, lv: level(dungeon), gear: {} }))
-      for (const [m, type] of types.entries())
-        for (const slot of equipment) {
-          const { id } = formulas.findLast(
-            ({ id, rank }) =>
-              rank === 4 && goods[id].slot === slot && proficient(type, id),
-          )
-          add(s, id, 1)
-          equip(s, m, id)
-          assert.equal(s.team[m].gear[slot], id, classes[type].name)
-        }
-      add(s, 'roast_4', 1)
-      consume(s, 'roast_4')
-      enter(s)
-      for (let n = 0; n < 100 && s.fight; n++) step(s)
-      assert.equal(s.cleared, dungeon + 1)
-      assert.equal(s.report.loot.length, 4)
-    }
 })
 test('unaffordable lessons and promotions leave coins and skills unchanged', () => {
   const s = start()

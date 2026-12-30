@@ -1,7 +1,8 @@
 import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 import { initMarket, tickMarket, forecast, book } from './market.js'
 import { goods, ids, reagents, starters } from './items.js'
-import { recruit } from './combat.js'
+import { dungeons } from './dungeons.js'
+import { post } from './party.js'
 
 export function coins(n) {
   return [
@@ -36,6 +37,14 @@ export function shop(s, id, buy) {
   add(s, id, buy ? 1 : -1)
   return (buy ? 'Bought ' : 'Sold ') + goods[id].name
 }
+// Work that is always available once per market tick, so nobody can go broke.
+export const wages = 800
+export function labor(s) {
+  if (s.worked === s.day) return
+  s.worked = s.day
+  s.gold += wages
+  return 'Caravan wages received.'
+}
 export const startingGold = 2500
 export function start(now = Date.now()) {
   const s = {
@@ -48,8 +57,12 @@ export function start(now = Date.now()) {
     log: [],
     made: 0,
     broken: [],
-    team: [],
+    belt: [],
+    fight: null,
     dungeon: 0,
+    parties: dungeons.map(() => []),
+    offers: [],
+    rerolls: dungeons.map(() => 0),
     cleared: 0,
     listings: [],
     serial: 0,
@@ -60,25 +73,28 @@ export function start(now = Date.now()) {
     updated: now,
     elapsed: 0,
     speed: 1,
+    haste: 1,
     volume: 1,
   }
   initMarket(s)
   for (const id of tradable)
     for (let i = 0; i < capacity(s, id); i++) offerLot(s, id, i)
-  recruit(s)
+  for (const d of dungeons.keys()) post(s, d)
   return s
 }
 // Wholesale prices are silver. Retail listings are lots in copper. Bids cover a
 // whole lot, while direct purchases can split one.
 
 // Lots on offer and the thirty-second ticks an empty shelf takes to refill.
+// Scarce reagents sell far above their value. Dungeons are the better source.
 // NPCs never offer common or uncommon equipment and supplies.
 const shelves = Object.fromEntries(
   ids
     .filter((id) => id !== 'junk')
     .map((id) => {
       const { slot, rarity } = goods[id]
-      if (reagents.includes(id)) return [id, { lots: 1, ticks: 120 }]
+      if (reagents.includes(id))
+        return [id, { lots: 1, ticks: 240, markup: 2.2 }]
       if (id === 'crystal') return [id, { lots: 4, ticks: 60 }]
       if (!slot) return [id, { lots: 6, ticks: 20 }]
       if (rarity === 2) return [id, { lots: 2, ticks: 30 }]
@@ -121,6 +137,7 @@ function offerLot(s, id, index) {
       100 *
       qty *
       (qty > 1 ? 0.86 : 1) *
+      (shelves[id].markup || 1) *
       (0.9 + rand(s) * 0.2 + interest * 0.015),
   )
   s.lots.push({

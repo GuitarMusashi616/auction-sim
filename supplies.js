@@ -1,0 +1,58 @@
+import { add, count } from './core.js'
+import { goods, yields } from './items.js'
+import { stats, team } from './party.js'
+
+export const beltSize = 8
+export const edible = (id) => goods[id].slot in yields
+// The belt holds one unit per place. Packed goods leave the backpack.
+export function pack(s, id) {
+  if (s.fight || s.belt.length >= beltSize || !count(s, id) || !edible(id))
+    return
+  add(s, id, -1)
+  s.belt.push(id)
+}
+export function unpack(s, i) {
+  if (s.fight || !s.belt[i]) return
+  add(s, s.belt.splice(i, 1)[0], 1)
+}
+// Extra attack in the next fight, by the rarity of the meal.
+export const cheers = [0, 5, 10, 15, 20]
+export function eat(s, i) {
+  const f = s.fight,
+    { slot, power, rarity } = goods[s.belt[i]] || {}
+  if (!f?.camp || f.fed || slot !== 'food') return
+  for (const m of team(s))
+    if (m.hp > 0) m.hp = Math.min(stats(m).health, m.hp + power)
+  f.cheer = cheers[rarity]
+  f.fed = true
+  s.belt.splice(i, 1)
+}
+// Health and mana potions refill what they are named after.
+const pools = { health: 'hp', mana: 'mana' }
+const share = (m, slot) => m[pools[slot]] / stats(m)[slot]
+// Each member can take one health and one mana potion per wave.
+const thirsty = (m, slot) =>
+  m.hp > 0 && !m.drunk.includes(slot) && share(m, slot) < 1
+export function drink(s, i, m) {
+  const id = s.belt[i],
+    { slot, power } = goods[id] || {}
+  if (!s.fight || !pools[slot]) return
+  m ??= team(s)
+    .filter((m) => thirsty(m, slot))
+    .sort((a, b) => share(a, slot) - share(b, slot))[0]
+  if (!m || !thirsty(m, slot)) return
+  const pool = pools[slot]
+  m[pool] = Math.min(stats(m)[slot], m[pool] + power)
+  m.drunk.push(slot)
+  s.belt.splice(i, 1)
+  return { m, slot, power }
+}
+// Takes the first potion of a kind on the belt.
+export const sip = (s, m, slot) =>
+  drink(
+    s,
+    s.belt.findIndex((id) => goods[id].slot === slot),
+    m,
+  )
+export const use = (s, i) =>
+  goods[s.belt[i]]?.slot === 'food' ? eat(s, i) : drink(s, i)

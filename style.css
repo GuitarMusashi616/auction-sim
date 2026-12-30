@@ -485,32 +485,193 @@ progress {
 .arena {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
   position: absolute;
-  inset: 15% 3% auto;
+  inset: 104px 2% auto;
 }
 .allies {
   display: flex;
+  gap: 8px;
+}
+.allies > div,
+.foe {
+  position: relative;
+  padding: 8px 11px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: linear-gradient(135deg, #212328ee, #101218ef);
+  box-shadow: 0 4px 12px #0006;
+}
+.allies > div {
+  width: 200px;
+}
+.foe {
+  width: 270px;
+}
+.arena b {
+  display: flex;
+  gap: 7px;
+  white-space: nowrap;
+}
+.arena b em {
+  all: unset;
+  font-size: 13px;
+}
+.shield {
+  color: #9fd4ff;
+}
+.venom,
+.poison {
+  color: #a5e257;
+}
+.heal,
+.health {
+  color: #7ee787;
+}
+.meter {
+  position: relative;
+  height: 16px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #050608;
+  box-shadow: inset 0 0 0 1px #0009;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#63c154, #377f30);
+  transition: width 0.3s;
+}
+.meter.mana i {
+  background: linear-gradient(#4aa3ee, #235f9f);
+}
+.meter.enemy i {
+  background: linear-gradient(#e2573a, #8f2a1b);
+}
+.meter span {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  font: 600 11px/16px system-ui;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+.foe > div:not(.meter) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.foe small {
+  margin: 0;
+}
+.steps {
+  display: flex;
+  gap: 4px;
+}
+.steps i {
+  width: 20px;
+  height: 20px;
+  border: 1px solid #776346;
+  border-radius: 50%;
+  color: #bda378;
+  font: 600 11px/18px system-ui;
+  text-align: center;
+}
+.steps .done {
+  background: #3d6b34;
+  color: #dff5d5;
+}
+.steps .now {
+  background: #a5391f;
+  color: #fff;
+  border-color: #ffb35e;
+}
+.dead {
+  opacity: 0.5;
+}
+.arena strong {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 8px;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 9px;
+  color: #ff8864;
+  font-size: 17px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: 0 2px 3px black;
+  animation: float 0.8s ease-out 0.15s both;
+}
+.arena .crit {
+  color: #ff4f38;
+  font-size: 20px;
+}
+.arena .dodge {
+  color: #e9e3d2;
+}
+.arena .shield {
+  color: #9fd4ff;
+}
+.run {
+  gap: 16px;
+}
+.dock .spoils {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spoils .tile {
+  min-width: 44px;
+  min-height: 46px;
+}
+.spoils .art {
+  width: 32px;
+  height: 32px;
+}
+.risk {
+  color: #ff9a86;
+  margin: 0 4px;
+}
+.card {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.card > :last-child {
+  display: grid;
   gap: 5px;
 }
-.arena .allies > div,
-.foe {
-  background: #121519dc;
-  border: 1px solid var(--border);
+.card button {
   padding: 6px 10px;
   font-size: 14px;
 }
-.arena progress {
-  accent-color: #64af4a;
+.grid.belt {
+  grid-template-columns: repeat(8, 1fr);
 }
-.foe progress {
-  accent-color: #c74529;
+.belt > * {
+  min-width: 0 !important;
+  min-height: 54px !important;
 }
-.dead {
-  opacity: 0.55;
+.belt .art {
+  width: 36px;
+  height: 36px;
 }
-.arena strong {
-  color: #ff8864;
-  margin-left: 8px;
+h3 {
+  margin: 14px 0 -6px;
+  color: var(--gold);
+  font: 16px Georgia;
+}
+.choice span {
+  display: inline-block;
+  vertical-align: middle;
 }
 @media (max-width: 940px) {
   nav button,
@@ -559,8 +720,7 @@ progress {
     font-size: 13px;
     width: 33%;
   }
-  .row,
-  .allies {
+  .row {
     flex-wrap: wrap;
   }
   .person,
@@ -570,12 +730,16 @@ progress {
     width: 29vw;
   }
   .arena {
-    top: 19%;
+    inset: 150px 2% auto;
+    flex-wrap: wrap;
   }
-  .arena .allies > div,
-  .foe {
+  .allies > div {
+    width: 30vw;
+    padding: 4px;
     font-size: 11px;
-    padding: 3px;
+  }
+  .arena b {
+    flex-wrap: wrap;
   }
   .window,
   aside {
@@ -752,33 +916,15 @@ button.tile,
   margin: 0;
   pointer-events: auto;
 }
-.arena strong {
-  display: inline-block;
-  animation: float 0.67s ease-out both;
-}
 @keyframes float {
   from {
-    transform: translateY(6px) scale(1.35);
+    transform: translateY(6px);
     color: white;
   }
   to {
     transform: translateY(-14px);
     opacity: 0.4;
   }
-}
-.arena progress {
-  height: 14px;
-  border-radius: 6px;
-  overflow: hidden;
-}
-.arena .allies > div,
-.foe {
-  border-radius: 5px;
-  background: linear-gradient(135deg, #212328ee, #101218ef);
-  box-shadow: 0 4px 12px #0006;
-}
-.foe {
-  min-width: 20vw;
 }
 @media (max-width: 680px) {
   .grid {
@@ -794,22 +940,6 @@ button.tile,
     width: 42px;
     height: 42px;
   }
-}
-.arena .allies > div,
-.foe {
-  position: relative;
-}
-.arena strong {
-  position: absolute;
-  top: calc(100% + 12px);
-  left: 28%;
-  font-weight: bold;
-  font-size: 18px;
-  text-shadow: 0 2px 3px black;
-  animation-delay: 0.18s;
-}
-.allies strong {
-  animation-delay: 0.4s;
 }
 header .bag .art,
 .choice .art {

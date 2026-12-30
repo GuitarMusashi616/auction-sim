@@ -119,11 +119,27 @@ export function finish(s, now) {
   log(s, message)
   return message
 }
-export function repair(s, smith) {
-  const cost = smith ? 0 : s.broken.length * 250
-  if (!s.broken.length || s.gold < cost || (smith && !s.skills[1])) return
+// Repairs cost a share of an item's value. A blacksmith in the player's own
+// ranks saves more with every rank.
+const wear = 13
+const smith = jobs.indexOf('Blacksmithing')
+export const discount = (s) =>
+  s.skills[smith] ? 10 + 5 * s.skills[smith].rank : 0
+export const repairCost = (s, list = s.broken) =>
+  list.reduce(
+    (sum, id) =>
+      sum + Math.ceil((goods[id].base * wear * (100 - discount(s))) / 100),
+    0,
+  )
+// Repairs one damaged item, or all of them.
+export function repair(s, id) {
+  const list = id ? s.broken.filter((b) => b === id).slice(0, 1) : [...s.broken]
+  const cost = repairCost(s, list)
+  if (!list.length || s.gold < cost) return
   s.gold -= cost
-  for (const id of s.broken) add(s, id, 1)
-  s.broken = []
-  return 'All equipment restored.'
+  for (const id of list) {
+    add(s, id, 1)
+    s.broken.splice(s.broken.indexOf(id), 1)
+  }
+  return id ? 'Repaired ' + goods[id].name + '.' : 'All gear repaired.'
 }
