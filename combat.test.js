@@ -8,6 +8,7 @@ import { dungeons, level } from './dungeons.js'
 import { drink, eat, pack } from './supplies.js'
 import { equip, stats, team } from './party.js'
 import { enter, march, step } from './combat.js'
+import { advance, perform } from './playback.js'
 import { kits, outfit } from './simulate.js'
 
 const file = new URL('./combat.fixture.json', import.meta.url)
@@ -155,4 +156,49 @@ test('the recorded events add up to everything a round changed', () => {
     'strike',
     'venom',
   ])
+})
+test('playback ends exactly where the rules did and shows every event once', () => {
+  const seen = { win: 0, loss: 0, moves: new Set() }
+  for (const d of dungeons.keys())
+    for (const seed of seeds)
+      play(seed, d, (s, before, after) => {
+        const { fight: f, party } = after
+        if (f.turn === before.fight.turn) return
+        const show = perform(before, after)
+        if (show.outcome) seen[show.outcome]++
+        for (const { move } of show.beats) seen.moves.add(move)
+        assert.equal(show.outcome === 'win', f.hp === 0)
+        assert.equal(show.outcome === 'loss', !s.fight)
+        const told = []
+        for (let t = 0; t < show.time; t += 0.05) told.push(...advance(show, t))
+        assert.ok(show.cues.every((e) => e.at <= show.time))
+        told.push(...advance(show, show.time))
+        assert.equal(told.length, show.cues.length)
+        assert.equal(show.fight.hp, f.hp)
+        if (f.hp) assert.equal(show.fight.poison, f.poison)
+        for (const [i, m] of party.entries())
+          for (const key of ['hp', 'mana', 'shield', 'poison'])
+            assert.equal(show.party[i][key], m[key], key)
+        // One turn after another, and every blow inside its own.
+        for (const [i, b] of show.beats.entries()) {
+          if (i) assert.ok(b.start >= show.beats[i - 1].start + 0.6)
+          for (const at of b.hits)
+            assert.ok(at > b.start && at < b.start + b.time)
+        }
+        assert.ok(show.time <= 3 * 0.9 + 0.8 + 1.7)
+      })
+  assert.ok(seen.win > 100 && seen.loss > 40)
+  assert.equal(seen.moves.size, 14)
+})
+test('a playback clock changes pace without jumping', () => {
+  const show = perform(...[0, 1].map(() => ({
+    fight: { foe: 0, hp: 9, poison: 0, events: [] },
+    party: [{ hp: 5, mana: 0, shield: 0, poison: 0, type: 0, lv: 1, gear: {} }],
+  })))
+  const { clock } = show
+  const before = clock.t
+  clock.pace(3)
+  assert.ok(clock.t - before < 0.05)
+  clock.skip(20)
+  assert.ok(clock.t >= 20 && clock.t < 20.1)
 })
