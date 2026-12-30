@@ -65,8 +65,9 @@ The [Blender sources](models/) need Blender 5.3 and Node. `tools/blender.sh mode
 
 - `halls_surfaces.py` paints the tiling surfaces that every hall shares. It reads CC0 scans from Poly Haven, 1K JPG, named like `dark_wood_diff_1k.jpg`, in the folder `textures` under `EMBERFALL_SOURCES`. The list is at the top of the script.
 - `halls_auction.py`, `halls_guild.py`, `halls_workshop.py`, `halls_market.py`, `halls_gate.py` and `halls_stations.py` build the places. `halls_kit.py` and `halls_pieces.py` hold the shapes they are made of. Cycles bakes the light into the vertices, so a graphics card helps.
-- `actors.py` and `props.py` are the first generation of characters and weapons.
 - `people.py` makes the heroes and the townsfolk: `KEEP=1 tools/blender.sh models/people.py && models/people_pack.sh`. It reshapes the CC0 bodies listed in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt), which belong in the folders `bodies` and `clips` under `EMBERFALL_SOURCES`. `people_faces.py` says who they are, `people_wear.py` sews their clothes and `people_clips.py` moves them. A full run takes about half an hour. `WHO=orc,elf` builds only some of them.
 - `gear.py` models weapons and everything worn: `tools/blender.sh models/gear.py 1536`. [icons.py](models/icons.py) renders the same models into the sheets in `assets/icons`. Its first lines explain how to refresh the list of items.
+
+Style, conventions and interfaces are in [VISUALS.md](VISUALS.md). `node tools/shoot.mjs script.mjs` opens the game in headless Chromium for screenshots.
 
 The browser places the models, adds flames, lamps, sky and people, and draws the picture in `renderer.js`. The menu has a graphics setting. Automatic starts at the highest level and lowers itself when frames are slow. The choice is stored apart from the save, under `ember-exchange-graphics`.

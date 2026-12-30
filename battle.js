@@ -478,15 +478,17 @@ function camp(s) {
     if (m.hp <= 0) return
     const side = i - (crew.length - 1) / 2
     const back = side ? 0.05 : -0.95
+    // The one in the middle sits beside the pot instead of behind it.
+    const x = side ? side * 1.4 : 0.5
     const { rig, settle, height } = figure(outfitFor(m), {
-      x: side * 1.4,
+      x,
       z: back,
       size: 1,
       phase: i * 1.7,
     })
     settle?.('rest')
-    rig.rotation.y = -side * 0.95
-    const home = V(side * 1.4, 0, back)
+    rig.rotation.y = side ? -side * 0.95 : -0.35
+    const home = V(x, 0, back)
     return { home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
   })
   const direct = director()
@@ -504,7 +506,7 @@ function camp(s) {
       const [style, text] = words[g.kind](g)
       floats.push({ i: g.i, style, text, lane: lane++ % 2, el: null, age: () => now() - g.at })
     }
-    direct({ x: 0, z: 0, push: 0.25 }, 0)
+    direct({ x: 0, z: 0, push: 0.8 }, 0)
     float(floats, (n) => heroes[n.i])
     floats = floats.filter((n) => n.age() < 1.3)
     shade(1 - seg(now() - built, 0, 0.6))

@@ -11,9 +11,10 @@ The static app uses browser ES modules. The [player guide](README.md) describes 
 - `party.js` covers offers, hiring, rerolls, equipment rules and member stats. `supplies.js` covers the belt, meals and potions, and `loot.js` the drops.
 - `combat.js` plays a run round by round, from entering to victory or defeat.
 - `saves.js` updates older saves.
-- `art.js` draws one illustration per kind of item and colors it by rank.
-- `world.js` builds and animates the scenes. `models.js` holds the shared mesh primitives and `wardrobe.js` the gear worn by characters.
-- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions and rank progression. `items.test.js` checks item balance, class coverage and combat stats. `dungeons.test.js` covers contracts, supplies, outcomes, conservation of coins and items, reloads and save migration. `balance.test.js` checks win rates and run costs with the seeded runs in `simulate.js`.
+- `art.js` finds an item's picture in the sheets under `assets/icons`.
+- `combat.js` works out a round at once. `playback.js` turns it into a timeline, and `battle.js` stages it. Nothing in the scene can change a result.
+- `world.js` runs the camera, input and loading, and `renderer.js` draws. [VISUALS.md](VISUALS.md) covers the art style, the model tools and the interfaces between the visual modules.
+- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions and rank progression. `items.test.js` checks item balance, class coverage and combat stats. `dungeons.test.js` covers contracts, supplies, outcomes, conservation of coins and items, reloads and save migration. `combat.test.js` compares seeded runs with recorded results and checks that playback ends where the rules did. After an intended balance change, record them again with `RECORD=1 node --test combat.test.js`. `modules.test.js` checks the imports of the browser modules. `balance.test.js` checks win rates and run costs with the seeded runs in `simulate.js`.
 
 Run `node --test` before merging to main. GitHub Pages serves the repository root.
 
@@ -91,4 +92,4 @@ Losing parties fall at different points. Across underpowered parties, no single 
 
 ## Real-time rendering
 
-The game maintains a single WebGL canvas. The interface calls `display` in `world.js` after state changes. The renderer only rebuilds the room when the active location, workshop stations, party composition, enemy or camp changes. It projects nameplates from world coordinates and raycasts against the underlying meshes. `geometry.js` restores Blender object pivots after Meshopt decoding. Run `node --test` to verify the compressed mesh bounds and the gameplay tests together.
+The game maintains a single WebGL canvas. The interface calls `display` in `world.js` after state changes. The renderer only rebuilds the room when the active location, workshop stations, party composition, enemy or camp changes. It projects nameplates from world coordinates and raycasts against the underlying meshes. Each place loads its own files and frees them on leaving.

@@ -1,15 +1,6 @@
-# Visual overhaul contract
+# How the game looks and how to extend it
 
-Working notes for the overhaul. Removed when it ships. The player chose every option below.
-
-## Rules
-
-- **Visuals only.** Prices, stats, odds, damage, loot, saves and the order of `rand(s)` calls never change. The same seed gives the same result.
-- **Stay in your files.** The table says who owns what. If you need a change elsewhere, make the smallest one and say so in your report.
-- **Commit each finished feature** on your worktree's branch with a plain message ending in the line `Co-Authored-By: Claude Code <noreply@anthropic.com>`. Do not push, merge or open pull requests.
-- **Look at your work.** Render previews and take game screenshots, open the images, and fix what looks wrong. Repeat until it would pass as a shipped game. A first render is never good enough.
-- Code style follows the repository: ES modules, no semicolons, single quotes, 2 spaces, short plain comments that say why. No new npm packages in the game.
-- The repository is public. Commit only things made here or released as CC0. No private paths, names or keys.
+Style, conventions and interfaces for everything visual. Visual code never changes prices, stats, odds, damage, loot, saves or the order of `rand(s)` calls.
 
 ## Style
 
@@ -25,16 +16,15 @@ Hand-painted realism with heroic proportions, closest to a modern World of Warcr
 
 - Meters. In Blender Z is up and characters face -Y, which becomes +Z in the game. Feet at the origin.
 - `tools/blender.sh models/<name>.py [texture size]` runs a script in a fresh Blender, compresses the result and copies it to `assets/`. Previews go to `models/out/<name>/`, which git ignores. Commit the Python source and the compressed file.
-- `models/paint.py` has `surface`, `bake`, `preview`, `skeleton`, `body` and `publish`. Improve a private copy of a function in your own script instead of changing the shared file.
+- `models/paint.py` has `surface`, `bake`, `preview`, `skeleton`, `body` and `publish`.
 - CC0 sources sit in `~/.cache/emberfall`: Blender Studio's human base meshes (`bodies/`) and Quaternius' Universal Animation Library 1 and 2 (`clips/`). CC0 textures from Poly Haven or ambientCG may be added there, a few files at a time, with a generic client name. No Mixamo and nothing with another license.
-- `node tools/shoot.mjs script.mjs` opens the game in headless Chromium for screenshots. It renders in software, so frame times there mean nothing. Sample saves are `idle.json` (portal hall, three heroes) and `fight.json` (a long fight) in `~/.cache/emberfall/prototype`.
-- The same folder holds the approved mock-up: `kit.js`, `moves.js`, `sets.js`, `stage.js` and `pictures/`. The player picked these options after seeing it play. Keep the ideas and timing, and raise the quality far above it.
+- `node tools/shoot.mjs script.mjs` opens the game in headless Chromium for screenshots. It renders in software, so frame times there mean nothing.
 - Download budgets after compression: people 7 MB, gear 3 MB, icons 2.5 MB, each dungeon's monsters 2.5 MB, each area 2.5 MB, halls 5 MB. Triangles: a person 15,000, a monster 15,000, a boss 30,000, an area 250,000.
 - Skinned meshes use at most 4 weights a vertex and one material per character where possible.
 
 ## Interfaces
 
-**Clips.** `actor.js` lists every clip with its length and its moment of contact. Deliver clips at exactly those lengths, because the fight schedules hits by them. Loops must start and end on the same pose. `fall` holds its last frame, lying down.
+**Clips.** `actor.js` lists every clip with its length and its moment of contact. Clips keep exactly those lengths, because the fight schedules hits by them. Loops must start and end on the same pose. `fall` holds its last frame, lying down.
 
 **People** (`figures.js`). `figure(def, { x, y, z, size, phase, root })` returns `{ rig, height, play, settle, mixer, sockets, grasp, parts, bones, hideHair, hideBeard }`. `grasp` is the socket of the hand that holds the weapon, the left one for bows. `hideHair()` hides all hair and `hideHair(y)` only what lies above y in the head socket. `hideBeard(y)` does the same for beard and brows. The definition is `[face, outfit, dye, tool, gear, finish]` from `outfitFor` in `wardrobe.js` or from the list in `halls.js`. `rig` is a group with the feet at its origin, facing +Z. `play` and `settle` come from `animate`. A person of size 1 stands 1.85 m tall, dwarves 1.45, gnomes 1.15, orcs and trolls 2.05.
 
@@ -61,18 +51,16 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 
 **Light and glow.** The renderer works in HDR with bloom starting at 1. Only emissive surfaces brighter than that glow. `stage.environment` is always set, so metal has something to reflect.
 
-## Who owns what
+## Where things are
 
-| Work | Files |
+| Part | Files |
 | --- | --- |
-| People | `figures.js`, `actor.js`, `models/people*.py`, `assets/people*.glb` |
-| Gear and icons | `wardrobe.js`, `gear.js`, `art.js`, `models/gear*.py`, `models/icons*.py`, `assets/gear*.glb`, `assets/icons/`, item tiles in `style.css` |
-| Monsters of dungeons 0 to 2 | `creatures.js`, `models/creatures_0.py` to `_2.py`, their files |
-| Monsters of dungeons 3 to 5 | `models/creatures_3.py` to `_5.py`, their files |
-| Areas 0 to 2 | `areas/0.js` to `2.js`, `models/area_0.py` to `_2.py`, their files |
-| Areas 3 to 5 | `areas/3.js` to `5.js`, `models/area_3.py` to `_5.py`, their files |
-| Fights and portal | `combat.js`, `battle.js`, `portal.js`, `arenas.js`, `effects.js`, `moves.js`, `main.js`, battle display in `style.css`, their tests |
-| Halls and renderer | `world.js`, `scene.js`, `halls.js`, `load.js`, `models.js`, `index.html`, `models/halls*.py`, `assets/halls*.glb`, the graphics setting |
+| People | `figures.js`, `actor.js`, `models/people*.py` |
+| Gear and icons | `wardrobe.js`, `gear.js`, `art.js`, `models/gear*.py`, `models/icons*.py` |
+| Monsters | `creatures.js`, `models/creatures_*.py` |
+| Dungeon areas | `arenas.js`, `areas/`, `models/area_*.py` |
+| Fights and portal | `playback.js`, `battle.js`, `moves.js`, `effects.js`, `portal.js` |
+| Halls and renderer | `halls.js`, `world.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
 
 ## Renderer
 
