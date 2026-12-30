@@ -546,7 +546,7 @@ test('personal doses follow the recruit, restore only missing points and leave s
   s.manual = false
   step(s)
   assert.equal(mage.mana, goods.dew.power - manaCost(mage))
-  assert.ok(s.fight.events.some((e) => e.i === 1 && e.skill === 'burst'))
+  assert.ok(s.fight.events.some((e) => e.by === 1 && e.cast))
   assert.deepEqual(mage.potions, {})
   assert.deepEqual(s.belt, ['salve', 'dew'])
   assert.deepEqual(stats(mage), max)

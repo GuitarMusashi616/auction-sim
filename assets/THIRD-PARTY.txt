@@ -83,3 +83,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------
+Hall surfaces (halls_surfaces.glb)
+
+Repainted from textures by Poly Haven (https://polyhaven.com), released under CC0:
+dark_wood, rough_wood, rock_surface, dark_rock, rust_coarse_01, rough_linen,
+brown_leather, leafy_grass, bark_brown_02, cobblestone_floor_04
+
+
+Monsters and people (creatures/, people.glb)
+
+Some monster faces start from the heads in the Human Base Meshes by Blender Studio
+(https://www.blender.org/download/demo-files/#assets), released under CC0.
+
+The people start from the realistic bodies in the same Human Base Meshes. Their
+idle, walk, run, talk and fall clips start from the Universal Animation Library
+1 and 2 by Quaternius (https://quaternius.com), released under CC0.
+
+
+Dungeon areas (areas/)
+
+Repainted from textures by Poly Haven (https://polyhaven.com), released under CC0:
+bark_willow_02, brown_mud_02, brown_mud_leaves_01, burned_ground_01,
+dark_rock_02, forrest_ground_01, lichen_rock, rock_08, rock_face, rough_wood,
+seaside_rock

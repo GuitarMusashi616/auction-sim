@@ -28,6 +28,8 @@ Every kill earns coins and materials. In Cinder Chasm, three champions cost 9 si
 4. **Pack** up to eight shared meals and potions. Use Party → Equip to reserve one health potion per recruit and one mana potion per caster.
 5. **Fight** three waves and a boss. Fallen members stay down for the rest of the run.
 
+Entering leads through the portal. Click or press a key to skip the walk. In a round, each hero attacks in turn and then the enemy strikes. The speed button plays rounds up to three times faster. If your system asks for reduced motion, the camera stays still and flashes are left out.
+
 There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click a potion under a recruit to use their own dose, or click a shared potion to help whoever needs it most. Auto potions draw from personal slots first. Potions refill missing points up to the current maximum. Each member can drink one of each kind per wave.
 
 | Class | Skill |
@@ -55,15 +57,17 @@ The campaign uses the browser key `ember-exchange-v3`. Saves from before the dun
 
 ## Graphics
 
+`combat.js` works out a whole round at once and lists what happened. `playback.js` turns that list into a timeline, `battle.js` stages it, `moves.js` holds the attacks and `effects.js` the particles and light.
+
 The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js and Meshopt into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
 
-The [Blender sources](models/) generate four mesh libraries. Use a fresh background Blender 5.3 process for each script. They clear the current scene. Copy the Python sources into an empty working directory and run the following there, with Blender on your path.
+The [Blender sources](models/) need Blender 5.3 and Node. `tools/blender.sh models/<name>.py` runs one in a fresh background Blender, compresses the result and copies it into `assets/`.
 
-```sh
-for kit in actors halls props decor; do
-  blender --background --factory-startup --python-exit-code 1 --python "$kit.py"
-  npx --yes @gltf-transform/cli@4.5.1 meshopt "$kit.glb" "$kit.compressed.glb"
-done
-```
+- `halls_surfaces.py` paints the tiling surfaces that every hall shares. It reads CC0 scans from Poly Haven, 1K JPG, named like `dark_wood_diff_1k.jpg`, in the folder `textures` under `EMBERFALL_SOURCES`. The list is at the top of the script.
+- `halls_auction.py`, `halls_guild.py`, `halls_workshop.py`, `halls_market.py`, `halls_gate.py` and `halls_stations.py` build the places. `halls_kit.py` and `halls_pieces.py` hold the shapes they are made of. Cycles bakes the light into the vertices, so a graphics card helps.
+- `people.py` makes the heroes and the townsfolk: `KEEP=1 tools/blender.sh models/people.py && models/people_pack.sh`. It reshapes the CC0 bodies listed in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt), which belong in the folders `bodies` and `clips` under `EMBERFALL_SOURCES`. `people_faces.py` says who they are, `people_wear.py` sews their clothes and `people_clips.py` moves them. A full run takes about half an hour. `WHO=orc,elf` builds only some of them.
+- `gear.py` models weapons and everything worn: `tools/blender.sh models/gear.py 1536`. [icons.py](models/icons.py) renders the same models into the sheets in `assets/icons`. Its first lines explain how to refresh the list of items.
 
-Each script outputs an editable Blender file and a GLB. Copy the compressed files into `assets/` under the original kit names, for example `actors.glb`. The scripts also work through Blender MCP's execute_blender_code tool when the working directory contains the five Python files. Use the Color attribute to see vertex paint in Blender. The web renderer assembles and animates the parts at runtime.
+Style, conventions and interfaces are in [VISUALS.md](VISUALS.md). `node tools/shoot.mjs script.mjs` opens the game in headless Chromium for screenshots.
+
+The browser places the models, adds flames, lamps, sky and people, and draws the picture in `renderer.js`. The menu has a graphics setting. Automatic starts at the highest level and lowers itself when frames are slow. The choice is stored apart from the save, under `ember-exchange-graphics`.

@@ -1,916 +1,97 @@
-// One WebGL context for the whole campaign.
+// One WebGL context for the whole campaign: camera, input and the frame loop.
 import * as T from './assets/engine.js'
-import { goods, weapons } from './items.js'
 import { team } from './party.js'
-import { gnomeHead, unpack } from './geometry.js'
+import { areas } from './arenas.js'
+import { keep, load, loaded, progress, share, shared, warm } from './load.js'
 import {
-  brass,
-  disk,
+  addSurfaces,
+  adopt,
+  forget,
   glow,
-  group,
-  library,
-  mesh,
-  oak,
-  once,
-  part,
   put,
-  shadow,
   stage,
-  stone,
 } from './models.js'
-import { accessories, enchanted, level, outfitFor, weapon } from './wardrobe.js'
+import {
+  createRenderer,
+  draw,
+  onLevel,
+  pace,
+  resize,
+  rest,
+  shadowSize,
+  surround,
+} from './renderer.js'
+import {
+  belongings,
+  clamp,
+  labels,
+  light,
+  pointer,
+  targets,
+  updates,
+  view,
+} from './scene.js'
+import { file } from './creatures.js'
+import { figure } from './figures.js'
+import { interior, needs } from './halls.js'
+import { fight } from './battle.js'
+import { portalHall } from './portal.js'
+import { outfitFor } from './wardrobe.js'
 const canvas = document.querySelector('#viewport')
-const camera = new T.PerspectiveCamera(36, 1, 0.25, 55)
-const updates = [],
-  targets = [],
-  labels = []
-const clamp = T.MathUtils.clamp
-const pointer = new T.Vector2(),
-  pick = new T.Raycaster()
+const camera = new T.PerspectiveCamera(36, 1, 0.25, 140)
+const pick = new T.Raycaster()
 let renderer,
-  current,
   signature,
   ready = false,
   yaw = 0,
   pitch = 0,
   zoom = 1,
   drag,
-  hover,
-  focus,
-  turnTime = 0,
   lastTurn
 const status = document.querySelector('#loading')
-const merchant = {
-  auction: [
-    ['gob', 'coat', 'a32625', 'Gavel'],
-    ['vex', 'robe', '156058', ''],
-  ],
-  trainers: [
-    ['cook', 'apron', 'e7d7bd', 'Spoon'],
-    ['smith', 'apron', '4b576c', 'Hammer'],
-    ['tinker', 'coat', '80622c', 'Spanner'],
-    ['orc', 'apron', '7d4c2a', 'Dagger'],
-  ],
-  masters: [
-    ['elf', 'robe', '873155', ''],
-    ['sage', 'apron', '477457', ''],
-    ['troll', 'robe', '624292', 'Staff'],
-  ],
-  market: [
-    ['elf', 'robe', '3c763e', ''],
-    ['troll', 'plate', '793330', 'Sword'],
-  ],
+const veil = document.querySelector('#veil')
+// The lighting that metal and glass reflect in each place.
+const atmosphere = {
+  auction: 'hall',
+  home: 'hall',
+  trainers: 'forge',
+  masters: 'arcane',
+  market: 'day',
+  portal: 'night',
 }
-const monsters = [
-  ['fiend', 'coat', '802514', 'Dagger'],
-  ['Wolf'],
-  ['troll', 'plate', '383044', 'Sword'],
-  ['fiend', 'robe', 'c34a10', 'Staff'],
-  ['Spider'],
-  ['fiend', 'plate', 'a32313', 'Sword'],
-]
-// Station meshes by profession, and the professions taught in each hall. The
-// tanning rack has no mesh and is assembled by furnish.
-const anchors = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar']
-const halls = { trainers: [0, 1, 2, 6], masters: [3, 4, 5] }
-function fire(root, x, y, z, size) {
-  const base = group(x, y, z, size, root)
-  const material = once(
-    'flame',
-    () =>
-      new T.ShaderMaterial({
-        uniforms: { clock: { value: 0 } },
-        transparent: true,
-        side: T.DoubleSide,
-        depthWrite: false,
-        vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 st;uniform float clock;
- void main(){
- float y=st.y;
- float x=st.x-.5+.09*sin(y*6.-clock*4.)*y+.042*sin(clock*8.+y*13.);
- float v=length(vec2(x*mix(1.86,5.,y),y-.32));
- float f=1.-smoothstep(.25,.62,v);
- vec3 c=mix(vec3(1.,.19,.01),vec3(1.,.89,.42),f*f);
- gl_FragColor=vec4(c,f);
- }`,
-      }),
-  )
-  const flame = put(base, new T.Mesh(disk, material))
-  glow(base, 0, 0, 0.017, 0.45, 0.65, 0xff8724, 0.38)
-  updates.push((t) => {
-    const f = Math.sin(t * 8 + x * 47) + Math.sin(t * 13 + z * 39)
-    material.uniforms.clock.value = t
-    flame.scale.set(0.123, 0.192 + f * 0.026, 1)
-    flame.rotation.z = 0.11 * f
-  })
-}
-function light(x, y, z, c, intensity, range, flame = false) {
-  const o = put(stage, new T.PointLight(c, intensity, range, 1.65), x, y, z)
-  if (flame)
-    updates.push(
-      (t) =>
-        (o.intensity =
-          intensity *
-          (1 + 0.06 * Math.sin(t * 7 + x) + 0.03 * Math.sin(t * 12))),
-    )
-}
-function candles(x, y, z, size = 1) {
-  const g = group(x, y, z, size)
-  mesh('Candles', 0, 0, 0, 1, g)
-  shadow(g, 0, 0.006, 0, 0.85, 0.55)
-  for (let i = 0; i < 3; i++) fire(g, (i - 1) * 0.164, 0.373 + 0.062 * i, 0, 1)
-  if (z > 0)
-    light(x, y + 0.53 * size, z + 0.05, 0xff922d, 1.25 * size, 2.4, true)
-}
-function fireplace(x, z) {
-  mesh('Hearth', x, 0, z)
-  for (let i = 0; i < 10; i++)
-    fire(
-      stage,
-      x + 0.115 * i - 0.52,
-      0.42 + Math.sin(i * 4) * 0.08,
-      z + 0.31,
-      3.9 + (i % 4),
-    )
-  glow(stage, x, 0.52, z + 0.32, 2.35, 2.2, 0xff6420, 0.49)
-  light(x, 0.73, z + 0.54, 0xff6617, 6, 4.6, true)
-  candles(x - 0.91, 2.436, z + 0.2, 0.83)
-}
-function archway(x, y, z, r, color, width) {
-  for (let i = 0; i < 21; i++) {
-    const a = (Math.PI * (i + 0.5)) / 21
-    part(
-      stage,
-      'box',
-      i === 10 ? brass : color,
-      x + r * Math.cos(a),
-      y + r * Math.sin(a),
-      z,
-      width,
-      r * 0.148,
-      i === 10 ? 0.35 : 0.3,
-    ).rotation.z = a
-  }
-}
-// The same elliptical profile defines the ceiling and the ribs on each pair
-// of capitals. Each section spans the chord between consecutive points. The
-// lengths differ so that no two overlapping blocks end on the same plane.
-function vaultedRoof() {
-  const spring = 3.12,
-    span = 3.75,
-    rise = 2.32
-  const sections = 18
-  const point = (i) => [
-    span * Math.cos((Math.PI * i) / sections),
-    spring + rise * Math.sin((Math.PI * i) / sections),
-  ]
-  for (let i = 0; i < sections; i++) {
-    const [x, y] = point(i),
-      [u, v] = point(i + 1)
-    const angle = Math.atan2(v - y, u - x)
-    const width = Math.hypot(u - x, v - y)
-    const course = (color, z, h, d, offset) => {
-      const block = part(
-        stage,
-        'box',
-        color,
-        (x + u) / 2,
-        (y + v) / 2,
-        z,
-        width + 0.028,
-        h,
-        d,
-      )
-      block.rotation.z = angle
-      block.translateY(offset)
-    }
-    if (i % 2) course(0x535571, -1.48, 0.18, 8.29, -0.11)
-    else course(0x5c5d79, -1.48, 0.18, 8.33, -0.11)
-    for (const z of [-4.1, -1.6, 1.1]) {
-      course(stone, z, 0.22, 0.31, 0.085)
-      course(brass, z, 0.042, 0.095, 0.21)
-    }
-  }
-  for (const k of [-1, 1]) {
-    part(stage, 'box', stone, span * k, spring + 0.04, -1.48, 0.61, 0.12, 8.37)
-    part(
-      stage,
-      'box',
-      brass,
-      span * k,
-      spring + 0.108,
-      -1.48,
-      0.64,
-      0.055,
-      8.41,
-    )
-    part(stage, 'box', 0x4c4958, k * 5.53, 3.29, -1.48, 3.46, 0.2, 8.25)
-  }
-  // Tie the rear arcade into the vault over the rose window.
-  part(stage, 'box', stone, 0, 5.14, -4.35, 10.64, 0.69, 0.46)
-  part(stage, 'box', brass, 0, 4.87, -4.35, 10.72, 0.08, 0.5)
-  light(0, 3.8, 0.15, 0xffd19a, 6, 5)
-}
-function castle(mystic) {
-  vaultedRoof()
-  mesh('GreatHall', 0, 0, 0, 1.42)
-  part(stage, 'box', 0x55546a, 0, -0.05, 0, 14, 0.105, 13)
-  mesh('Carpet', 0, 0.012, 0.36, 1.42)
-  const accent = mystic ? 0xbf85ff : 0x60caff
-  for (const k of [-1, 1]) {
-    for (const [distance, z] of [
-      [1.68, -4.35],
-      [5.16, -4.35],
-      [3.75, -1.6],
-      [3.75, 1.1],
-    ]) {
-      const x = k * distance
-      part(stage, 'tube', stone, x, 1.46, z, 0.29, 2.92, 0.29)
-      for (const [y, r, h, c] of [
-        [0.18, 0.48, 0.36, stone],
-        [0.42, 0.4, 0.13, brass],
-        [2.68, 0.34, 0.11, brass],
-        [2.89, 0.46, 0.3, stone],
-        [3.08, 0.51, 0.09, brass],
-      ])
-        part(stage, 'tube', c, x, y, z, r, h, r)
-    }
-    mesh('Standard', k * 1.68, -0.61, -3.75, 0.88)
-    mesh('Standard', k * 3.73, -0.85, -1.02, 0.94)
-    mesh('Lancet', k * 3.49, -0.35, -5.1, 1.49)
-    mesh('Glass', k * 3.49, -0.35, -5.1, 1.49)
-    mesh('Altar', k * 2.86, 0, -1.87, 0.96)
-    fire(stage, k * 2.86, 0.97, -1.87, 3)
-    light(k * 2.86, 1.38, -1.87, 0xff8a3b, 4, 4, true)
-    light(k * 3.27, 3.12, -4.53, accent, 7, 7)
-    archway(k * 3.42, 3.09, -4.4, 1.74, stone, 0.33)
-    mesh('Lantern', k * 2.51, 3.19, -0.63, 1.2)
-    glow(stage, k * 2.51, 3.17, -0.59, 1.55, 1.55, 0xffb545)
-  }
-  archway(0, 3.09, -4.35, 1.68, stone, 0.39)
-  archway(0, 3.09, -4.17, 1.49, brass, 0.073)
-  // Rose window with a ring of faceted stained glass petals.
-  for (const [r, c, z] of [
-    [1.47, stone, -5.12],
-    [1.33, brass, -5],
-    [1.25, 0x202849, -4.91],
-  ]) {
-    part(stage, 'tube', c, 0, 2.82, z, r, 0.12, r).rotation.x = Math.PI / 2
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8
-    part(
-      stage,
-      'rock',
-      i % 2 ? accent : 0x346fbf,
-      0.76 * Math.cos(a),
-      2.82 + 0.76 * Math.sin(a),
-      -4.79,
-      0.49,
-      0.168,
-      0.09,
-    ).rotation.z = a
-  }
-  mesh('Gem', 0, 2.82, -4.65, 0.64)
-  glow(stage, 0, 2.82, -4.47, 3, 3, accent)
-  light(0, 3.4, -3.93, accent, 9, 5)
-}
-function countingHouse() {
-  // Oak canopy seated on the teller posts and the outer brass grilles.
-  part(stage, 'box', oak, 0, 3.095, 0.46, 6.64, 0.25, 0.42)
-  for (const [y, w, h, c] of [
-    [2.99, 6.68, 0.048, brass],
-    [3.21, 6.81, 0.09, 0x904626],
-    [3.28, 6.9, 0.045, brass],
-  ]) {
-    part(stage, 'box', c, 0, y, 0.49, w, h, 0.53)
-  }
-  part(stage, 'box', 0x44231d, 0, 3.34, -1.37, 6.84, 0.15, 4.18).rotation.x =
-    0.065
-  for (let i = -4; i <= 4; i++) {
-    const x = i * 0.79
-    part(stage, 'box', oak, x, 3.21, -1.41, 0.11, 0.19, 3.82).rotation.x = 0.065
-    part(stage, 'rock', brass, x, 3.103, 0.683, 0.052, 0.052, 0.03)
-  }
-  for (const k of [-1, 1]) {
-    part(stage, 'box', oak, k * 3.13, 2.01, 0.46, 0.17, 2.02, 0.22)
-    part(stage, 'box', oak, k * 3.13, 1.68, -2.42, 0.19, 3.36, 0.19)
-    light(k * 1.1, 2.53, 1.53, 0xffcb86, 1.65, 3.5)
-  }
-
-  // Iron-bound treasury door, banks of lockboxes and a brass teller grille.
-  archway(0, 1.96, -3, 1.15, stone, 0.27)
-  part(stage, 'box', oak, 0, 1, -3.21, 2.23, 2, 0.2)
-  part(stage, 'tube', oak, 0, 1.95, -3.21, 1.11, 0.2, 1.11).rotation.x =
-    Math.PI / 2
-  for (let i = -5; i <= 5; i++) {
-    const h = 1.96 + Math.sqrt(1.2 - (i * 0.2) ** 2)
-    part(stage, 'box', 0x321f1d, i * 0.2, h / 2, -3.09, 0.024, h, 0.03)
-  }
-  for (const y of [0.65, 1.68, 2.49]) {
-    part(stage, 'box', 0x34303b, 0, y, -3.01, 2, 0.13, 0.08)
-    for (let i = -3; i <= 3; i++)
-      part(stage, 'rock', brass, i * 0.28, y, -2.95, 0.041, 0.041, 0.04)
-  }
-  for (const k of [-1, 1]) {
-    for (let i = 0; i < 5; i++)
-      for (let j = 0; j < 6; j++) {
-        const x = k * (1.56 + 0.53 * i),
-          y = 0.42 + 0.435 * j
-        part(
-          stage,
-          'box',
-          i % 2 ? oak : 0x754027,
-          x,
-          y,
-          -2.78,
-          0.514,
-          0.422,
-          0.37,
-        )
-        part(stage, 'box', brass, x, y, -2.58, 0.2, 0.083, 0.048)
-        part(stage, 'rock', 0x2a1e1b, x, y, -2.55, 0.037, 0.036, 0.023)
-      }
-    for (const x of [0.24, 1.96]) {
-      part(stage, 'tube', oak, x * k, 2, 0.46, 0.065, 2, 0.065)
-      for (const y of [1.16, 2.37, 2.88])
-        part(stage, 'tube', brass, k * x, y, 0.46, 0.091, 0.084, 0.091)
-    }
-    archway(k * 1.1, 2.12, 0.46, 0.86, oak, 0.097)
-    for (let i = 0; i < 6; i++)
-      part(
-        stage,
-        'tube',
-        brass,
-        k * (2.12 + 0.15 * i),
-        2,
-        0.46,
-        0.024,
-        1.96,
-        0.024,
-      )
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 3 - i; j++)
-        part(
-          stage,
-          'box',
-          0xf6ab39,
-          k * (1.51 + j * 0.154 + i * 0.077),
-          1.145 + i * 0.108,
-          1.06,
-          0.143,
-          0.1,
-          0.27,
-        )
-  }
-  // Counter balance and suspended pans.
-  part(stage, 'tube', brass, 0, 1.44, 1.06, 0.025, 0.72, 0.025)
-  part(stage, 'tube', brass, 0, 1.125, 1.06, 0.17, 0.067, 0.17)
-  part(stage, 'box', brass, 0, 1.71, 1.06, 0.84, 0.033, 0.035)
-  part(stage, 'rock', brass, 0, 1.82, 1.06, 0.06, 0.09, 0.06)
-  for (const k of [-1, 1]) {
-    part(stage, 'tube', brass, k * 0.36, 1.39, 1.06, 0.147, 0.036, 0.147)
-    for (const side of [-1, 1])
-      part(
-        stage,
-        'tube',
-        brass,
-        k * 0.36 + side * 0.061,
-        1.55,
-        1.06,
-        0.007,
-        0.34,
-        0.007,
-      ).rotation.z = side * 0.36
-    mesh('Crowns', k * 0.36, 1.415, 1.06, 0.42)
-  }
-}
-function booth() {
-  const green = 0x77a343
-  part(stage, 'box', green, 0, -0.24, -7, 64, 0.42, 44)
-  part(stage, 'tube', 0xd4aa74, 0, -0.08, 0, 5, 0.16, 5)
-  for (let i = 0; i < 15; i++) {
-    const x = (i - 7) * 3.2,
-      z = -16 - Math.cos(i) * 4,
-      h = 4 + Math.sin(i * 7) * 2
-    part(stage, 'cone', 0x779bb0, x, h * 0.35, z, 5, h * 1.8, 5)
-    part(stage, 'cone', 0xeeeef9, x, h * 1.025, z, 1.26, h * 0.45, 1.26)
-  }
-  for (let i = 0; i < 22; i++) {
-    const x = (i - 10.5) * 1.35,
-      z = -7 + 2 * Math.cos(i * 9)
-    const h = 2.4 + 1.1 * Math.sin(5 * i)
-    part(stage, 'tube', 0x643f2a, x, h / 2, z, 0.16, h, 0.16)
-
-    for (let j = 0; j < 3; j++)
-      part(
-        stage,
-        'rock',
-        j === 1 ? green : 0xb2bf43,
-        x + Math.cos(j * 3) * 0.6,
-        h + j * 0.48,
-        z + 0.4 * Math.sin(j),
-        1.4,
-        1.3,
-        1.24,
-      )
-    part(stage, 'rock', green, x, 0.35, z + 2, 1.1, 0.75, 0.95)
-  }
-  for (const k of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const x = k * (0.55 + i * 1.18)
-      part(stage, 'box', 0x91857b, x, 0.33, -3.55, 1.16, 0.7, 0.52)
-      part(stage, 'box', 0xc6b39a, x, 0.72, -3.55, 1.18, 0.1, 0.64)
-    }
-    mesh('Cask', k * 3, 0, -1)
-    part(stage, 'box', oak, k * 2.08, 1.48, -1.27, 0.13, 2.96, 0.13)
-    part(stage, 'box', oak, k * 2.08, 2.47, 0, 0.15, 0.13, 2.74)
-    part(stage, 'box', oak, k * 2.08, 0.48, -0.27, 0.16, 0.96, 2.09)
-    mesh('Cask', k * 1.68, 0, -0.92, 0.91)
-    mesh('Fruit', k * 1.68, 0.94, -0.92, 0.81)
-  }
-  mesh('Canopy', 0, 2.94, 0).scale.set(0.62, 1, 2.52)
-  part(stage, 'box', oak, 0, 2.58, 1.22, 4.34, 0.16, 0.14)
-  for (const y of [0.33, 0.67, 1.02])
-    part(stage, 'box', oak, 0, y, -1.25, 4.23, 0.32, 0.11)
-}
-function actor(def, x, y, z, size, phase, root = stage) {
-  const [face, outfit, dye, tool, gear, finish] = def
-  // Gnomes stand shorter than the rest of the party.
-  const rig = group(x, y, z, face === 'gnome' ? size * 0.78 : size, root)
-  shadow(rig, 0, 0.013, 0, 1.8, 1.1)
-  if (!outfit) {
-    const beast = mesh(face, 0, 0, 0, 1, rig)
-    updates.push((t) => (beast.scale.y = 1 + Math.sin(t * 3) * 0.032))
-    return rig
-  }
-  const torso = group(0, 0, 0, 1, rig)
-  if (['elf', 'sage', 'vex', 'cook'].includes(face)) {
-    torso.scale.x = 0.81
-    torso.scale.z = 0.91
-  }
-  if (['smith', 'orc'].includes(face)) torso.scale.x = 1.18
-  mesh(outfit, 0, 0, 0, 1, torso, dye, finish)
-  const neck = group(0, 1.469, 0.012, 1, torso)
-  const skull = group(
-    0,
-    0,
-    0,
-    face === 'gnome'
-      ? 1.32
-      : ['gob', 'vex', 'tinker'].includes(face)
-        ? 1.18
-        : 1,
-    neck,
-  )
-  mesh(face, 0, 0, 0, 1, skull)
-  const eyes = mesh(face + 'Eyes', 0, 0, 0, 1, skull)
-  const arms = [-1, 1].map((k) => {
-    const arm = group(k * 0.325, 1.347, 0, 1, torso)
-    arm.scale.x = k
-    mesh(outfit + 'Arm', 0, 0, 0, 1, arm, dye, finish)
-    if (k === -1 && tool) {
-      const prop = gear
-        ? weapon(arm, gear)
-        : mesh(tool, 0.02, -0.517, 0.416, 1, arm)
-      prop.rotation.z = -0.282
-      prop.rotation.x = 0.49
-      if (level(tool)) {
-        prop.rotation.x = 0.39
-        prop.rotation.z = goods[tool].type === 'bow' ? -0.12 : -0.282
-      } else if (clash(current.s))
-        updates.push((t) => {
-          const angle = pulse(t, phase)
-          prop.rotation.x =
-            tool === 'Staff' || weapons[goods[tool]?.type]?.ranged
-              ? 0.51 + 0.93 * angle
-              : 0.71 + 2.31 * angle
-        })
-    }
-    return arm
-  })
-  if (gear) accessories(gear, torso, skull, arms)
-  updates.push((t) => {
-    const moving = t * 1.86 + phase,
-      breathe = Math.sin(moving)
-    const engaged = hover === rig || focus === rig
-    torso.scale.y = 1 + 0.006 * breathe
-    neck.rotation.y =
-      0.093 * Math.sin(0.71 * moving) +
-      pointer.x * 0.109 +
-      (engaged ? 0.103 : 0)
-    neck.rotation.x = 0.035 * Math.cos(moving * 0.89) + (engaged ? 0.078 : 0)
-    neck.rotation.z = 0.03 * Math.sin(moving * 0.6)
-    const blink = clamp(Math.abs(((t + phase) % 4.1) - 2) * 16, 0.035, 1)
-    eyes.scale.y = blink
-    eyes.position.y = 0.235 * (1 - blink)
-    const swing = clash(current.s) ? pulse(t, phase) : 0
-    arms[0].rotation.x =
-      (tool ? -0.39 : -0.06) +
-      0.079 * Math.sin(moving) +
-      Math.min(0, Math.sin(moving * 0.53)) ** 4 * -0.35 -
-      swing * 0.91
-    arms[1].rotation.x = -0.12 + 0.055 * Math.cos(moving) + 0.12 * swing
-    if (level(tool)) {
-      arms[0].rotation.x = -0.39 - 0.055 * swing
-      arms[0].position.z = -0.09 * swing
-    }
-    arms[0].rotation.z = -0.117 - swing * 0.3
-    arms[1].rotation.z = 0.118
-  })
-  return rig
-}
-// Seconds since the last round, sped up with the battle.
-const beat = (t) => (t - turnTime) * current.s.haste
-// The fight on screen. A camp shows the party at rest.
-const clash = (s) => (s.fight?.camp ? null : s.fight)
-function pulse(t, phase) {
-  const f = clash(current.s)
-  if (!f?.damage) return 0
-  if (phase === 3)
-    return f.hp ? Math.sin(Math.PI * clamp((beat(t) - 0.34) / 0.34, 0, 1)) : 0
-  return Math.sin(Math.PI * clamp((beat(t) - phase * 0.046) / 0.46, 0, 1))
-}
-function interactive(rig, selector, height) {
-  rig.userData.selector = selector
-  targets.push(rig)
-  labels.push({ rig, height, selector })
-}
-// A hide stretched on an oak frame over a tanning tub.
-function furnish(j, root) {
-  if (anchors[j]) return mesh(anchors[j], 0, 0, 0, 1, root)
-  for (const k of [-1, 1]) {
-    part(root, 'box', oak, k * 0.52, 0.76, 0, 0.09, 1.52, 0.09)
-    part(root, 'box', oak, k * 0.52, 0.05, 0.02, 0.13, 0.1, 0.62)
-    part(root, 'box', oak, k * 0.52, 0.34, 0.16, 0.06, 0.66, 0.06).rotation.x =
-      -0.5
-    part(root, 'box', brass, k * 0.52, 1.53, 0, 0.12, 0.05, 0.12)
-    // Forelegs and hind legs of the hide with their lacing.
-    for (const [y, tilt] of [
-      [1.2, 0.8],
-      [0.62, -0.8],
-    ]) {
-      part(
-        root,
-        'rock',
-        0xb06a37,
-        k * 0.29,
-        y,
-        0.03,
-        0.2,
-        0.09,
-        0.022,
-      ).rotation.z = k * tilt
-      part(
-        root,
-        'box',
-        0xeed9a8,
-        k * 0.44,
-        y + Math.sign(tilt) * 0.12,
-        0.03,
-        0.16,
-        0.016,
-        0.016,
-      ).rotation.z = k * tilt
-    }
-    part(root, 'box', 0xeed9a8, k * 0.41, 0.91, 0.03, 0.2, 0.016, 0.016)
-  }
-  for (const y of [0.32, 1.45]) part(root, 'box', oak, 0, y, 0, 1.2, 0.09, 0.08)
-  part(root, 'ball', 0xb06a37, 0, 0.91, 0.03, 0.33, 0.43, 0.026)
-  part(root, 'ball', 0xd9975a, 0, 0.91, 0.045, 0.2, 0.3, 0.022)
-  part(root, 'tube', oak, 0.12, 0.13, 0.44, 0.27, 0.26, 0.21)
-  part(root, 'tube', brass, 0.12, 0.18, 0.44, 0.28, 0.035, 0.22)
-  part(root, 'tube', 0x6d3b1c, 0.12, 0.262, 0.44, 0.235, 0.01, 0.175)
-}
-function residents(room) {
-  const list = merchant[room]
-  const gap = [0, 0, 2.18, 1.69, 1.5][list.length]
-  list.forEach((def, i) => {
-    const x = (i - (list.length - 1) / 2) * gap
-    const scale = { smith: 1.16, cook: 0.91, orc: 1.1 }[def[0]] || 1.05
-    const rig = actor(def, x, def[0] === 'cook' ? 0.075 : 0, 0, scale, 1.93 * i)
-    rig.rotation.y = -x * 0.155
-    interactive(
-      rig,
-      '[data-a="talk"][data-v="' + i + '"]',
-      { cook: 2.31, orc: 2.2 }[def[0]] || 2.09,
-    )
-  })
-}
-function interior(room, s) {
-  const home = room === 'home',
-    auction = room === 'auction',
-    market = room === 'market'
-  if (market) booth()
-  else if (!home && !auction) castle(room === 'masters')
-  else mesh('GreatHall')
-  if (home) mesh('Carpet', 0, 0.014, 0.1, 1.23)
-
-  if (home) {
-    for (const k of [-1, 1]) {
-      if (Object.keys(s.skills).length <= 3)
-        mesh('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
-      mesh('Standard', k * 1.38, 0.32, -3.05, 0.77)
-    }
-  }
-  if (auction) countingHouse()
-  if (home) {
-    for (const k of [-1, 1]) {
-      const x = k * 1.42
-      mesh('Lantern', x, 2.548, -2.57)
-      glow(stage, x, 2.55, -2.417, 1.25, 1.51, 0xff9623, 0.83)
-      light(x, 2.58, -2.262, 0xff9a37, 1.37, 2.7, true)
-    }
-    for (const k of [-1, 1]) {
-      const x = k * 2.62
-      mesh('Lancet', x, 0, -3.61)
-      mesh('Glass', x, 0, -3.61)
-      glow(stage, x, 2.42, -3.44, 3.6, 4.11, 0x629ddf, 0.39)
-      light(x, 2.9, -2.91, 0x67baff, 3, 5)
-      mesh('Cask', k * 3.89, 0, -1.55)
-      mesh('Cask', k * 3.48, 0, -0.67, 0.87)
-      mesh('Standard', k * 4.55, -0.67, -3.12, 0.97)
-    }
-    fireplace(0, -3.06)
-  }
-  if (auction || market) {
-    mesh('Counter', 0, 0, 0.956).scale.x = market ? 0.54 : 1
-    for (const k of [-1, 1]) {
-      if (market) candles(k * 1.864, 1.092, 1.063, 0.95)
-      mesh(market ? 'Potions' : 'Crowns', k * 1.213, 1.092, 1.19, 0.84)
-      shadow(stage, k * 1.213, 1.094, 1.19, 1.06, 0.46)
-    }
-    if (market) {
-      mesh('Fruit', 0, 1.092, 1.071, 0.724)
-    } else mesh('Books', -0.83, 1.092, 1.034, 0.58).rotation.y = 0.28
-  } else if (home) {
-    const keys = Object.keys(s.skills)
-    keys.forEach((id, i) => {
-      const row = Math.floor(i / 3),
-        cols = Math.min(3, keys.length - row * 3)
-      const x = ((i % 3) - (cols - 1) * 0.5) * 1.95,
-        z = keys.length <= 3 ? 0.38 : row ? 1.5 : -1.12
-      const rig = group(
-        x,
-        0,
-        z,
-        (keys.length > 3 ? 0.74 : 1) + s.skills[id].rank * 0.04,
-      )
-      furnish(id, rig)
-      shadow(rig, 0, 0.014, 0, 2.45, 1.87)
-      if (id === '0')
-        for (let k = 0; k < 6; k++)
-          fire(rig, 0.326 * Math.cos(k), 0.247, 0.31 * Math.sin(k), 1.8)
-      if (id === '5' || s.skills[id].rank >= 2) {
-        const gem = mesh('Gem', 0, 1.19, 0, id === '5' ? 1 : 0.42, rig)
-        updates.push((t) => {
-          gem.rotation.y = t
-          gem.position.y = 1.344 + 0.063 * Math.sin(t * 2)
-        })
-        glow(rig, 0, 1.29, 0, 1, 1, 0xb26fff)
-      }
-      interactive(
-        rig,
-        '[data-a="bench"][data-v="' + id + '"]',
-        keys.length > 3 ? 0.24 : 1.78,
-      )
-    })
-  } else {
-    halls[room].forEach((j, i, { length }) => {
-      const x = (i - (length - 1) / 2) * (length > 3 ? 1.5 : 1.64)
-      furnish(j, group(x, 0, 0.93, length > 3 ? 0.72 : 0.79))
-      shadow(stage, x, 0.01, 0.93, 1.84, 1.04)
-      if (j === 0)
-        for (let k = -1; k <= 1; k++)
-          fire(stage, x + k * 0.183, 0.195, 1.169, 1.57)
-    })
-  }
-  if (merchant[room]) residents(room)
-}
-function dungeon(s) {
-  mesh('Gate', 0, 0.18, -3.95)
-  mesh('Rubble', 0, 0, -3.95)
-  const portal = once(
-    'portal',
-    () =>
-      new T.ShaderMaterial({
-        uniforms: { time: { value: 0 } },
-        vertexShader:
-          'varying vec2 v; void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec2 v; uniform float time;
- void main(){
- float r=length(v),a=atan(v.y,v.x)+time*.45+4.*r;
- float f=sin(a*5.+sin(r*13.+time)*1.6)+sin(a*7.+time+sin(a*4.));
- vec3 c=mix(vec3(.012,.016,.091),vec3(.04,.84,1.),pow(r,3.));
- c+=vec3(.03,.29,.43)*(.6+.31*f)*(.4+r);
- gl_FragColor=vec4(c,1.);
- #include <colorspace_fragment>
- }`,
-      }),
-  )
-  put(
-    stage,
-    new T.Mesh(
-      once('circle', () => new T.CircleGeometry(1, 64)),
-      portal,
-    ),
-    0,
-    2.195,
-    -2.828,
-    1.51,
-  )
-  updates.push((t) => (portal.uniforms.time.value = t))
-  light(0, 2, -2.064, 0x42d8ff, 9, 6)
-  for (const k of [-1, 1]) {
-    mesh('Altar', k * 2.25, 0, -2.017)
-    fire(stage, k * 2.25, 1.018, -2.017, 4)
-    light(k * 2.25, 1.2, -1.927, 0xff6a10, 3, 3, true)
-  }
-  const fighting = !!clash(s),
-    crew = team(s)
-  if (s.fight?.camp) return camp(s)
-  crew.forEach((m, i) => {
-    const x = fighting ? -1.17 - i * 0.68 : (i - (crew.length - 1) * 0.5) * 1.32
-    const def = outfitFor(m)
-    const rig = actor(def, x, 0, fighting ? i * 0.61 - 0.32 : 0.61, 0.904, i)
-    rig.rotation.y = fighting ? 1.1 : -x * 0.24
-
-    if (!fighting) return
-    const f = s.fight
-    const type = goods[m.gear.weapon]?.type
-    const { ranged } = weapons[type] || {}
-    const aura = enchanted(m.gear)
-    const color =
-      aura || { gun: 0xffd27a, staff: 0x57dbff, wand: 0xc58aff }[type]
-    // Stagger the party's strikes, then give the surviving enemy a counterattack.
-    const arc = part(
-      stage,
-      'arc',
-      aura || 0xffcf65,
-      0.57,
-      1,
-      0.21,
-      0.66,
-      0.76,
-      0.44,
-    )
-    arc.castShadow = false
-    const sparks = Array.from({ length: 7 }, () =>
-      glow(stage, 0, 0, 0, 0.1, 0.1, color || 0xffb94c),
-    )
-    updates.push((t) => {
-      const age = beat(t) - i * 0.046
-      const progress = clamp((age - 0.16) / 0.255, 0, 1)
-      const hit = m.hp > 0 && f.damage && progress > 0 && progress < 1
-      arc.visible = !!hit && !ranged && !!type
-      arc.rotation.set(0.32, 0.6, 1.1 - progress * 2.9)
-      arc.scale.setScalar(0.39 + progress * 0.5)
-      sparks.forEach((spark, j) => {
-        spark.visible = !!hit
-        const a = j * 2.4 + i
-        spark.position.set(
-          0.9 + Math.cos(a) * progress * 0.82,
-          1.21 + Math.sin(a) * progress * 0.88 - progress * progress * 0.28,
-          0.23 + Math.sin(j) * progress * 0.4,
-        )
-        spark.scale.setScalar(0.23 * (1 - progress))
-      })
-      const blow = f.events.find(
-        (e) => e.i === i && ['hit', 'crit', 'dodge'].includes(e.kind),
-      )
-      const counter = blow
-        ? Math.sin(Math.PI * clamp((beat(t) - 0.42) / 0.27, 0, 1))
-        : 0
-      if (m.hp > 0) {
-        // Lean back from a hit, or step aside when it misses.
-        const dodged = blow?.kind === 'dodge'
-        rig.rotation.z = (dodged ? 0 : 0.28) * counter
-        rig.position.x -= counter * 0.28
-        if (dodged) rig.position.z += counter * 0.34
-      }
-    })
-    const shot = glow(stage, x, 1, 0, 0.4, 0.4, color || 0xffc868)
-    const arrow = group(0, 0, 0)
-    if (type === 'bow') {
-      part(arrow, 'box', 0xe8d5a5, 0, 0, 0, 0.62, 0.022, 0.022)
-      part(arrow, 'rock', 0xc9d4dc, 0.33, 0, 0, 0.07, 0.035, 0.035)
-      part(arrow, 'box', 0xd9523a, -0.27, 0, 0, 0.13, 0.08, 0.012)
-    }
-    updates.push((t) => {
-      const action = clamp((beat(t) - i * 0.052) / 0.385, 0, 1)
-      const strike = m.hp > 0 && f.damage ? pulse(t, i) : 0
-      rig.position.x = x + strike * (ranged ? 0.15 : 1.42 + i * 0.62)
-      rig.position.y = 0.11 * strike
-      rig.position.z = (i * 0.61 - 0.32) * (1 - 0.68 * strike)
-      shot.visible =
-        m.hp > 0 &&
-        f.damage > 0 &&
-        action > 0 &&
-        action < 1 &&
-        (ranged || action > 0.68)
-      shot.position.set(
-        ranged ? x + (1 - x) * action : 0.48,
-        1 + Math.sin(action * Math.PI) * 0.23,
-        (1 - action) * rig.position.z,
-      )
-      shot.scale.setScalar(
-        ({ staff: 0.95, wand: 0.7, bow: 0.3 }[type] || 0.52) *
-          Math.sin(action * Math.PI),
-      )
-      arrow.visible = shot.visible && type === 'bow'
-      arrow.position.copy(shot.position)
-      arrow.rotation.z = 0.32 * Math.cos(action * Math.PI)
-
-      if (m.hp <= 0) rig.rotation.z = 1.55
-      if (m.hp <= 0) rig.position.y = 0.184
-    })
-  })
-  if (fighting) {
-    const f = s.fight
-    const foe = actor(
-      monsters[f.foe],
-      1.484,
-      0,
-      0,
-      f.foe === 5 ? 1.37 : 1.08,
-      3,
-    )
-    foe.rotation.y = -1.1
-    if (f.foe === 3)
-      for (let j = 0; j < 5; j++)
-        glow(
-          foe,
-          Math.sin(j) * 0.26,
-          0.55 + j * 0.32,
-          0.26,
-          0.88,
-          0.94,
-          0xff550f,
-        )
-    updates.push((t) => {
-      const age = beat(t)
-      const recoil = f.damage
-        ? Math.sin(Math.PI * clamp((age - 0.19) / 0.22, 0, 1))
-        : 0
-      const counter =
-        f.hp && f.target != null
-          ? Math.sin(Math.PI * clamp((age - 0.34) / 0.34, 0, 1))
-          : 0
-      const fall = f.hp ? 0 : clamp((age - 0.27) / 0.36, 0, 1)
-      foe.position.x =
-        1.484 + recoil * 0.24 - counter * (1.5 + (f.target || 0) * 0.62)
-      foe.position.z = counter * ((f.target || 0) * 0.61 - 0.32)
-      foe.rotation.z = -0.21 * recoil + 0.22 * counter - 1.48 * fall * fall
-      foe.position.y = 0.22 * fall
-    })
-  }
-}
-// The party rests around a fire between fights. Fallen members are missing.
-function camp(s) {
-  const pit = group(0, 0, 0.12, 1.15)
-  for (let i = 0; i < 9; i++) {
-    const a = (i * Math.PI) / 4.5
-    const [x, z] = [0.5 * Math.cos(a), 0.42 * Math.sin(a)]
-    part(pit, 'rock', stone, x, 0.06, z, 0.13, 0.11, 0.12)
-  }
-  for (const k of [-1, 0, 1]) {
-    const log = part(pit, 'tube', oak, k * 0.05, 0.11, 0, 0.06, 0.78, 0.06)
-    log.rotation.set(Math.PI / 2 - 0.12, 0, k * 1.05)
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4
-    const size = 3.6 + (i % 3)
-    fire(pit, 0.13 * Math.cos(a), 0.36, 0.13 * Math.sin(a), size)
-  }
-  glow(pit, 0, 0.4, 0.05, 2.1, 1.6, 0xff6d24, 0.38)
-  light(0, 0.95, 0.5, 0xff7a26, 7, 5.5, true)
-  const crew = team(s)
-  crew.forEach((m, i) => {
-    if (m.hp <= 0) return
-    const side = i - (crew.length - 1) / 2
-    const z = side ? 0.05 : -0.95
-    const rig = actor(outfitFor(m), side * 1.4, 0, z, 0.904, i * 1.7)
-    rig.rotation.y = -side * 0.95
-    mesh('Cask', side * 2.15, 0, z - 0.5, 0.62)
+// Scenes may add their own lights. Every caster follows the graphics setting.
+function sizeShadows() {
+  const size = shadowSize()
+  stage.traverse((o) => {
+    if (!o.castShadow || !o.isLight || o.shadow.mapSize.x === size) return
+    o.shadow.mapSize.set(size, size)
+    o.shadow.map?.dispose()
+    o.shadow.map = null
   })
 }
 function build() {
-  const { room, s } = current
+  const { room, s } = view.current
   stage.clear()
   updates.length = labels.length = targets.length = 0
   yaw = pitch = 0
   zoom = 1
-  hover = null
+  view.hover = view.camera = null
+  view.veil = 0
+  view.look = {}
   const outside = room === 'portal'
   stage.background = new T.Color(outside ? 0x111a37 : 0x2c1917)
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
-  stage.add(new T.HemisphereLight(0xc2c8f4, 0x965136, 0.79))
+  stage.environment = surround(atmosphere[room])
+  stage.environmentIntensity = 0.5
+  view.fill = new T.HemisphereLight(0xc2c8f4, 0x965136, needs[room].length ? 1 : 0.55)
+  stage.add(view.fill)
   if (room === 'market') {
     stage.background = new T.Color(0xa9def9)
     stage.fog = new T.FogExp2(0xc5e4ed, 0.054)
-    stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.49))
+    stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.1))
   }
   const key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
+  view.key = key
   key.castShadow = true
   Object.assign(key.shadow.camera, {
     left: -5,
@@ -920,11 +101,13 @@ function build() {
     near: 0.1,
     far: 16,
   })
-  key.shadow.mapSize.set(1024, 1024)
-  key.shadow.normalBias = 0.012
+  key.shadow.normalBias = 0.025
   key.shadow.bias = -0.0004
-  light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
-  light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  sizeShadows()
+  if (!needs[room].length) {
+    light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
+    light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  }
   // Slowly drifting embers catch the light close to the fire or portal.
   if (outside || room === 'home' || room === 'trainers') {
     for (let i = 0; i < 22; i++) {
@@ -947,8 +130,9 @@ function build() {
       })
     }
   }
-  if (outside) dungeon(s)
-  else interior(room, s)
+  if (!outside) interior(room, s)
+  else if (s.fight) fight(s)
+  else portalHall(s)
 }
 // Render character cards from the same meshes as the fighting party.
 const portraits = new Map()
@@ -959,23 +143,29 @@ function paintCards() {
       const card = new T.Scene(),
         cam = new T.PerspectiveCamera(32, 1, 0.05, 7)
       card.background = new T.Color(0x282223)
+      card.environment = surround('hall')
+      card.environmentIntensity = 0.6
       card.add(new T.HemisphereLight(0xffebd4, 0x987565, 1.85))
       put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
       put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
       const before = updates.length
-      const bust = actor(outfitFor(JSON.parse(id)), 0, 0, 0, 1, 0, card)
+      const { rig: bust, height, bones } = figure(outfitFor(JSON.parse(id)), { root: card })
       updates.splice(before)
       bust.rotation.y = 0.38
-      cam.position.set(0, 1.43, 3.64)
-      cam.lookAt(0, 1.02, 0)
-      const size = 160 / renderer.getPixelRatio()
+      // Head and shoulders, whatever the height. Cards are small.
+      const face = bones.Head.getWorldPosition(new T.Vector3())
+      const k = 0.55 + 0.45 * (height / 1.85)
+      cam.position.set(face.x, face.y + 0.06 * k, face.z + 1.62 * k)
+      cam.lookAt(face.x, face.y - 0.03 * k, face.z)
+      // Drawn at twice the size, because the canvas itself has no antialiasing.
+      const size = 320 / renderer.getPixelRatio()
       renderer.setViewport(0, 0, size, size)
       renderer.render(card, cam)
       const copy = document.createElement('canvas')
       copy.width = copy.height = 160
-      copy
-        .getContext('2d')
-        .drawImage(canvas, 0, canvas.height - 160, 160, 160, 0, 0, 160, 160)
+      const pen = copy.getContext('2d')
+      pen.imageSmoothingQuality = 'high'
+      pen.drawImage(canvas, 0, canvas.height - 320, 320, 320, 0, 0, 160, 160)
       if (portraits.size >= 64) portraits.clear()
       portraits.set(id, copy)
       renderer.setViewport(0, 0, innerWidth, innerHeight)
@@ -983,9 +173,52 @@ function paintCards() {
     el.getContext('2d').drawImage(portraits.get(id), 0, 0)
   }
 }
+share('halls_surfaces')
+// Models that came from each hall file.
+const adopted = new Map()
+// Files the current place cannot do without, beyond the shared ones.
+const needed = ({ room, s }) =>
+  room === 'portal' && s.fight
+    ? [...areas[s.dungeon].needs, file(s.dungeon)]
+    : needs[room]
+const bar = document.createElement('progress')
+let announce
+// Shows how far loading has come. Quick loads pass without a message.
+function wait(names) {
+  document.body.classList.remove('ready')
+  const first = !signature
+  const tell = () => {
+    status.textContent = first ? 'Entering Emberfall…' : 'Travelling…'
+    bar.value = progress(names)
+    status.append(bar)
+    status.hidden = false
+  }
+  clearInterval(announce)
+  if (first) tell()
+  announce = setInterval(tell, first ? 60 : 180)
+}
 function sync() {
-  if (!ready) return
-  const { room, s, panel, npc } = current
+  if (!ready || !view.current) return
+  const { room, s, panel, npc } = view.current
+  const all = [...shared, ...needed(view.current)]
+  if (all.some((name) => !loaded(name))) {
+    wait(all)
+    Promise.all(all.map(load)).then(sync, (error) => {
+      clearInterval(announce)
+      console.error(error)
+      status.textContent = 'This place did not load. Reload to try again.'
+      status.hidden = false
+    })
+    return
+  }
+  clearInterval(announce)
+  status.hidden = true
+  for (const name of all) {
+    if (!name.startsWith('halls_') || adopted.has(name)) continue
+    const gltf = loaded(name)
+    if (name === 'halls_surfaces') addSurfaces(gltf)
+    adopted.set(name, name === 'halls_surfaces' ? [] : adopt(gltf))
+  }
   const key = JSON.stringify([
     room,
     room === 'home'
@@ -1005,23 +238,37 @@ function sync() {
       : null,
   ])
   if (key !== signature) {
+    const old = belongings.length
     stage.traverse((o) => {
-      if (o.isLight) o.dispose()
+      if (o.isLight || o.isInstancedMesh) o.dispose()
     })
     build()
+    for (const thing of belongings.splice(0, old)) thing.dispose()
+    for (const name of keep(all)) {
+      forget(adopted.get(name) || [])
+      adopted.delete(name)
+    }
+    if (!signature) begin()
     signature = key
+    rest()
   }
   if (lastTurn !== s.fight?.turn) {
-    turnTime = performance.now() / 1000
+    view.turn = performance.now() / 1000
     lastTurn = s.fight?.turn
   }
-  focus = panel === 'talk' ? targets[npc] : null
+  view.focus = panel === 'talk' ? targets[npc] : null
   for (const l of labels) l.el = document.querySelector(l.selector)
   paintCards()
   document.body.classList.add('ready')
 }
+// Runs once, when the first place is on screen.
+function begin() {
+  renderer.setAnimationLoop(frame)
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
+  idle(() => warm(Object.values(needs).flat()))
+}
 export function display(room, s, panel, npc) {
-  current = { room, s, panel, npc }
+  view.current = { room, s, panel, npc }
   sync()
 }
 function move(e) {
@@ -1034,12 +281,12 @@ function move(e) {
     pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.002, -0.17, 0.43)
     return
   }
-  if (!ready || !current) return
+  if (!ready || !view.current) return
   pick.setFromCamera(pointer, camera)
   let obj = pick.intersectObjects(targets, true)[0]?.object
   while (obj && !obj.userData.selector) obj = obj.parent
-  hover = obj
-  canvas.style.cursor = hover ? 'pointer' : 'grab'
+  view.hover = obj
+  canvas.style.cursor = view.hover ? 'pointer' : 'grab'
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
@@ -1051,8 +298,8 @@ canvas.addEventListener('pointermove', move)
 canvas.addEventListener('pointercancel', () => (drag = null))
 canvas.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return
-  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 && hover)
-    document.querySelector(hover.userData.selector)?.click()
+  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 && view.hover)
+    document.querySelector(view.hover.userData.selector)?.click()
   drag = null
 })
 canvas.addEventListener(
@@ -1067,79 +314,79 @@ canvas.addEventListener('dblclick', () => {
   yaw = pitch = 0
   zoom = 1
 })
-let resolution = 1,
-  slowFrames = 0
-function resize() {
-  renderer.setPixelRatio(
-    Math.min(
-      1.5,
-      devicePixelRatio,
-      Math.sqrt(3000000 / (innerWidth * innerHeight)),
-    ) * resolution,
-  )
+function fit() {
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight, false)
+  resize()
 }
 let target = new T.Vector3(0, 1.37, 0)
 let previous = 0
 function frame(ms) {
-  // Keep the interface sharp even when a slow GPU needs a smaller render target.
-  if (ms - previous > 50 && !document.hidden) slowFrames++
-  else slowFrames = Math.max(0, slowFrames - 1)
-  if (slowFrames >= 18 && resolution > 0.61) {
-    resolution *= 0.77
-    slowFrames = 0
-    resize()
-  }
+  pace(ms, ms - previous)
   const alpha = 1 - Math.exp(-Math.min(120, ms - previous) * 0.006)
   previous = ms
   const t = ms * 0.001
-  if (!current) return
-  const { room, s } = current
+  if (!view.current) return
+  const { room, s } = view.current
   const counter = room === 'auction' || room === 'market',
     home = room === 'home'
   const h =
     room === 'auction'
-      ? 1.74
+      ? 1.7
       : counter
         ? 1.46
         : home
           ? 1.09
           : room === 'portal'
             ? 1.47
-            : 1.93
+            : 1.72
   const radius =
     (room === 'market'
-      ? 5.64
+      ? 5.2
       : counter
-        ? 5.94
+        ? 5.1
         : home
           ? 6.243
           : room === 'portal'
             ? 6.68
-            : 7.48) *
+            : 6.35) *
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032
+  // Scenes that direct the camera add this to their own view.
+  view.orbit = { yaw: a, pitch, zoom }
   const high =
-    (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6)
-  const center = focus ? focus.position.x + 0.716 : 0
+    Math.min(
+      (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6),
+      // The camera stays under the beams of the workshop.
+      home ? 3.8 : 9,
+    )
+  const center = view.focus ? view.focus.position.x + 0.716 : 0
   camera.position.lerp(
     new T.Vector3(
       center * 0.69 + Math.sin(a) * radius,
       high + 0.014 * Math.sin(t * 0.88),
-      Math.cos(a) * radius * (focus ? 0.79 : 1),
+      Math.cos(a) * radius * (view.focus ? 0.79 : 1),
     ),
     alpha,
   )
   target.lerp(
-    new T.Vector3(center, focus ? 1.55 : h + pointer.y * 0.038, 0),
+    new T.Vector3(center, view.focus ? 1.55 : h + pointer.y * 0.038, 0),
     alpha,
   )
+  for (const update of updates) update(t)
+  if (view.camera) {
+    camera.position.copy(view.camera.eye)
+    target.copy(view.camera.look)
+  }
+  const fov = view.camera?.fov || 36
+  if (camera.fov !== fov) {
+    camera.fov = fov
+    camera.updateProjectionMatrix()
+  }
   camera.lookAt(target)
   camera.updateMatrixWorld()
-  for (const update of updates) update(t)
+  veil.style.opacity = view.veil
   for (const { el, rig, height } of labels) {
     if (!el) continue
     const p = rig.localToWorld(new T.Vector3(0, height, 0)).project(camera)
@@ -1147,39 +394,18 @@ function frame(ms) {
       Math.round((clamp((p.x + 1) * 50, 7, 93) * innerWidth) / 100) + 'px'
     el.style.top =
       Math.round((clamp((1 - p.y) * 50, 13, 82) * innerHeight) / 100) + 'px'
-    el.classList.toggle('lit', rig === hover)
+    el.classList.toggle('lit', rig === view.hover)
   }
-  renderer.render(stage, camera)
+  draw(stage, camera, view.look)
 }
 async function start() {
-  renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-  })
-
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.09
-  resize()
-  addEventListener('resize', resize)
-  const loader = new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder)
-  await Promise.all(
-    ['actors', 'halls', 'props', 'decor'].map(async (id) => {
-      const gltf = await loader.loadAsync(
-        new URL('./assets/' + id + '.glb', import.meta.url).href,
-      )
-      unpack(gltf, library)
-    }),
-  )
-  library.gnome = gnomeHead(library.gob)
-  library.gnomeEyes = library.tinkerEyes
+  renderer = createRenderer(canvas)
+  fit()
+  addEventListener('resize', fit)
+  onLevel(sizeShadows)
   camera.position.set(0, 2, 5)
   ready = true
   sync()
-  renderer.setAnimationLoop(frame)
-  status.hidden = true
 }
 start().catch((error) => {
   console.error(error)
