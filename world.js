@@ -3,13 +3,11 @@ import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { areas } from './arenas.js'
 import { keep, load, loaded, progress, share, shared, warm } from './load.js'
-import { gnomeHead, unpack } from './geometry.js'
 import {
   addSurfaces,
   adopt,
   forget,
   glow,
-  library,
   put,
   stage,
 } from './models.js'
@@ -175,22 +173,14 @@ function paintCards() {
     el.getContext('2d').drawImage(portraits.get(id), 0, 0)
   }
 }
-// The first generation of models, painted by vertex. Figures, creatures and camps
-// still use these. A file leaves the list with the last mesh drawn from it.
-const legacy = ['actors', 'props']
-share(...legacy, 'halls_surfaces')
-const unpacked = new Set()
+share('halls_surfaces')
 // Models that came from each hall file.
 const adopted = new Map()
-// Files a place cannot do without, beyond the shared ones, and files it can: a
-// dungeon whose monsters are not modeled yet shows stand-ins.
+// Files the current place cannot do without, beyond the shared ones.
 const needed = ({ room, s }) =>
-  room === 'portal' && s.fight && areas[s.dungeon].needs.length
-    ? areas[s.dungeon].needs
+  room === 'portal' && s.fight
+    ? [...areas[s.dungeon].needs, file(s.dungeon)]
     : needs[room]
-const wanted = ({ room, s }) =>
-  room === 'portal' && s.fight ? [file(s.dungeon)] : []
-const absent = new Set()
 const bar = document.createElement('progress')
 let announce
 // Shows how far loading has come. Quick loads pass without a message.
@@ -210,19 +200,10 @@ function wait(names) {
 function sync() {
   if (!ready || !view.current) return
   const { room, s, panel, npc } = view.current
-  const must = [...shared, ...needed(view.current)],
-    may = wanted(view.current)
-  const all = [...must, ...may.filter((name) => !absent.has(name))]
+  const all = [...shared, ...needed(view.current)]
   if (all.some((name) => !loaded(name))) {
     wait(all)
-    Promise.all(
-      all.map((name) =>
-        load(name).catch((error) => {
-          if (must.includes(name)) throw error
-          absent.add(name)
-        }),
-      ),
-    ).then(sync, (error) => {
+    Promise.all(all.map(load)).then(sync, (error) => {
       clearInterval(announce)
       console.error(error)
       status.textContent = 'This place did not load. Reload to try again.'
@@ -232,14 +213,6 @@ function sync() {
   }
   clearInterval(announce)
   status.hidden = true
-  for (const name of legacy) {
-    if (unpacked.has(name)) continue
-    unpacked.add(name)
-    unpack(loaded(name), library)
-    if (name !== 'actors') continue
-    library.gnome = gnomeHead(library.gob)
-    library.gnomeEyes = library.tinkerEyes
-  }
   for (const name of all) {
     if (!name.startsWith('halls_') || adopted.has(name)) continue
     const gltf = loaded(name)
@@ -359,24 +332,24 @@ function frame(ms) {
     home = room === 'home'
   const h =
     room === 'auction'
-      ? 1.74
+      ? 1.7
       : counter
         ? 1.46
         : home
           ? 1.09
           : room === 'portal'
             ? 1.47
-            : 1.93
+            : 1.72
   const radius =
     (room === 'market'
-      ? 5.64
+      ? 5.2
       : counter
-        ? 5.94
+        ? 5.1
         : home
           ? 6.243
           : room === 'portal'
             ? 6.68
-            : 7.48) *
+            : 6.35) *
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032

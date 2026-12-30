@@ -1,6 +1,6 @@
 // What every scene shares: the current view, per-frame updates and small props.
 import * as T from './assets/engine.js'
-import { glow, group, once, piece, put, stage } from './models.js'
+import { glow, once, piece, put, stage } from './models.js'
 // Written by world.js and read by the scenes. Turn is when the last round began.
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,

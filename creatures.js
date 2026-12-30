@@ -6,7 +6,6 @@ import { stage, group, shadow } from './models.js'
 import { loaded } from './load.js'
 import { updates } from './scene.js'
 import { animate } from './actor.js'
-import { figure } from './figures.js'
 import { foes } from './dungeons.js'
 export const names = [
   { 0: 'Cinder imp', 1: 'Magma hound', 2: 'Slag guard', 5: 'Lord of Embers' },
@@ -28,24 +27,10 @@ const blasts = [
 export const trait = (dungeon, foe) =>
   foe === 5 ? blasts[dungeon] : foes[foe].trait
 export const file = (dungeon) => 'creatures/' + dungeon
-// Stand-ins until a dungeon has its own file.
-const old = [
-  ['fiend', 'coat', '802514', 'Dagger'],
-  ['Wolf'],
-  ['troll', 'plate', '383044', 'Sword'],
-  ['fiend', 'robe', 'c34a10', 'Staff'],
-  ['Spider'],
-  ['fiend', 'plate', 'a32313', 'Sword'],
-]
 // Returns { root, height, play, settle } facing +z with the feet at the origin.
 export function creature(dungeon, foe, { x = 0, z = 0, root = stage } = {}) {
   const gltf = loaded(file(dungeon))
-  const source = gltf?.scene.getObjectByName('foe' + foe)
-  if (!source) {
-    const size = foe === 5 ? 1.37 : 1.08
-    const { rig } = figure(old[foe], { x, z, size, root, phase: 3 })
-    return { root: rig, height: 2 * size, play: () => 0, settle() {} }
-  }
+  const source = gltf.scene.getObjectByName('foe' + foe)
   const base = group(x, 0, z, 1, root)
   const body = T.cloneSkinned(source)
   body.position.set(0, 0, 0)

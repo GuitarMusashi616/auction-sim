@@ -129,6 +129,8 @@ function square() {
 }
 function residents(room) {
   const list = merchant[room]
+  // Soft light from the viewer's side keeps faces readable in warm rooms.
+  if (room !== 'market') light(0, 2.35, room === 'auction' ? 3.3 : 3.7, 0xffe6cc, room === 'auction' ? 13 : 17, 7.5)
   const gap = [0, 0, 2.18, 1.69, 1.5][list.length]
   list.forEach((def, i) => {
     const x = (i - (list.length - 1) / 2) * gap

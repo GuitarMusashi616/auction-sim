@@ -4,7 +4,7 @@
 import * as T from './assets/engine.js'
 import { classes, goods } from './items.js'
 import { team } from './party.js'
-import { glow, group, mesh, oak, part, stone } from './models.js'
+import { glow, group, part } from './models.js'
 import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
 import { fire, light, updates, view } from './scene.js'
 import { clips } from './actor.js'
@@ -486,7 +486,6 @@ function camp(s) {
     })
     settle?.('rest')
     rig.rotation.y = -side * 0.95
-    if (!place) mesh('Cask', side * 2.25, 0, back - 0.55, 0.62)
     const home = V(side * 1.4, 0, back)
     return { home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
   })

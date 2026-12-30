@@ -7,7 +7,7 @@
 // have versions for a weapon, such as idle.bow.
 import * as T from './assets/engine.js'
 import { goods } from './items.js'
-import { group, mesh, once, shadow, stage } from './models.js'
+import { group, once, shadow, stage } from './models.js'
 import { loaded, prepare, share } from './load.js'
 import { animate, clips } from './actor.js'
 import { clamp, pointer, updates, view } from './scene.js'
@@ -161,13 +161,6 @@ export function figure(
 ) {
   const [face, outfit, dye, tool, gear] = def
   const rig = group(x, y, z, size, root)
-  if (!outfit) {
-    // Animals of the first generation, until every dungeon has its own.
-    shadow(rig, 0, 0.013, 0, 1.8, 1.1)
-    const beast = mesh(face, 0, 0, 0, 1, rig)
-    updates.push((t) => (beast.scale.y = 1 + Math.sin(t * 3) * 0.032))
-    return { rig, beast, height: size, play: () => 0, settle() {}, sockets: {} }
-  }
   const who = whoIs(def)
   const { scene } = loaded(file)
   const source = scene.getObjectByName(who)

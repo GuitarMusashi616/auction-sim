@@ -124,6 +124,8 @@ export function portalHall(s) {
   const water = gate(lights[s.dungeon])
   const ground = footing()
   const crew = team(s)
+  // The portal shines from behind, so a second light picks out the faces.
+  light(-0.6, 2.5, 4, 0xffdfc2, 24, 8)
   const people = crew.flatMap((m, i) => {
     // The fallen of the last run stay behind.
     if (m.hp <= 0) return []
