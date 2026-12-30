@@ -292,6 +292,12 @@ main button {
   color: var(--gold);
   pointer-events: none;
 }
+#loading progress {
+  display: block;
+  width: 210px;
+  height: 5px;
+  margin: 8px auto 2px;
+}
 body:not(.ready) .person,
 body:not(.ready) .benches {
   display: none;

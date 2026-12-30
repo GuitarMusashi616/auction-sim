@@ -252,6 +252,8 @@ function director() {
   }
 }
 export function fight(s) {
+  // Numbers of the last scene would hang in the air of this one.
+  document.querySelector('.floats')?.replaceChildren()
   arena(s.dungeon)
   fx.begin()
   if (s.fight.camp) return camp(s)

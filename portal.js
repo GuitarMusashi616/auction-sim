@@ -2,8 +2,9 @@
 // through it in both directions.
 import * as T from './assets/engine.js'
 import { team } from './party.js'
-import { mesh, once, put, stage } from './models.js'
-import { fire, light, updates, view } from './scene.js'
+import { nightfall } from './halls.js'
+import { once, put, stage } from './models.js'
+import { light, place, updates, view } from './scene.js'
 import { figure } from './figures.js'
 import { live } from './playback.js'
 import { NOISE, V, bell, calm, ease, fx, seg } from './effects.js'
@@ -201,17 +202,12 @@ export function portalHall(s) {
   }
 }
 export function gate(far = lights[0]) {
-  mesh('Gate', 0, 0.18, -3.95)
-  mesh('Rubble', 0, 0, -3.95)
+  place('Gate')
+  nightfall()
   const surface = water('portal', far)
   const { x, y, z, r } = middle
   put(stage, new T.Mesh(circle(), surface), x, y, z, r)
   updates.push((t) => (surface.uniforms.time.value = t))
   light(0, 2, -2.064, 0x7fb8e8, 8, 6)
-  for (const k of [-1, 1]) {
-    mesh('Altar', k * 2.25, 0, -2.017)
-    fire(stage, k * 2.25, 1.018, -2.017, 4)
-    light(k * 2.25, 1.2, -1.927, 0xff6a10, 3, 3, true)
-  }
   return surface
 }

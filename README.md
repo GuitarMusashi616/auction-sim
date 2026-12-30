@@ -61,13 +61,10 @@ The campaign uses the browser key `ember-exchange-v3`. Saves from before the dun
 
 The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js and Meshopt into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
 
-The [Blender sources](models/) generate four mesh libraries. Use a fresh background Blender 5.3 process for each script. They clear the current scene. Copy the Python sources into an empty working directory and run the following there, with Blender on your path.
+The [Blender sources](models/) need Blender 5.3 and Node. `tools/blender.sh models/<name>.py` runs one in a fresh background Blender, compresses the result and copies it into `assets/`.
 
-```sh
-for kit in actors halls props decor; do
-  blender --background --factory-startup --python-exit-code 1 --python "$kit.py"
-  npx --yes @gltf-transform/cli@4.5.1 meshopt "$kit.glb" "$kit.compressed.glb"
-done
-```
+- `halls_surfaces.py` paints the tiling surfaces that every hall shares. It reads CC0 scans from Poly Haven, 1K JPG, named like `dark_wood_diff_1k.jpg`, in the folder `textures` under `EMBERFALL_SOURCES`. The list is at the top of the script.
+- `halls_auction.py`, `halls_guild.py`, `halls_workshop.py`, `halls_market.py`, `halls_gate.py` and `halls_stations.py` build the places. `halls_kit.py` and `halls_pieces.py` hold the shapes they are made of. Cycles bakes the light into the vertices, so a graphics card helps.
+- `actors.py` and `props.py` are the first generation of characters and weapons.
 
-Each script outputs an editable Blender file and a GLB. Copy the compressed files into `assets/` under the original kit names, for example `actors.glb`. The scripts also work through Blender MCP's execute_blender_code tool when the working directory contains the five Python files. Use the Color attribute to see vertex paint in Blender. The web renderer assembles and animates the parts at runtime.
+The browser places the models, adds flames, lamps, sky and people, and draws the picture in `renderer.js`. The menu has a graphics setting. Automatic starts at the highest level and lowers itself when frames are slow. The choice is stored apart from the save, under `ember-exchange-graphics`.

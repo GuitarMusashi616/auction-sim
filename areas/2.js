@@ -2,6 +2,7 @@
 import * as T from '../assets/engine.js'
 import { glow, group, once, stage } from '../models.js'
 import { light, updates } from '../scene.js'
+import { graphics } from '../renderer.js'
 import { spots } from '../arenas.js'
 import { atmosphere, campfire, clock, color, flat, ground, haze, hazeCode, motes, noise, pieces, show, skin, veil } from './cavern.js'
 export const needs = ['areas/2']
@@ -123,6 +124,20 @@ void main(){
     o.material.transparent = true
     o.rotation.x = -Math.PI / 2
     o.position.set(0, WATER, -13)
+    // The mirror draws the place a second time. Lower settings draw it smaller,
+    // and the lowest only every third frame.
+    const reflect = o.onBeforeRender
+    let level,
+      frame = 0
+    o.onBeforeRender = (...scene) => {
+      if (level !== graphics.level) {
+        level = graphics.level
+        const size = { low: 0.4, medium: 0.65 }[level] || 1
+        o.getRenderTarget().setSize(Math.round(896 * size), Math.round(504 * size))
+        frame = 0
+      }
+      if (level !== 'low' || frame++ % 3 === 0) reflect.apply(o, scene)
+    }
     return o
   })
 const stream = () =>
