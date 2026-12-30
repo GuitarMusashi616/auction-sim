@@ -256,10 +256,13 @@ class Base:
                 self.fine_uv = np.empty(len(mesh.loops) * 2)
                 mesh.uv_layers[0].data.foreach_get("uv", self.fine_uv)
                 self.fine_uv = self.fine_uv.reshape(-1, 4, 2)
+                # The scan spreads its islands over several tiles.
+                self.fine_uv -= np.floor(self.fine_uv.mean(1, keepdims=True))
                 self.uv = np.empty(len(o.data.loops) * 2)
                 o.data.uv_layers[0].data.foreach_get("uv", self.uv)
                 loops = [(*q.loop_indices, q.loop_indices[-1])[:4] for q in o.data.polygons]
                 self.uv = self.uv.reshape(-1, 2)[np.array(loops)]
+                self.uv -= np.floor(self.uv.mean(1, keepdims=True))
             bpy.data.objects.remove(o)
         self.weights = self.heat()
         self.anchor()

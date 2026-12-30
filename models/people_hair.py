@@ -301,7 +301,7 @@ def orc(comb, beard, color):
     # A crest from brow to nape, tied back, with shaved sides.
     knot = np.array([0, 0.062, 1.668])
     way = lambda p: knot - p + np.array([0, 0.02, 0.03])
-    for p, n in comb.roots(330, lambda p: hairline(p) > 0.004 and abs(p[0]) < 0.047 - 0.1 * max(0, 1.63 - p[2])):
+    for p, n in comb.roots(260, lambda p: hairline(p) > 0.004 and abs(p[0]) < 0.047 - 0.1 * max(0, 1.63 - p[2])):
         far = np.linalg.norm(knot - p)
         path, out = comb.run((p, n), way, far * 1.04, 7, 0.006 + 0.01 * (p[2] - 1.55) / 0.13, 0.016)
         comb.card(path, out, 0.03, WIDE, dark, light * 0.7, taper=(0.75, 1, 0.6))
@@ -350,12 +350,12 @@ def elf(comb, beard, color):
             return (s * (0.75 if p[2] > 1.64 and p[1] < -0.05 else 0.12), 1, -0.45 if p[2] > 1.61 else 0.1)
         return (s * 0.04, 0.05, -1)
 
-    for p, n in comb.roots(125, lambda p: hairline(p, 0.0) > 0, edge=26):
+    for p, n in comb.roots(100, lambda p: hairline(p, 0.0) > 0, edge=30):
         length = 0.3 + 0.07 * comb.rng.random() + 0.5 * max(0, p[2] - 1.55)
         lift = 0.005 + 0.12 * max(0, p[2] - 1.6)
-        path, out = comb.run((p, n), way, length, 12, lift, 0.012, fall=0.8, hold=0.72, loose=0.02)
+        path, out = comb.run((p, n), way, length, 9, lift, 0.012, fall=0.8, hold=0.72, loose=0.02)
         k = 0.8 + 0.35 * comb.rng.random()
-        comb.card(path, out, 0.05, WIDE, dark * k, light * k, taper=(0.55, 1, 0.65))
+        comb.card(path, out, 0.056, WIDE, dark * k, light * k, taper=(0.6, 1, 0.65))
     # A braid behind each ear and loose strands at the temples.
     for s in (1, -1):
         hit = comb.onto((s * 0.8, -0.35, 0.55))
@@ -371,7 +371,7 @@ def elf(comb, beard, color):
 def smith(comb, beard, color, bald=0.0):
     dark, light = lit(color, 0.8), lit(color, 1.35)
     way = lambda p: (p[0] * 3, 1 if p[1] < 0.02 else 0.05, 0.35 if p[1] < 0.0 else -1.2)
-    for p, n in comb.roots(150, lambda p: hairline(p, 0.0) > 0 and not (bald and p[2] > 1.62), edge=0 if bald else 22):
+    for p, n in comb.roots(120, lambda p: hairline(p, 0.0) > 0 and not (bald and p[2] > 1.62), edge=0 if bald else 22):
         length = 0.13 + 0.05 * comb.rng.random()
         path, out = comb.run((p, n), way, length, 7, 0.009 + 0.1 * max(0, p[2] - 1.61), 0.014, fall=0.7, hold=0.6, loose=0.04)
         k = 0.75 + 0.45 * comb.rng.random()
@@ -382,7 +382,7 @@ def smith(comb, beard, color, bald=0.0):
         return (q[0] * 2.0 if q[2] > 1.44 else -q[0] * 3.5, -0.42 if q[2] > 1.42 else -0.12, -1)
 
     # A broad beard down to the chest that narrows into two bound tails.
-    for p, n in jawline(beard, 165, 1.446, 1.55):
+    for p, n in jawline(beard, 125, 1.446, 1.55):
         side = abs(p[0]) / 0.07
         length = (0.21 - 0.12 * side) * (0.85 + 0.3 * beard.rng.random())
         path, out = beard.run((p, n), down, length, 7, 0.008 + 0.01 * (1 - side), 0.02, fall=0.15, hold=0.4, body=0.018, loose=0.035)
@@ -407,8 +407,8 @@ def sage(comb, beard, color):
     dark, gray = lit(color, 1), linear("8d8781")
     # Braids drawn up from the hairline into a high knot.
     knot = np.array([0, 0.045, 1.697])
-    count = 30
-    for ring, (drop, size) in enumerate(((0.0, 0.0125), (0.028, 0.0135), (0.056, 0.014))):
+    count = 26
+    for ring, (drop, size) in enumerate(((0.0, 0.0145), (0.028, 0.015), (0.056, 0.014))):
         for i in range(count - ring * 7):
             a = 2 * math.pi * (i + 0.5 * (ring % 2)) / (count - ring * 7)
             best = None
@@ -461,12 +461,12 @@ def gnome(comb, beard, color):
             beard.card(path, out, 0.015, LOCK, dark, light)
 
 
-def sleek(comb, dark, light, knot, count=170, keep=lambda p: True, width=0.034, lift=0.007, high=0.0):
+def sleek(comb, dark, light, knot, count=130, keep=lambda p: True, width=0.038, lift=0.007, high=0.0):
     """Hair drawn back flat from the whole hairline to one point."""
     knot = np.array(knot)
     for p, n in comb.roots(count, lambda p: hairline(p, high) > 0 and keep(p), edge=30, high=high):
         far = np.linalg.norm(knot - p)
-        path, out = comb.run((p, n), lambda q: knot - q, far * 1.05 + 0.01, 7, lift, 0.012, hold=0.65)
+        path, out = comb.run((p, n), lambda q: knot - q, far * 1.05 + 0.01, 6, lift, 0.012, hold=0.65)
         k = 0.8 + 0.4 * comb.rng.random()
         comb.card(path, out, width, WIDE, dark * k, light * k, taper=(0.6, 1, 0.6))
 
@@ -512,7 +512,7 @@ def wisps(comb, dark, light, places, length=0.12):
 
 def grizz(comb, beard, color):
     dark, light = lit(color, 0.9), lit(color, 1.8)
-    sleek(comb, dark, light, (0, 0.075, 1.56), 150, high=0.006)
+    sleek(comb, dark, light, (0, 0.075, 1.56), 130, high=0.006)
     brows(beard, color, 0.012, 9, 0.022, -0.001, 0.4)
     for p, n in jawline(beard, 90, 1.446, 1.495):
         if abs(p[0]) < 0.036:
@@ -546,7 +546,7 @@ def rix(comb, beard, color):
 def pippa(comb, beard, color):
     dark, light = lit(color, 0.95), lit(color, 1.5)
     knot = (0, 0.066, 1.63)
-    sleek(comb, dark, light, knot, 170, lift=0.012)
+    sleek(comb, dark, light, knot, 130, lift=0.012)
     bun(comb, dark, light, knot, 0.042, 0.026)
     wisps(comb, dark, light, [(s, 0.82, -0.5 - 0.1 * k, 0.45 + 0.12 * k) for s in (1, -1) for k in (0, 1)], 0.1)
     brows(beard, color, 0.0058, 8, 0.016, 0.0015)
@@ -560,7 +560,7 @@ def grusha(comb, beard, color):
     dark, light = lit(color, 1), lit(color, 2.2)
     for s in (1, -1):
         spot = np.array([s * 0.07, 0.035, 1.6])
-        sleek(comb, dark, light, spot, 190, lambda p: p[0] * s >= 0, width=0.03)
+        sleek(comb, dark, light, spot, 130, lambda p: p[0] * s >= 0, width=0.03)
         plait(comb, dark, light, spot, (s * 0.7, 0.2, -0.3), 0.3, 0.031, 0.5, -0.06)
     brows(beard, color, 0.009, 9, 0.018, -0.001)
 
@@ -568,7 +568,7 @@ def grusha(comb, beard, color):
 def lira(comb, beard, color):
     dark, light = lit(color, 1), lit(color, 2.0)
     knot = (0, 0.06, 1.66)
-    sleek(comb, dark, light, knot, 170, lift=0.012)
+    sleek(comb, dark, light, knot, 130, lift=0.012)
     bun(comb, dark, light, knot, 0.038, 0.022)
     ring = []
     for k in range(17):
@@ -583,7 +583,7 @@ def lira(comb, beard, color):
 def ivy(comb, beard, color):
     dark, light = lit(color, 0.9), lit(color, 1.4)
     knot = (0, 0.07, 1.565)
-    sleek(comb, dark, light, knot, 190, lift=0.012)
+    sleek(comb, dark, light, knot, 130, lift=0.012)
     plait(comb, dark, light, knot, (0, 0.5, -0.6), 0.36, 0.036, 0.35, 0.02)
     wisps(comb, dark, light, [(s, 0.8, -0.65 + 0.08 * k, 0.55) for s in (1, -1) for k in (0, 1, 2)], 0.15)
     brows(beard, color, 0.0055, 9, 0.016, 0.0005)
@@ -592,7 +592,7 @@ def ivy(comb, beard, color):
 def rue(comb, beard, color):
     dark, light = lit(color, 0.85), lit(color, 1.1)
     knot = (0, 0.075, 1.6)
-    sleek(comb, dark, light, knot, 170, lift=0.013, high=0.003)
+    sleek(comb, dark, light, knot, 130, lift=0.013, high=0.003)
     bun(comb, dark, light, knot, 0.036, 0.022)
     wisps(comb, dark, light, [(s, 0.8, -0.5 - 0.1 * k, 0.4 + 0.15 * k) for s in (1, -1) for k in (0, 1, 2)], 0.13)
     brows(beard, color, 0.006, 7, 0.016, 0.001, 0.4)
@@ -601,7 +601,7 @@ def rue(comb, beard, color):
 def oryn(comb, beard, color):
     dark, light = lit(color, 0.75), lit(color, 1.1)
     knot = np.array([0, 0.03, 1.692])
-    sleek(comb, dark, light, knot, 190, lift=0.009)
+    sleek(comb, dark, light, knot, 130, lift=0.009)
     for i in range(11):
         a = i * 2.4
         path, v = [knot + (math.cos(a) * 0.012, math.sin(a) * 0.012, 0)], unit(np.array([math.cos(a) * 0.4, 0.5, 1]))

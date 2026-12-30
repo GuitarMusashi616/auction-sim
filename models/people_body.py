@@ -151,14 +151,14 @@ class Person:
             k = np.maximum(k, bell(p, (0.012, -0.15, 1.517), (0.022, 0.03, 0.011)))
             mix(beard[1] * k * (1 - on), linear(beard[0]))
         # Skin under the hair, which also stands for cropped hair below a helmet.
-        under = linear(self.spec["hair"]) * 0.6
+        under = linear(self.spec["hair"]) * 0.4
         scalp = smoothstep(-0.003, 0.012, hairline(p)) * (np.abs(p[:, 0]) < 0.0795)
         if self.spec.get("bald"):
             scalp *= smoothstep(1.632, 1.612, z)
         crest = self.spec.get("crest")
         if crest:
             scalp *= 0.3 + 0.7 * smoothstep(crest + 0.004, crest - 0.004, x)
-        mix(0.88 * scalp, under)
+        mix(0.95 * scalp, under)
         rough += 0.15 * scalp
         if self.spec.get("freckles"):
             rng = np.random.default_rng(2)
@@ -280,7 +280,7 @@ def dense_head(person):
 def eyeball(person, side):
     """A ball with a painted iris. The iris color comes from the person."""
     r = person.ball
-    rows, cols = 14, 24
+    rows, cols = 8, 14
     co, polys = [], []
     for i in range(rows + 1):
         a = math.radians(100) * (i / rows) ** 1.15

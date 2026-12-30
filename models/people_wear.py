@@ -92,12 +92,13 @@ class Wardrobe(Tailor):
         return piece
 
     def boots(self, height, color, cuff=0.0, dye=0.0, wraps=False):
-        edge = np.where(self.x < 0.27, height - self.z, -1)
+        edge = np.where((self.x < 0.27) | (self.z < 0.4), height - self.z, -1)
         lift = 0.013 + 0.006 * smoothstep(0.03, 0.02, self.z)
         piece = self.shell("boots", edge, lift, 34)
         rest, co = piece.rest, piece.co
         self.last(co, rest, lift[piece.source])
-        co[:] = self.relax(co, self.pairs(piece.quads), 8, 0.5, 1 - smoothstep(0.1, 0.07, rest[:, 2]))
+        co[:] = self.relax(co, self.pairs(piece.quads), 30, 0.5, 1 - smoothstep(0.1, 0.07, rest[:, 2]) * smoothstep(0.02, -0.05, rest[:, 1]))
+        co[:] = self.relax(co, self.pairs(piece.quads), 6, 0.5, 1 - smoothstep(0.1, 0.07, rest[:, 2]))
         # A flat sole with a heel and a fuller toe.
         co[:, 2] = np.maximum(co[:, 2], 0.0)
         co[:, 2] = np.where(rest[:, 2] < 0.012, 0.0, co[:, 2])
@@ -118,7 +119,7 @@ class Wardrobe(Tailor):
         self.hem(piece)
         piece.shade(0.62 + 0.38 * smoothstep(0.0, 0.2, rest[:, 2]))
         piece.near = ("thigh", "calf", "foot", "ball")
-        piece.budget = 0.062
+        piece.budget = 0.05
         out = [piece]
         if cuff:
             for s in (1, -1):
@@ -343,7 +344,7 @@ def leather(w):
     legs = w.trousers("3d3228", 0.34, 0.9, tight=True)
     under = w.sleeves(0.43, 0.009, "6e6250", 0.09)
     # A jerkin of thick hide that closes to one side.
-    edge = np.where(w.arm, 0.028 - w.reach, np.minimum(np.minimum(w.z - 0.835 - 0.03 * np.cos(w.round / 0.15 * 2), w.collar - 0.006), np.where(w.z > 1.46, -0.1, 1)))
+    edge = np.where(w.arm, 0.028 - w.reach, np.minimum(np.minimum(w.z - 0.805 - 0.03 * np.cos(w.round / 0.15 * 2), w.collar - 0.006), np.where(w.z > 1.46, -0.1, 1)))
     edge = np.where((w.z < 1) & (w.x > 0.27), -1, edge)
     flare = 0.004 + 0.018 * smoothstep(1.0, 0.86, w.z)
     j = w.shell("jerkin", edge, 0.018 + flare, 60)
@@ -501,7 +502,7 @@ def gloves(w, start, color=HIDE, steel=False):
     g.look(color, 0.64, 0, 0, 0.7, 0.45, 0.8)
     w.hem(g)
     g.shade(1 - 0.25 * smoothstep(0.5, 0.66, w.reach[g.source]))
-    g.near, g.budget = ("lowerarm", "hand", "fingers"), 0.2
+    g.near, g.budget = ("lowerarm", "hand", "fingers"), 0.13
     out = [g]
     if steel:
         for s in (1, -1):
@@ -544,6 +545,7 @@ def plate(w):
     r = c.rest
     front = smoothstep(0.02, -0.06, r[:, 1])
     keel = np.exp(-((r[:, 0] / 0.03) ** 2)) * front * smoothstep(1.05, 1.15, r[:, 2]) * smoothstep(1.42, 1.34, r[:, 2])
+    c.budget = 0.2
     w.swell(c, 1.0, 1.05, 1.38)
     c.co[:, 1] -= 0.012 * front * smoothstep(1.06, 1.2, r[:, 2]) * smoothstep(1.44, 1.3, r[:, 2]) + 0.011 * keel
     c.look(STEEL, 0.38, 1, 0.9, 0.9, 0.35, 0.75)
@@ -711,9 +713,14 @@ def folk(w):
             p.tag = tag
             out.append(p)
 
+    # Panels lie on the shirt that is worn below them.
+    over = plain(w)[1]
+    arms = w.sleeves(0.31, 0.013, LINEN)
+    arms.kind[:, 2] = 1
+    tagged("arms", arms)
+
     # Leather apron of the smiths and tanners.
     def apron(tag, color, rough, low, half, top, metal_dye=1.0):
-        over = w.shell("over", w.torso(0.9, 0.05), 0.024, 40)
         skirt = w.skirt(tag + "skirt", 1.0, low, 0.034, 0.03, 6, color, 0.03, span=(-half, half), deep=0.007, light=(14, 7), rough=rough, frames=26)
         chest = bib(w, over, color, 0.095, top, 0.98, rough=rough, lift=0.006)
         for p in (skirt, chest):
@@ -779,7 +786,6 @@ def folk(w):
         tools[-1].look(c, 0.42, 1, 0, 0.9, 0.5, 0.8).look("6b4527", 0.7, 0, 0, 0.7, 0.5, 0.8, on=(tools[-1].v < 0.45) * 1.0)
         tools[-1].stiff = {"pelvis": 1.0}
     tagged("tools", *tools)
-    over = w.shell("over", w.torso(0.9, 0.05), 0.022, 40)
     bag = w.pouch((0.185, 0.04, 0.93), (0.17, 0.17, 0.07), "6a4a2c", "satchel")
     sling = [
         w.strap("satchelfront", [(0.17, -0.02, 0.95), (0.11, -0.12, 1.08), (0.0, -0.14, 1.24), (-0.09, -0.06, 1.425)], 0.03, 0.004, HIDE, 0.007, over, ("spine_03", "spine_02", "spine_01", "clavicle", "pelvis"), light=12),

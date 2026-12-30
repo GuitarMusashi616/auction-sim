@@ -183,7 +183,7 @@ class Tailor:
         number[used] = np.arange(len(used))
         quads = number[quads]
         piece = Piece(name, co[used], quads, np.arange(len(used)), quads, uv)
-        piece.budget = 0.12
+        piece.budget = 0.09
         piece.source = used
         piece.edge, piece.rest = edge[used], self.body[used]
         return piece

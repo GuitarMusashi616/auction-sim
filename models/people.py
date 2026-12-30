@@ -1,9 +1,9 @@
 """The heroes and the townsfolk with their clips.
 
-    tools/blender.sh models/people.py 2048
+    KEEP=1 tools/blender.sh models/people.py && models/people_pack.sh
 
-writes assets/people.glb. Set WHO to a list such as
-orc,elf to build only some of them for a look, and LOOK=1 to get pictures."""
+writes assets/people.glb and assets/people_clips.bin. Set WHO to a list such as
+orc,elf to build only some of them."""
 
 from people_make import *
 from people_clips import *
@@ -12,21 +12,22 @@ from people_clips import *
 WEARS = dict(
     orc=("mail", "plate"), troll=("cloth",), elf=("leather",), smith=("mail", "plate"), sage=("cloth",), gnome=("leather",),
 )
-SHIRT = ("shirt", "roll1", "roll-1")
+ROLLS = ("roll1", "roll-1")
+SHIRT = ("shirt", *ROLLS)
 BOOTS = ("boots", "wrap10", "wrap11", "wrap12", "wrap-10", "wrap-11", "wrap-12")
 ROBE = ("bodice", "skirt", "sleeve1", "sleeve-1", "sash0", "sash1", "sash2", "tail0", "tail1", "boots")
 # What the townsfolk wear: outfit, pieces or tags, and the dye.
 FOLK = dict(
-    grizz=[("plain", ("trousers", *BOOTS), "4a3b30"), ("plain", SHIRT, "cfc3ab"), ("folk", ("vest",), "b08d4a"), ("folk", ("coat",), "a32625"), ("folk", ("earrings",), "ffffff")],
+    grizz=[("plain", ("trousers", *BOOTS), "4a3b30"), ("plain", ROLLS, "cfc3ab"), ("folk", ("arms",), "cfc3ab"), ("folk", ("vest",), "b08d4a"), ("folk", ("coat",), "a32625"), ("folk", ("earrings",), "ffffff")],
     vexa=[("cloth", ROBE, "156058"), ("folk", ("glasses", "quill", "earrings"), "ffffff")],
     pippa=[("plain", SHIRT, "a8695a"), ("cloth", ("skirt", "boots"), "6d5140"), ("folk", ("linen",), "e7d7bd"), ("folk", ("scarf",), "ffffff")],
     brom=[("plain", ("trousers", "belt", "buckle", *BOOTS), "4b3c30"), ("plain", SHIRT, "8c7f6c"), ("folk", ("hide",), "4b576c")],
-    rix=[("plain", ("trousers", *BOOTS), "4b3c30"), ("plain", SHIRT, "b9a582"), ("folk", ("vest",), "5b4a3a"), ("folk", ("coat",), "80622c"), ("folk", ("goggles", "tools"), "ffffff")],
+    rix=[("plain", ("trousers", *BOOTS), "4b3c30"), ("plain", ROLLS, "b9a582"), ("folk", ("arms",), "b9a582"), ("folk", ("vest",), "5b4a3a"), ("folk", ("coat",), "80622c"), ("folk", ("goggles", "tools"), "ffffff")],
     grusha=[("plain", ("trousers", *BOOTS), "4b3c30"), ("plain", SHIRT, "5d4a44"), ("folk", ("hide",), "7d4c2a"), ("folk", ("tools", "earrings"), "ffffff")],
     lira=[("cloth", ROBE, "873155"), ("folk", ("tape", "earrings"), "ffffff")],
     rue=[("cloth", ROBE, "6a5a5e"), ("folk", ("linen",), "477457"), ("folk", ("shawl",), "7d7566")],
     oryn=[("cloth", (*ROBE, "stole", "mantle", "cowl"), "624292"), ("folk", ("earrings",), "ffffff")],
-    ivy=[("plain", SHIRT, "d9ccb0"), ("folk", ("vest",), "4d6b3c"), ("cloth", ("skirt", "boots"), "3c763e"), ("folk", ("satchel",), "ffffff"), ("plain", ("belt", "buckle"), "ffffff")],
+    ivy=[("plain", ROLLS, "d9ccb0"), ("folk", ("arms",), "d9ccb0"), ("folk", ("vest",), "4d6b3c"), ("cloth", ("skirt", "boots"), "3c763e"), ("folk", ("satchel",), "ffffff"), ("plain", ("belt", "buckle"), "ffffff")],
     tarn=[("plate", ("*",), "793330")],
 )
 
@@ -43,50 +44,61 @@ def dressed(who, baked):
     return out
 
 
-def act(rig, name, times, spots, turns, bones, hips=True):
-    """Writes a clip as an action of the armature. Blender keeps poses relative to the
-    bones at rest, so the turns are converted."""
-    action = bpy.data.actions.new(name)
-    slot = action.slots.new("OBJECT", rig.name)
-    bag = action.layers.new("Main").strips.new(type="KEYFRAME").channelbag(slot, ensure=True)
-    frames = times * 24
-    inverse = {}
-    for b in bones:
-        bone = rig.data.bones[b]
-        rest = np.array((bone.parent.matrix_local.inverted() @ bone.matrix_local if bone.parent else bone.matrix_local).to_3x3().normalized())
-        q = np.array([quat(rest.T @ mat(v)) for v in turns[b]])
-        for i in range(1, len(q)):
-            if np.dot(q[i], q[i - 1]) < 0:
-                q[i] = -q[i]
-        channels = [("rotation_quaternion", q)]
-        if b == "pelvis" and hips:
-            head = np.array(bone.head_local)
-            m = np.array(bone.matrix_local.to_3x3().normalized())
-            channels.append(("location", (spots - head) @ m))
-        for path, values in channels:
-            for i in range(values.shape[1]):
-                curve = bag.fcurves.new(f'pose.bones["{b}"].{path}', index=i)
-                curve.keyframe_points.add(len(frames))
-                curve.keyframe_points.foreach_set("co", np.c_[frames, values[:, i]].ravel())
-                curve.keyframe_points.foreach_set("interpolation", [1] * len(frames))
-                curve.update()
-    action.use_fake_user = True
-    return action
+class Reel:
+    """Collects the clips in a small file of their own: a line of JSON that lists bones
+    and clips, then 16 bit numbers. Every value is stored as the change of its change
+    from frame to frame, which leaves little for gzip to keep."""
+
+    def __init__(self):
+        self.list, self.data, self.at = {}, [], 0
+
+    def add(self, who, name, long, spots, turns, bones):
+        frames = len(turns[bones[0]])
+        columns = []
+        for b in bones:
+            # The real part is made positive, so that it can be left out.
+            w, x, y, z = turns[b].T
+            q = np.stack([x, y, z], axis=1) * np.where(w < 0, -1, 1)[:, None]
+            columns.append(np.round(q * 32767))
+        if spots is not None:
+            columns.append(np.round(spots * 8192))
+        v = np.concatenate(columns, axis=1).astype(np.int64)
+        for _ in range(2):
+            v = np.concatenate([v[:1], np.diff(v, axis=0)])
+        self.data.append(v.T.astype(np.int16).ravel())
+        self.list.setdefault(who, {})[name] = [round(float(long), 4), frames, self.at, int(spots is not None), list(bones)]
+        self.at += v.size
+
+    def save(self, path):
+        import gzip
+
+        sets, index = [], {}
+        for clips in self.list.values():
+            for c in clips.values():
+                key = tuple(c[4])
+                if key not in index:
+                    index[key] = len(sets)
+                    sets.append(list(key))
+                c[4] = index[key]
+        head = json.dumps({"sets": sets, "clips": self.list}, separators=(",", ":")).encode() + b"\n"
+        data = np.concatenate(self.data).astype("<i2").tobytes()
+        # Low and high bytes apart compress better.
+        raw = np.frombuffer(data, np.uint8).reshape(-1, 2).T.tobytes()
+        with open(path, "wb") as f:
+            f.write(gzip.compress(head + raw, 9, mtime=0))
+        print("clips", len(data), "bytes, packed", os.path.getsize(path))
 
 
-def animate(rig, actor, who):
+def animate(reel, actor, who):
     moving = [b for b in BONES[1:] if b not in STILL]
-    left = [b for b in STILL if b.endswith("_l") and b.split("_")[0] in (*FINGERS, "thumb")]
-    out = []
+    left = [b for b in BONES if b in STILL and b.endswith("_l") and b.split("_")[0] in (*FINGERS, "thumb")]
+    hands = [b for b in BONES if b in STILL and b.split("_")[0] in (*FINGERS, "thumb")]
     for name, kind in clips_of(who):
         times, spots, turns = actor.clip(name, kind)
-        bones = moving + (left if name in ("cast", "raise") else [])
-        out.append(act(rig, f"{who}|{name}" + (f".{kind}" if kind else ""), times, spots, turns, bones))
-    hands = [b for b in STILL if b.split("_")[0] in (*FINGERS, "thumb")]
+        reel.add(who, name + (f".{kind}" if kind else ""), times[-1], spots, turns, moving + (left if name in ("cast", "raise") else []))
     for name, curl, thumb in (("grip", (74, 82, 48), (38, 22, 26, 34)), ("loose", (22, 30, 18), (14, 4, 10, 10))):
         p = actor.fingers(curl, thumb)
-        out.append(act(rig, f"{who}|{name}", np.array([0.0, 1 / 24]), None, {b: np.array([p.local[b]] * 2) for b in hands}, hands, False))
-    return out
+        reel.add(who, name, 0, None, {b: np.array([p.local[b]]) for b in hands}, hands)
 
 
 def main():
@@ -101,7 +113,7 @@ def main():
     for n in names:
         baked[n] = finish_outfit(base, n, pieces[n], 1024 if n == "tools" else 2048)
         print("baked", n)
-    objs, rigs, sizes_ = [], {}, {}
+    objs, rigs, reel = [], {}, Reel()
     for who in chosen:
         person = Person(base, who)
         outfits = {n: baked[n] for n in ("plain", *WEARS[who])} if who in WEARS else {}
@@ -111,15 +123,9 @@ def main():
         objs += [rig, *made]
         rigs[who] = rig, made
         print(who, {m.name.split(".", 1)[1]: sum(len(q.vertices) - 2 for q in m.data.polygons) for m in made if m.type == "MESH"})
-        actor = Actor(library, person, skeleton)
-        actions = animate(rig, actor, who)
-        rig.animation_data_create()
-        for a in actions:
-            track = rig.animation_data.nla_tracks.new()
-            track.name = a.name
-            strip = track.strips.new(a.name, 0, a)
-            strip.action_slot = a.slots[0]
-            track.mute = True
+        animate(reel, Actor(library, person, skeleton), who)
+        print("done", who, flush=True)
+    reel.save(os.path.join(OUT, "people_clips.bin"))
     # Hand tools, each one mesh around its grip.
     tools = {}
     for p, o in baked["tools"][0].values():
@@ -136,16 +142,13 @@ def main():
         objs.append(o)
     for lib_rig, _ in library.rigs:
         bpy.data.objects.remove(lib_rig)
-    if os.environ.get("LOOK"):
-        return rigs, base
     for o in objs:
         o.hide_render = False
     paint.select([o for o in objs])
     path = os.path.join(OUT, "people.glb")
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_animations=True,
-        export_animation_mode="NLA_TRACKS", export_force_sampling=False, export_yup=True, export_extras=True, export_image_format="AUTO",
-        export_vertex_color="ACTIVE", export_optimize_animation_size=True, export_skins=True, export_influence_nb=4,
+        filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_animations=False, export_yup=True,
+        export_extras=True, export_image_format="AUTO", export_vertex_color="ACTIVE", export_skins=True, export_influence_nb=4,
     )
     print("published", os.path.getsize(path))
 

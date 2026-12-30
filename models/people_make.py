@@ -1,7 +1,7 @@
 """Puts the people together: fits clothes to each body, packs and bakes the textures,
 and binds everything to one skeleton."""
 
-import hashlib, pickle, sys
+import hashlib, json, pickle, sys
 from people_wear import *
 from people_hair import hair
 
@@ -183,15 +183,16 @@ def skin(person, size):
     # The hollow mouth is never seen.
     x, y, z = np.abs(rest[:, 0]), rest[:, 1], rest[:, 2]
     head = head_part(rest)
-    low = skin_part(person, head, person.who + ".head", 0.62, guard)
+    low = skin_part(person, head, person.who + ".head", 0.52, guard)
     arm = person.weights[:, [INDEX[b] for b in BONES if b.split("_")[0] in ("lowerarm", "hand", *FINGERS, "thumb")]].sum(1)
     reach = (np.c_[x, y, z] - AT["lowerarm_l"]) @ unit(AT["hand_l"] - AT["lowerarm_l"])
     # Some leave their upper arms bare. Those are a mesh of their own.
     bare = person.spec.get("bare")
     hands = (arm > 0.5) & (reach > 0.02)
-    upper = person.weights[:, [INDEX[b] for b in BONES if b.startswith("upperarm")]].sum(1) > 0.3
+    upper = person.weights[:, [INDEX[b] for b in BONES if b.startswith("upperarm")]].sum(1)
+    whole = arm + upper > 0.3
     if bare:
-        hands |= upper
+        hands = whole
     quads, used, _ = cut(base.fine, hands)
     dense = build("Hands.dense", person.co[used], quads)
     tone = np.tile(linear(person.spec["skin"][0]), (len(rest), 1))
@@ -209,8 +210,8 @@ def skin(person, size):
     attribute(dense.data, "feel", np.tile([0.3, 0.45, 0.45], (k, 1)))
     divided(dense)
     paint.paint(dense, painted("Skin"))
-    low_hands = skin_part(person, hands & (~upper if bare else True) & (reach > (0.1 if bare else 0.0)), person.who + ".hands", 0.5)
-    more = [skin_part(person, hands & (reach < 0.13), person.who + ".arms", 0.6)] if bare else []
+    low_hands = skin_part(person, hands & (reach > (0.1 if bare else 0.0)), person.who + ".hands", 0.4)
+    more = [skin_part(person, whole & (reach < 0.145), person.who + ".arms", 0.5)] if bare else []
     teeth = tusks(person)
     if teeth:
         co, polys, w, _ = teeth
@@ -364,13 +365,12 @@ def assemble(person, library, outfits, extras, parts, size):
             groups.setdefault(atlas, []).append(fit(person, piece, light, tint))
         for atlas, group in groups.items():
             made.append(merge(group, f"{who}.wear.{atlas}", rig))
-    # Sockets are empties on the bones, so that they arrive as nodes in the game.
+    # Sockets travel as numbers on the armature: bone, place, turn and scale, in the
+    # axes of that bone. Empty nodes would be dropped by the optimizer.
+    found = {}
     for name, bone, m, s in sockets(person, skeleton):
-        e = bpy.data.objects.new(f"{who}.{name}", None)
-        bpy.context.scene.collection.objects.link(e)
-        e.parent, e.parent_type, e.parent_bone = rig, "BONE", bone
-        bpy.context.view_layer.update()
-        scale = np.diag([*np.broadcast_to(s, 3), 1])
-        e.matrix_world = Matrix((m @ scale).tolist())
-        made.append(e)
+        local = Matrix((np.linalg.inv(skeleton.matrix(bone)) @ m).tolist())
+        q = local.to_quaternion()
+        found[name.replace("socket_", "")] = [bone, *[round(float(v), 5) for v in (*local.translation, q.x, q.y, q.z, q.w, *np.broadcast_to(s, 3))]]
+    rig["sockets"] = json.dumps(found)
     return rig, made, skeleton

@@ -6,7 +6,7 @@ import { load, loaded } from './load.js'
 import { gnomeHead, unpack } from './geometry.js'
 import { glow, library, put, stage } from './models.js'
 import { clamp, labels, light, pointer, targets, updates, view } from './scene.js'
-import { figure } from './figures.js'
+import { figure, loadPeople } from './figures.js'
 import { interior } from './halls.js'
 import { fight } from './battle.js'
 import { portalHall } from './portal.js'
@@ -95,11 +95,13 @@ function paintCards() {
       put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
       put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
       const before = updates.length
-      const { rig: bust } = figure(outfitFor(JSON.parse(id)), { root: card })
+      const { rig: bust, height } = figure(outfitFor(JSON.parse(id)), { root: card })
       updates.splice(before)
       bust.rotation.y = 0.38
-      cam.position.set(0, 1.43, 3.64)
-      cam.lookAt(0, 1.02, 0)
+      // Short and tall heroes fill their cards alike.
+      const k = height / 1.85
+      cam.position.set(0, 1.43 * k, 3.64 * k)
+      cam.lookAt(0, 1.02 * k, 0)
       const size = 160 / renderer.getPixelRatio()
       renderer.setViewport(0, 0, size, size)
       renderer.render(card, cam)
@@ -320,11 +322,12 @@ async function start() {
   renderer.toneMappingExposure = 1.09
   resize()
   addEventListener('resize', resize)
-  await Promise.all(
-    ['actors', 'halls', 'props', 'decor'].map(async (id) =>
+  await Promise.all([
+    loadPeople(),
+    ...['actors', 'halls', 'props', 'decor'].map(async (id) =>
       unpack(await load(id), library),
     ),
-  )
+  ])
   library.gnome = gnomeHead(library.gob)
   library.gnomeEyes = library.tinkerEyes
   camera.position.set(0, 2, 5)

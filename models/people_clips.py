@@ -441,13 +441,12 @@ class Actor:
             hand = turns["hand_" + s]
             go = unit(hand @ offset["middle_01_" + s])
             across = unit(hand @ (offset["pinky_01_" + s] - offset["index_01_" + s]))
-            palm = unit(np.cross(go, across)) * k
-            thumb_side = unit(hand @ offset["thumb_01_" + s])
+            palm = unit(np.cross(go, across)) * -k
             axis = unit(np.cross(go, palm))
             for i, f in enumerate(FINGERS):
                 for j, a in zip(("_01_", "_02_", "_03_"), curl):
                     p.turn(f + j + s, (axis, a + 3 * i))
-            p.turn("thumb_01_" + s, (go * k, thumb[0]), (axis, thumb[1]))
+            p.turn("thumb_01_" + s, (go * -k, thumb[0]), (axis, thumb[1]))
             p.turn("thumb_02_" + s, (axis, thumb[2]))
             p.turn("thumb_03_" + s, (axis, thumb[3]))
         return p
