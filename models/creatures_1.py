@@ -181,8 +181,8 @@ def wolf_head(pal, at, rot, s=1.0, seed=1, gape=13, scars=(), torn=False, voxel=
     a.ball((0.063, -0.03, -0.002), (0.03, 0.07, 0.036), rot=(8, 0, 14), k=0.035, m=True)
     a.ball((0.05, 0.04, 0.0), (0.05, 0.07, 0.07), k=0.04, m=True)
     # Brow, low toward the nose.
-    a.limb([(0.014, -0.118, 0.032), (0.045, -0.095, 0.047), (0.08, -0.05, 0.057)], (0.014, 0.0205, 0.015), k=0.014, m=True)
-    a.ball((0.05, -0.088, 0.026), (0.024, 0.02, 0.0155), rot=(0, -20, 30), k=0.012, m=True, op="cut")
+    a.limb([(0.012, -0.118, 0.034), (0.045, -0.094, 0.051), (0.08, -0.05, 0.061)], (0.014, 0.0195, 0.015), k=0.014, m=True)
+    a.ball((0.05, -0.088, 0.026), (0.026, 0.021, 0.0165), rot=(0, -20, 30), k=0.012, m=True, op="cut")
     a.ball((0.0445, -0.082, 0.0265), 0.0165, k=0.0, m=True)
     a.line([(0.026, -0.112, 0.022), (0.045, -0.103, 0.0345), (0.068, -0.078, 0.04)], 0.007, -0.009, m=True)
     a.line([(0.026, -0.108, 0.02), (0.048, -0.1, 0.0125), (0.067, -0.076, 0.022)], 0.005, -0.006, m=True)
@@ -193,12 +193,12 @@ def wolf_head(pal, at, rot, s=1.0, seed=1, gape=13, scars=(), torn=False, voxel=
         a.line([(0.008, y - 0.022, 0.04 - i * 0.006), (0.027, y - 0.012, 0.026 - i * 0.004), (0.041 - i * 0.002, y + 0.004, 0.002 - i * 0.002)], 0.007, -0.0035, m=True)
     a.line([(0, -0.02, 0.1), (0, -0.09, 0.066), (0, -0.14, 0.047)], 0.01, 0.006)
     # Nose.
-    a.ball((0, -0.272, 0.006), (0.0245, 0.018, 0.0195), k=0.008)
-    a.ball((0.0125, -0.288, 0.003), (0.0066, 0.009, 0.0055), rot=(0, 25, -20), k=0.004, m=True, op="cut")
+    a.ball((0, -0.272, 0.006), (0.0205, 0.0165, 0.0165), k=0.008)
+    a.ball((0.0105, -0.286, 0.003), (0.0058, 0.009, 0.005), rot=(0, 25, -20), k=0.004, m=True, op="cut")
     a.line([(0.018, -0.279, -0.002), (0.022, -0.27, 0.002)], 0.004, 0.005, m=True, taper=False)
     a.line([(0, -0.293, 0.012), (0, -0.289, -0.012), (0, -0.281, -0.03)], 0.003, 0.004)
     # Upper lip curls off the teeth.
-    a.limb([(0.012, -0.262, -0.026), (0.03, -0.225, -0.031), (0.042, -0.16, -0.028), (0.053, -0.09, -0.036), (0.052, -0.045, -0.052)], (0.013, 0.014, 0.014, 0.014, 0.012), k=0.012, m=True)
+    a.limb([(0.012, -0.262, -0.021), (0.03, -0.225, -0.025), (0.042, -0.16, -0.026), (0.053, -0.09, -0.042), (0.052, -0.045, -0.066)], (0.012, 0.013, 0.014, 0.016, 0.014), k=0.012, m=True)
     upper = a
     # Lower jaw swings about its hinge.
     hinge = V((0, -0.01, -0.045))
@@ -251,7 +251,7 @@ def wolf_head(pal, at, rot, s=1.0, seed=1, gape=13, scars=(), torn=False, voxel=
     gum = sk.near([(0.01, -0.262, -0.036), (0.028, -0.22, -0.042), (0.04, -0.16, -0.041), (0.049, -0.09, -0.048)], 0.017, 0.008, m=True)
     jaw = V([(0.05, -0.04, 0.0), (0.041, -0.11, -0.002), (0.028, -0.18, -0.001), (0.008, -0.23, 0.001)]) @ np.array(turn(gape, 0, 0)).T + hinge
     gum = np.maximum(gum, sk.near(jaw, 0.014, 0.008, m=True))
-    nose = sk.near([(0, -0.275, 0.006)], 0.034, 0.026)
+    nose = sk.near([(0, -0.277, 0.006)], 0.029, 0.022)
     eye = sk.near([(0.05, -0.1, 0.0265)], 0.021, 0.013, m=True)
     ear_in = step(z, 0.085, 0.11) * step(sk.N[:, 1], 0.1, -0.4)
     bare = np.clip(np.maximum.reduce([inside, gum, nose, eye]), 0, 1)
@@ -326,10 +326,10 @@ def wolf_mouth(beast, out, hold, s, chipped=False, color=("8d7650", "e6dabb")):
 
 def wolf_eyes(beast, out, iris="c98a1e", rim="5c2d08", glow=None, blind=False):
     for x in (1, -1):
-        c = V((0.0445 * x, -0.0835, 0.0265))
+        c = V((0.0455 * x, -0.0855, 0.0275))
         look = V((0.34 * x, -0.93, 0.06))
         look = look / np.linalg.norm(look)
-        P, F = ico(c, 0.0172, 2)
+        P, F = ico(c, 0.0192, 2)
 
         def paint(k, c=c, look=look, x=x):
             local = (k.P - out(c)) / np.linalg.norm(k.P - out(c), axis=1)[:, None]
@@ -356,7 +356,7 @@ def wolf_tufts(beast, sk, D, pal, spots, seed=4, s=1.0):
             k = rng.uniform(0.75, 1.25)
             c = sk.col[i]
             way = D[i] + sk.N[i] * lift * rng.uniform(0.6, 1.3) + np.cross(sk.N[i], D[i]) * rng.normal(0, 0.15)
-            t.add(sk.P[i] - sk.N[i] * 0.012 * s, way, sk.N[i], length * k, width * k, c * 0.75, np.clip(c * 1.35 + 0.015, 0, 1), droop, rng.normal(0, 0.3), rows=3)
+            t.add(sk.P[i] - sk.N[i] * 0.012 * s, way, sk.N[i], length * k, width * k, c * 0.75, np.clip(c * 1.15 + 0.01, 0, 1), droop, rng.normal(0, 0.3), rows=3)
     beast.tufts(t)
     return len(t.F)
 
@@ -406,7 +406,7 @@ def make_wolf(s=1.2):
     plain = Skin(sk.P, sk.Q, sk.h)
     D = wolf_fur(sk, b, s, WOLF)
     hd, HD = wolf_parts(beast, b, sk, plain, D, WOLF, s, 1.36, (4900, 2600))
-    wolf_eyes(beast, hd.out)
+    wolf_eyes(beast, hd.out, iris="e09a24", glow="c07818")
     wolf_mouth(beast, hd.out, hd.hold, 1.36 * s)
     return beast.build(1024)
 
@@ -480,14 +480,14 @@ def make_alpha():
         sk.push(core * 0.006 * s - near * 0.002 * s)
         sk.tint("5a3a33", near * 0.85, 0.6).tint("b98578", core * 0.9, 0.45)
     hd, HD = wolf_parts(
-        beast, b, sk, plain, D, ALPHA, s, 1.42, (8800, 4600), hunch, 1.3, seed=5, torn=True, voxel=0.0017,
+        beast, b, sk, plain, D, ALPHA, s, 1.42, (7000, 3800), hunch, 1.3, seed=5, torn=True, voxel=0.0017,
         scars=[
             [(-0.022, -0.125, 0.055), (-0.045, -0.1, 0.045), (-0.062, -0.075, 0.012), (-0.066, -0.055, -0.015)],
             [(0.0, -0.2, 0.05), (0.02, -0.18, 0.035), (0.036, -0.155, 0.01)],
             [(0.004, -0.175, 0.055), (0.024, -0.155, 0.036), (0.038, -0.13, 0.01)],
         ],
     )
-    wolf_eyes(beast, hd.out, iris="d8a32a", blind=True)
+    wolf_eyes(beast, hd.out, iris="e0a52a", glow="b88420", blind=True)
     wolf_mouth(beast, hd.out, hd.hold, 1.42 * s, chipped=True, color=("6f5a35", "cdb98c"))
     # The spear stub: ash wood, sinew binding, snapped end.
     root = j("chest", 0.13, 0.02, 0.1)
@@ -509,7 +509,7 @@ def make_alpha():
     sp.tint("c39c68", step(t, 0.375, 0.4) * 0.85).tint("8d7d62", step(t, 0.118, 0.124) * step(t, 0.196, 0.19), 0.8)
     sp.tint("2c0f0c", step(t, 0.1, 0.03), 0.4).finish(ground=0, edge=0.4)
     beast.part(sp, 700, bone="chest", soften=1, reach=0.01)
-    return beast.build(1536)
+    return beast.build(1280)
 
 
 # ---------------------------------------------------------------- clips
@@ -520,7 +520,7 @@ def wolf_motion(rig, body, b, s=1.0, old=False):
         rig, body, b, WOLF_LIMBS,
         loose={"tail1": (260, 20), "tail2": (180, 15), "tail3": (130, 12), "tail4": (90, 10), "earL": (700, 26), "earR": (700, 26)},
         stance={
-            "root": k(0, 0.02, -0.075), "root_r": (2, 0, 0), "chest": (5, 0, 0), "neck": (20, 0, 0), "neck2": (4, 0, 0), "head": (-20, 0, 0), "jaw": (-6, 0, 0),
+            "root": k(0, 0.02, -0.075), "root_r": (2, 0, 0), "chest": (5, 0, 0), "neck": (20, 0, 0), "neck2": (4, 0, 0), "head": (-20, 0, 0), "jaw": (-4, 0, 0),
             "tail1": (22, 0, 0), "tail2": (-6, 0, 0), "tail3": (12, 0, 0), "tail4": (14, 0, 0),
             "frontL": k(0.03, -0.08, 0), "frontR": k(-0.03, 0.06, 0), "hindL": k(0.02, 0.07, 0), "hindR": k(-0.02, -0.09, 0),
             "ear*": (14, 0, 0),
@@ -713,7 +713,7 @@ def make_warden():
         p.ball(q("hip", 0.06, -0.04, -0.12), (0.11, 0.13, 0.21), k=0.0)
         p.ball(q("knee", 0.01, -0.06, -0.14), (0.085, 0.08, 0.2), k=0.0)
     # Broken lips, open gaps between plates, and only what lies on the outside.
-    wob = p.field(lambda x, y, z: 0.02 * np.sin(23 * x + 3 * z) * np.sin(13 * z + 17 * y) + 0.018 * np.sin(67 * x + 45 * y) * np.sin(16 * z + 2))
+    wob = p.field(lambda x, y, z: 0.014 * np.sin(23 * x + 3 * z) * np.sin(13 * z + 17 * y) + 0.02 * np.abs(np.sin(38 * x + 24 * y + 1.5 * np.sin(9 * z))) - 0.01)
     p.f = p.f + wob
     p.f = np.maximum(p.f, -(body.f - 0.002))
     # The slab on the left arm.
@@ -728,17 +728,17 @@ def make_warden():
     way = paths(P, b, ["spine", "chest", "neck", "upperL", "upperR", "lowerL", "lowerR", "thighL", "thighR", "shinL", "shinR"])
     # Long plates that run with the limb.
     local, _ = along(P, b, ["pelvis", "spine", "chest", "upperL", "upperR", "lowerL", "lowerR", "thighL", "thighR", "shinL", "shinR"])
-    flat = local * (1, 1, 0.24)
-    one, two, ident = cells(flat + 0.012 * np.column_stack([noise(P, 14, 2, s) for s in (1, 2, 3)]), 14, 4)
-    crack = step(two - one, 0.2, 0.02)
-    fiber = streaks(P, way, 55, 0.16, 5, 9)
+    flat = local * (1, 1, 0.15)
+    one, two, ident = cells(flat + 0.012 * np.column_stack([noise(P, 14, 2, s) for s in (1, 2, 3)]), 10.5, 4)
+    crack = step(two - one, 0.17, 0.03)
+    fiber = streaks(P, way, 48, 0.3, 5, 11)
     scale_ = noise(flat, 90, 3, 8)
     outer = step(br.N @ V((0, 0, 0)) + body.sample(P), 0.0, 0.02)
-    br.push(0.012 * (ident - 0.5) - 0.02 * crack + 0.012 * fiber + 0.0025 * scale_)
-    br.fill("6d6257", 0.9).shade((0.8 + 0.4 * ident + 0.5 * fiber + 0.3 * scale_)[:, None])
+    br.push(0.014 * (ident - 0.5) - 0.024 * crack + 0.011 * fiber + 0.0012 * scale_)
+    br.fill("6d6257", 0.9).shade((0.85 + 0.25 * ident + 0.6 * fiber + 0.15 * scale_)[:, None])
     br.tint("a39482", step(fiber + 0.5 * scale_, 0.1, 0.8) * 0.55)
     br.tint("1c1310", crack * 0.9)
-    br.tint("8c5a34", step(ident, 0.72, 0.8) * (1 - crack) * 0.55)
+    br.tint("7a5a3e", step(ident, 0.7, 0.95) * (1 - crack) * 0.3)
     n = noise(P, 7, 3, 21)
     moss = step(br.blur(br.N[:, 2], 4) + 0.55 * n, 0.62, 1.0)
     br.push(moss * 0.006 * (1 + noise(P, 130, 2, 5)))
@@ -881,7 +881,7 @@ def warden_motion(rig, body, s=1.0):
     })
     hurt(m, s, 0.6)
     dodge(m, s, 0.2)
-    fall(m, s, 0.92, 0.36, lean=10)
+    fall(m, s, 0.92, 0.36, lean=10, lay={"lowerL": (0, 0, -80)})
     return m
 
 
@@ -1204,7 +1204,7 @@ def kobold_motion(rig, body, s=1.0):
     })
     hurt(m, s, 0, {**burn, "ear*": [(0.1, (0, 0, -44))]})
     dodge(m, s, 0.3, burn)
-    fall(m, s, 0.56, 0.17, lean=24, more={**burn, **{"s:flame" + str(i): [(0.3, (0, 0, 0)), (0.75, (-0.45, -0.5, -0.45)), (1.0, (-0.62, -0.7, -0.62))] for i in (1, 2, 3)}})
+    fall(m, s, 0.56, 0.17, lean=24, lay={"handR": (72, 0, 0)}, more={**burn, **{"s:flame" + str(i): [(0.3, (0, 0, 0)), (0.75, (-0.45, -0.5, -0.45)), (1.0, (-0.62, -0.7, -0.62))] for i in (1, 2, 3)}})
     return m
 
 
@@ -1244,4 +1244,4 @@ if __name__ == "__main__":
         film(m, "kobold", 1.4, 40)
     tick("pictures")
     if not ONLY:
-        publish("creatures/1", rigs, os.path.join(OUT, "creatures", "1.glb"))
+        publish("creatures/1", rigs, os.path.join(OUT, "creatures", "1.glb"), 0.86)

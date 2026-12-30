@@ -73,7 +73,7 @@ def frame_of(d, n):
 
 class Motion:
     """Limbs map a name to (upper, lower, last[, toe]). The toe stays level with the
-    ground. Loose maps a bone to (stiffness, damping) and trails behind."""
+    ground. Loose maps a bone to (stiffness, damping[, hang]) and trails behind."""
 
     def __init__(self, rig, body, bones, limbs={}, loose={}, stance={}, root=None):
         self.rig, self.body, self.bones = rig, body, bones
@@ -119,6 +119,7 @@ class Motion:
 
     def solve(self, keys, t, loose=None):
         """World change of every bone from its rest place."""
+        self.limp = min(1, float(self.value(keys, "free", t, 1)[0]))
         D, posed = {}, {}
         for n, (parent, _, _) in self.bones.items():
             if n in posed:
@@ -224,8 +225,12 @@ class Motion:
 
         def spring(dt):
             def apply(n, M):
-                k, c = self.loose[n]
+                k, c, *hang = self.loose[n]
                 head, goal = M @ self.head[n], M @ self.tail[n]
+                if hang:
+                    # Heavy things also pull back toward how they hung at rest.
+                    way = (goal - head).lerp(self.tail[n] - self.head[n], hang[0] * (1 - self.limp))
+                    goal = head + way.normalized() * (goal - head).length
                 p, v = state.get(n, (goal.copy(), Vector()))
                 for _ in range(sub if dt else 0):
                     v = v + ((goal - p) * k - v * c) * (dt / sub)
@@ -252,7 +257,9 @@ class Motion:
             for i, D in enumerate(frames):
                 free = min(1, float(self.value(full, "free", i / FPS, 1)[0]))
                 if free:
-                    up = Matrix.Translation((0, 0, (0.012 - np.percentile(self.points(D)[:, 2], 0.6)) * free))
+                    rise = 0.012 - np.percentile(self.points(D)[:, 2], 2.0)
+                    # Never sink on the way down, and settle gently.
+                    up = Matrix.Translation((0, 0, rise if rise > 0 else rise * free))
                     frames[i] = {n: up @ M for n, M in D.items()}
         self.clips[name] = frames
         low, end = self._floor(frames)
@@ -339,11 +346,18 @@ class Motion:
         bpy.context.view_layer.update()
 
 
-def publish(name, rigs, path):
-    """Writes all monsters of a dungeon with one clip per track."""
+def publish(name, rigs, path, detail=1.0):
+    """Writes all monsters of a dungeon with one clip per track. Detail shrinks the
+    textures to keep a file within its budget."""
     from paint import select
     import os
 
+    for img in bpy.data.images:
+        # Fire is soft and needs the least.
+        k = {"color": 1, "normal": 1, "glow": 0.5}.get(img.name.split("_")[1] if img.name.endswith("_map") else "", 0) * detail
+        if k and k != 1:
+            img.scale(round(img.size[0] * k), round(img.size[1] * k))
+            img.pack()
     objs = []
     for rig in rigs:
         for t in rig.animation_data.nla_tracks:

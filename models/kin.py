@@ -278,10 +278,11 @@ def dodge(m, s, far=0.26, more=None):
     m.clip("dodge", {**keys, **(more or {})})
 
 
-def fall(m, s, hip, thick, more=None, lean=0):
+def fall(m, s, hip, thick, more=None, lean=0, lay={}):
     """Staggers, drops to one knee and topples onto its back. Hip is the height of
     the pelvis and thick the depth of the body, in units of s. Lean is how many
-    degrees the back stoops at rest."""
+    degrees the back stoops at rest. Lay turns a bone at the end, so that a weapon
+    or shield comes to lie flat."""
     k = lambda *v: V(v) * s
     low = thick - hip
     keys = {
@@ -302,7 +303,7 @@ def fall(m, s, hip, thick, more=None, lean=0):
     # Limp arms lie beside the body, whatever the stance was.
     for n in ("upperL", "upperR", "lowerL", "lowerR", "handL", "handR"):
         v = keys.pop(n, None) or keys.get("lower*") if n[:5] == "lower" else keys.get(n, [(0, (0, 0, 0))])
-        off = -np.resize(np.asarray(m.stance.get(n, 0.0), float), 3)
+        off = np.resize(np.asarray(lay.get(n, 0.0), float), 3) - np.resize(np.asarray(m.stance.get(n, 0.0), float), 3)
         flip = (1, -1, -1) if n == "lowerR" else (1, 1, 1)
         keys[n] = [(t, V(a) * flip + off * step(t, 0.4, 0.75)) for t, a in v if t > 0] + ([(0.4, (0, 0, 0)), (0.75, off), (1.0, off)] if n[:4] == "hand" else [])
     keys.pop("lower*", None)

@@ -460,7 +460,8 @@ class Skin:
         return self
 
     def shade(self, factor):
-        self.col = np.clip(self.col * np.asarray(factor).reshape(len(self.P), -1), 0, 1)
+        f = np.asarray(factor, float)
+        self.col = np.clip(self.col * (f.reshape(len(self.P), -1) if f.ndim else f), 0, 1)
         return self
 
     def light(self, color, mask):
@@ -1015,7 +1016,7 @@ class Beast:
         select(lows)
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0, area_weight=0.3)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(78), island_margin=0, area_weight=0.3)
         bpy.ops.uv.select_all(action="SELECT")
         bpy.ops.uv.average_islands_scale()
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -1124,6 +1125,8 @@ class Beast:
             if label == "orm":
                 # Roughness needs no more than half the detail.
                 done.scale(size // 2, size // 2)
+            if label == "normal":
+                done.scale(size * 3 // 4, size * 3 // 4)
             done.pack()
             bpy.data.images.remove(image)
             images[label] = done
