@@ -1078,6 +1078,17 @@ class Rig:
                         force = (goal - x) * stiff * 10 - v * damp * 2 + A([0, 0, -9.8 * sag])
                         v = v + force * h
                         x = x + v * h
+                        for up, low, end, size in c.get("legs", ()):
+                            # A stepping leg pushes the hem ahead of it.
+                            out = G[pin] @ c["out"]
+                            for q0, q1 in ((P[s.index[up]], P[s.index[low]]), (P[s.index[low]], P[s.index[end]])):
+                                u = np.clip((x[2] - q0[2]) / min(q1[2] - q0[2], -1e-3), 0, 1) if q1[2] < q0[2] else 1.0
+                                q = q0 + (q1 - q0) * u
+                                gap = (q - x) @ out + size
+                                aside = (q - x) - out * ((q - x) @ out)
+                                near = 1 - ramp(np.hypot(aside[0], aside[1]), size, size * 2.6)
+                                if gap > 0 and near > 0:
+                                    x = x + out * gap * float(near)
                         if floor is not None and x[2] < floor:
                             x[2] = floor
                             v = v * 0.5
@@ -1465,6 +1476,24 @@ def curl(rig, side, deg):
     i = rig.index["fing_" + side]
     d = norm(rig.tail[i] - rig.head[i])
     return about(np.cross(d, [-1 if side == "l" else 1, 0, 0]), deg)
+
+
+def lathe(name, profile, at=(0, 0, 0), n=20, way=(0, 0, 1), fine=0.01, soft=True, squash=1.0, **kw):
+    """A turned shape from (radius, height) pairs."""
+    m = arc((0, 0, 1), way)
+    rows = [[A(at) + m @ A([max(r, 0.0006) * math.sin(a), -max(r, 0.0006) * math.cos(a) * squash, z]) for a in np.linspace(0, 2 * np.pi, n, endpoint=False)] for r, z in profile]
+    p = crisp(name, *loft(rows), divide=fine, **kw)
+    p.sharp = None if soft else 38
+    return p
+
+
+def solidified(v, f, thickness):
+    o = to_object("tmp", v, f)
+    mod = o.modifiers.new("s", "SOLIDIFY")
+    mod.thickness, mod.offset = thickness, 0
+    out = arrays(o)
+    drop(o)
+    return out
 
 
 def fist(rig, side, a, b=None):
@@ -1928,7 +1957,7 @@ def fibers(v, segments, width=0.05):
 class Skirt:
     """Hanging cloth on chains of bones around a center line."""
 
-    def __init__(s, key, parent, centre, top, hem, r0, r1, count=6, start=0, span=360, joints=2, stiff=30, damp=7, sag=0.1, limit=40, depth=(1, 1)):
+    def __init__(s, key, parent, centre, top, hem, r0, r1, count=6, start=0, span=360, joints=2, stiff=30, damp=7, sag=0.1, limit=40, depth=(1, 1), legs=None):
         s.key, s.count, s.joints, s.top, s.hem, s.span, s.start = key, count, joints, top, hem, span, start
         s.centre = A(centre, float)
         s.angles = [start + span * i / (count if span == 360 else count - 1) for i in range(count)]
@@ -1943,6 +1972,8 @@ class Skirt:
                 s.bones.append((n, chain[-1] if chain else parent, pts[j], pts[j + 1]))
                 chain.append(n)
             s.springs.append(dict(bones=chain, stiff=stiff, damp=damp, sag=sag, limit=limit))
+            if legs:
+                s.springs[-1].update(out=norm(d), legs=[(f"thigh_{x}", f"shin_{x}", f"foot_{x}", legs) for x in "lr"])
         s.parent = parent
 
     def skin(s, rig, v, hold=0.12):
@@ -2007,20 +2038,107 @@ def topple(stance, hip, back=0.35, side=0.0, roll=0, arms=None, legs=None, early
     return keyed(1, keys, stance, hold=True)
 
 
-def crumple(stance, k, hip, extra=None, last=None):
-    """A biped that sinks to its knees and falls on its face. K is its scale."""
+def crumple(stance, k, hip, extra=None, last=None, lean=0):
+    """A biped that sinks to its knees and falls on its face. K is its scale and
+    lean how far its back already bends forward."""
     loose = lambda w: {"foot_l%": (w, 0, 0), "foot_r%": (w, 0, 0), "grip_r%": (w, 0, 0)}
     kneel = dict(thigh_l=(-58, 0, -8), shin_l=(126, 0, 0), foot_l=(44, 0, 0), thigh_r=(-14, 0, 8), shin_r=(92, 0, 0), foot_r=(44, 0, 0))
-    prone = dict(thigh_l=(8, 0, -8), shin_l=(4, 0, 0), foot_l=(44, 0, 0), thigh_r=(2, 0, 10), shin_r=(12, 0, 0), foot_r=(50, 0, 0))
+    prone = dict(thigh_l=(8 + lean * 1.4, 0, -8), shin_l=(4 - lean, 0, 0), foot_l=(44, 0, 0), thigh_r=(2 + lean * 1.4, 0, 10), shin_r=(12 - lean, 0, 0), foot_r=(50, 0, 0))
     return keyed(1, {
         0.12: dict(move=(0, 0.07 * k, -0.04 * k), hips=(-6, 0, -4), chest=(-20, 0, 6), neck=(-6, 0, 0), head=(-24, 8, 0), arm_l=(-40, -40, 0), fore_l=(-60, 0, 0), **loose(1)),
         0.36: dict(move=(0, 0.07 * k, -0.47 * hip), hips=(12, 0, -8), waist=(12, 0, 0), chest=(20, 0, 0), neck=(16, 0, 0), head=(20, -6, 0), arm_l=(-22, -12, 0), fore_l=(-20, 0, 0), arm_r=(-16, 14, 0), fore_r=(-30, 0, 0), **loose(0), **kneel),
         0.46: dict(move=(0, 0.03 * k, -0.5 * hip), hips=(22, 0, -8), waist=(14, 0, 0), chest=(22, 0, 0), head=(26, -8, 0), **loose(0), **kneel),
-        0.68: dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(84, 0, -8), waist=(2, 0, 0), chest=(0, 0, 0), neck=(-14, 0, 0), head=(-20, 0, 14), arm_l=(-160, -34, 0), fore_l=(-20, 0, 0), arm_r=(-155, 40, 0), fore_r=(-16, 0, 0), hand_r=(0, 0, -70), **prone),
-        0.76: dict(move=(0.03 * k, -0.07 * k, -0.83 * hip), hips=(80, 0, -8), waist=(6, 0, 0), chest=(5, 0, 0), neck=(-6, 0, 0), head=(-8, 0, 22), **prone),
-        1: {**dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(86, 0, -8), waist=(1, 0, 0), chest=(1, 0, 0), neck=(-10, 0, 14), head=(-8, 6, 34), arm_l=(-170, -36, 0), fore_l=(-24, 0, 0), arm_r=(-172, 40, 0), fore_r=(-10, 0, 0), hand_r=(0, 0, -84), **loose(0), **prone), **(last or {})},
+        0.68: dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(84 - lean, 0, -8), waist=(2, 0, 0), chest=(0, 0, 0), neck=(-14, 0, 0), head=(-20, 0, 14), arm_l=(-160, -34, 0), fore_l=(-20, 0, 0), arm_r=(-155, 40, 0), fore_r=(-16, 0, 0), hand_r=(0, 0, -70), **prone),
+        0.76: dict(move=(0.03 * k, -0.07 * k, -0.83 * hip), hips=(80 - lean, 0, -8), waist=(6, 0, 0), chest=(5, 0, 0), neck=(-6, 0, 0), head=(-8, 0, 22), **prone),
+        1: {**dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(86 - lean, 0, -8), waist=(1, 0, 0), chest=(1, 0, 0), neck=(-10, 0, 14), head=(-8, 6, 34), arm_l=(-170, -36, 0), fore_l=(-24, 0, 0), arm_r=(-172, 40, 0), fore_r=(-10, 0, 0), hand_r=(0, 0, -84), **loose(0), **prone), **(last or {})},
         **(extra or {}),
     }, stance, hold=True)
+
+
+# Black glass ---------------------------------------------------------------
+def glass(p, seed=0, tone="12141a", smoke="3a414d", rim="8f9dab", ripples=1.0):
+    """Obsidian: nearly black, with the shell-shaped ripples of a fresh break and
+    thin edges where the light comes through."""
+    rng = np.random.default_rng(seed + 1000)
+    span = float(np.ptp(p.v, axis=0).max())
+    edge = np.clip(p.curve(2), 0, 1.5)
+    # Every face of the break takes its own tone, as painted facets do.
+    face = noise(p.n * 1.7 + rng.uniform(0, 20, 3), 1.0, seed)
+    c = p.v.mean(0) + rng.normal(size=3) * span * 0.4
+    d = np.linalg.norm(p.v - c, axis=1) / span
+    calm = 1 - ramp(edge, 0.1, 0.4)
+    wave = np.sin(d * rng.uniform(34, 46)) * np.exp(-d * 2.2) * ramp(noise(p.v, 1.5 / span, seed + 1), -0.15, 0.25)
+    p.push(ripples * 0.0011 * span**0.5 * wave * calm)
+    p.fill(tone, 0.14, 0, 0.5, 0.0, 5, 0.9)
+    p.tint(smoke, ramp(face, -0.15, 0.4) * 0.8)
+    p.tint("4b413d", ramp(-face, 0.12, 0.4) * 0.35)
+    # Light gathers toward the thin tip of a face.
+    p.tint("5a6675", ramp(p.v[:, 2] - p.v[:, 2].min(), 0.35 * span, 1.0 * span) * ramp(face, 0.0, 0.4) * 0.45)
+    p.tint(rim, ramp(edge, 0.45, 1.0) * 0.8)
+    chips = ramp(edge, 0.4, 0.9) * ramp(noise(p.v, 9 / span, seed + 3, 2), 0.05, 0.3)
+    p.surf[:, 0] = np.clip(0.13 + 0.09 * ramp(-face, -0.1, 0.3) + 0.3 * chips, 0.05, 1)
+    return p
+
+
+def shard(name, points, bevel=0.004, skin=None, seed=0, cuts=(), paint_=glass, **kw):
+    low, high = hull(points, cuts, bevel)
+    p = Part(name, *high, low=low, skin=skin, sharp=24, reach=max(0.008, bevel * 2.5))
+    return paint_(p, seed, **kw)
+
+
+def crystal(base, tip, r, n=6, seed=0, start=0.75, skin=None, flat=1.0, face=None, bevel=None, **kw):
+    """A broken column that ends in a slanted point."""
+    rng = np.random.default_rng(seed)
+    base, tip = A(base, float), A(tip, float)
+    m = frame(base, tip, (0, -1, 0.2) if face is None else face)
+    l = np.linalg.norm(tip - base)
+    pts = []
+    for i in range(n):
+        a = (i + rng.uniform(-0.2, 0.2)) * 2 * math.pi / n
+        q = m[:, 1] * math.cos(a) * flat + m[:, 2] * math.sin(a)
+        k = r * rng.uniform(0.85, 1.1)
+        pts.append(base + q * k * 0.86)
+        pts.append(base + m[:, 0] * l * np.clip(start + rng.uniform(-0.16, 0.12), 0.1, 0.96) + q * k)
+    pts.append(tip)
+    return shard("crystal", pts, bevel or r * 0.07, skin, seed, **kw)
+
+
+def scale_plate(at, out, way, length, width, thick, seed=0, skin=None, lift=0.0, blunt=0.0, **kw):
+    """An overlapping plate shaped like a kite. Out leaves the body, way points to
+    the tip. Lift raises the tip, blunt squares it off."""
+    rng = np.random.default_rng(seed)
+    out = norm(out)
+    way = norm(A(way, float) - out * np.dot(out, way))
+    side = np.cross(out, way)
+    f = lambda u, w, h: A(at) + way * u * length + side * w * width * 0.5 + out * (h * thick + lift * max(u, 0) ** 1.5 * length)
+    j = lambda x=0.08: rng.uniform(-x, x)
+    pts = [f(-0.12, 0.45, 0.1), f(-0.12, -0.45, 0.1), f(0.35 + j(), 1 + j(), 0.05), f(0.35 + j(), -1 + j(), 0.05), f(0.05, 0.12 + j(), 0.9), f(0.5 + j(), 0.1 + j(), 1.0), f(0.3, 0.5, 0.72 + j()), f(0.3, -0.5, 0.72 + j())]
+    if blunt:
+        pts += [f(1.0, blunt, 0.15), f(0.93 + j(), -blunt, 0.15), f(0.88, 0, 0.6)]
+    else:
+        pts += [f(1.0, j(), 0.1)]
+    pts += [q - out * thick * 0.55 for q in pts[:4]] + [pts[8] - out * thick * 0.2]
+    return shard("plate", pts, thick * 0.12, skin, seed, **kw)
+
+
+def chunk(at, size, rot=(0, 0, 0), seed=0, count=13, skin=None, bevel=None, **kw):
+    """A rough many-sided lump."""
+    rng = np.random.default_rng(seed)
+    d = norm(rng.normal(size=(count, 3)))
+    i = np.arange(count) + 0.5
+    phi = np.arccos(1 - 2 * i / count)
+    even = np.stack([np.cos(i * 2.39996) * np.sin(phi), np.sin(i * 2.39996) * np.sin(phi), np.cos(phi)], -1)
+    pts = norm(even + 0.32 * d) * A(size, float) * rng.uniform(0.92, 1.12, (count, 1))
+    return shard("chunk", A(at) + pts @ turn(*rot).T, bevel or min(size) * 0.05, skin, seed, **kw)
+
+
+def veins(p, seed=0, scale=7, width=0.03, amount=None, color="cfe2ff", tint="e8f2ff"):
+    """Thin branching light, as if a bolt had frozen inside."""
+    q = p.v + noise(p.v, scale * 1.6, seed, 2)[:, None] * 0.5 / scale
+    n1, n2 = noise(q, scale, seed + 1), noise(q, scale, seed + 7)
+    line = ramp(-np.abs(n1), -width, -width * 0.25) * ramp(n2, -0.1, 0.25)
+    line = line * (1 if amount is None else amount)
+    return p.tint(tint, line).shine(color, line)
 
 
 # Pictures and files --------------------------------------------------------

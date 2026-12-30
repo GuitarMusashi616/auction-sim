@@ -560,7 +560,7 @@ def witch(name):
     S = 1.06
     J = human_joints(S)
     pack = A([0, 0.2, 1.22])
-    skirt = Skirt("hem", "hips", (0, 0.02), 1.06, 0.06, 0.15, 0.4, count=8, stiff=16, damp=6, sag=0.05, limit=35)
+    skirt = Skirt("hem", "hips", (0, 0.02), 1.06, 0.06, 0.15, 0.4, count=8, stiff=16, damp=6, sag=0.05, limit=60, legs=0.075)
     hair = Skirt("hair", "head", (0, 0.0), 1.62, 1.2, 0.1, 0.15, count=5, start=70, span=220, stiff=14, damp=5, sag=0.05, limit=45)
     bones = human_bones(J) + finger_bones(J) + skirt.bones + hair.bones + [("pyre", "chest", pack, pack + [0, 0.03, 0.7])]
     rig = Rig(name, bones, HUMAN_LIMBS, skirt.springs + hair.springs + [dict(bones=["pyre"], stiff=60, damp=5, limit=9)])
@@ -820,10 +820,10 @@ def witch(name):
     special = keyed(1.2, {
         0.3: dict(move=(0, 0.02, -0.14), hips=(12, 0, 0), waist=(12, 0, 0), chest=(20, 0, 0), neck=(14, 0, 0), head=(16, 0, 0), **pair((-46, -30, 46), (-96, 0, 24), 10, 66)),
         0.42: dict(move=(0, 0.02, -0.15), hips=(13, 0, 0), waist=(13, 0, 0), chest=(22, 0, 0), head=(18, 0, 0), **pair((-44, -32, 48), (-100, 0, 24), 12, 72)),
-        0.58: dict(move=(0, -0.03, 0.03), hips=(-5, 0, 0), waist=(-8, 0, 0), chest=(-16, 0, 0), neck=(-10, 0, 0), head=(-20, 0, 0), **pair((-96, 60, 0), (-34, 0, 0), -30, 10)),
-        0.7: dict(move=(0, -0.05, 0.035), hips=(-7, 0, 0), waist=(-10, 0, 0), chest=(-20, 0, 0), neck=(-12, 0, 0), head=(-24, 0, 0), foot_l=(-0.04, -0.14, 0), **pair((-78, 98, 0), (-12, 0, 0), -34, -18)),
-        0.8: dict(chest=(-18, 0, 3), head=(-22, 3, 0), foot_l=(-0.04, -0.14, 0), **pair((-76, 94, 0), (-16, 0, 0), -26, -8)),
-        0.92: dict(move=(0, -0.04, 0.02), hips=(-5, 0, 0), waist=(-7, 0, 0), chest=(-15, 0, -3), neck=(-6, 0, 0), head=(-16, 0, 0), foot_l=(-0.04, -0.14, 0), **pair((-72, 88, 0), (-20, 0, 0), -24, -12)),
+        0.58: dict(move=(0, -0.03, 0.03), hips=(-5, 0, 0), waist=(-8, 0, 0), chest=(-16, 0, 0), neck=(-10, 0, 0), head=(-20, 0, 0), **pair((-40, 66, 20), (-34, 0, 10), -20, 10)),
+        0.7: dict(move=(0, -0.05, 0.035), hips=(-7, 0, 0), waist=(-10, 0, 0), chest=(-20, 0, 0), neck=(-12, 0, 0), head=(-24, 0, 0), foot_l=(-0.04, -0.14, 0), **pair((-4, 112, 26), (-10, 0, 0), -10, -18)),
+        0.8: dict(chest=(-18, 0, 3), head=(-22, 3, 0), foot_l=(-0.04, -0.14, 0), **pair((-4, 107, 24), (-14, 0, 0), -8, -8)),
+        0.92: dict(move=(0, -0.04, 0.02), hips=(-5, 0, 0), waist=(-7, 0, 0), chest=(-15, 0, -3), neck=(-6, 0, 0), head=(-16, 0, 0), foot_l=(-0.04, -0.14, 0), **pair((-6, 100, 22), (-18, 0, 0), -8, -12)),
         1.06: dict(move=(0, 0, -0.03), hips=(3, 0, 0), chest=(6, 0, 0), head=(4, 0, 0), foot_l=(-0.05, -0.09, 0.02)),
     }, rest)
     hurt = keyed(0.45, {
