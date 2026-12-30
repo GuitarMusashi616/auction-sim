@@ -403,14 +403,14 @@ const repairs = () =>
   )
 const damaged = (a) => {
   const list = Object.entries(Object.groupBy(s.broken, (id) => id))
-  return grid(
+  return `<div class="damaged">${grid(
     join(list, ([id, { length }]) => {
       const cost = repairCost(s, [id])
       return a
         ? tile(id, length, a, cost, s.gold < cost, false, 'Repair one')
         : tile(id, length)
     }),
-  )
+  )}</div>`
 }
 const workbench = () =>
   title('Repairs') +
