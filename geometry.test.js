@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { GLTFLoader, MeshoptDecoder } from './assets/engine.js'
 import { gnomeHead, unpack } from './geometry.js'
+import { goods, hosts, wearable } from './items.js'
 
 test('compressed Blender meshes keep their authored pivots and paint', async () => {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -83,4 +84,12 @@ test('compressed Blender meshes keep their authored pivots and paint', async () 
     'Wolf',
   ])
     assert.ok(meshes[name], name)
+})
+test('everything worn outside the armor has a model', async () => {
+  const data = await readFile(new URL('./assets/gear.glb', import.meta.url))
+  const { nodes } = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)))
+  const names = new Set(nodes.map((n) => n.name))
+  for (const [id, { slot, kind, rank }] of Object.entries(goods))
+    if (wearable(id) && slot !== 'armor' && !hosts[slot])
+      assert.ok(names.has(kind + '_' + rank), id)
 })

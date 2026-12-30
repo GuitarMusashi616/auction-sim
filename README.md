@@ -67,3 +67,5 @@ done
 ```
 
 Each script outputs an editable Blender file and a GLB. Copy the compressed files into `assets/` under the original kit names, for example `actors.glb`. The scripts also work through Blender MCP's execute_blender_code tool when the working directory contains the five Python files. Use the Color attribute to see vertex paint in Blender. The web renderer assembles and animates the parts at runtime.
+
+Gear and item pictures come from two newer scripts with painted, baked materials. `tools/blender.sh models/gear.py 1536` writes `assets/gear.glb`, and [icons.py](models/icons.py) renders the same models into the sheets in `assets/icons`. Its first lines explain how to refresh the list of items.

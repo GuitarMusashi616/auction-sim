@@ -320,11 +320,12 @@ async function start() {
   renderer.toneMappingExposure = 1.09
   resize()
   addEventListener('resize', resize)
-  await Promise.all(
-    ['actors', 'halls', 'props', 'decor'].map(async (id) =>
+  await Promise.all([
+    load('gear'),
+    ...['actors', 'halls', 'props', 'decor'].map(async (id) =>
       unpack(await load(id), library),
     ),
-  )
+  ])
   library.gnome = gnomeHead(library.gob)
   library.gnomeEyes = library.tinkerEyes
   camera.position.set(0, 2, 5)
