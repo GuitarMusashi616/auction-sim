@@ -28,6 +28,8 @@ Dungeons are a dangerous source of materials, not an income. Expect to lose unle
 4. **Pack** up to eight meals and potions.
 5. **Fight** three waves and a boss. Fallen members stay down for the rest of the run.
 
+Entering leads through the portal. Click or press a key to skip the walk. In a round, each hero attacks in turn and then the enemy strikes. The speed button plays rounds up to three times faster. If your system asks for reduced motion, the camera stays still and flashes are left out.
+
 There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click one to give it to whoever needs it most, or let members drink when they run low. Each member can drink one of each kind per wave.
 
 | Class | Skill |
@@ -54,6 +56,8 @@ Menu sliders control transaction speed and the target number of lots. At 1× the
 The campaign uses the browser key `ember-exchange-v3`. Saves from before the dungeon rework keep their party, gear and prepared supplies, and any fight in progress is called off. Saves from older versions stay in the browser untouched and are not imported. There is no account or cloud sync.
 
 ## Graphics
+
+`combat.js` works out a whole round at once and lists what happened. `playback.js` turns that list into a timeline, `battle.js` stages it, `moves.js` holds the attacks and `effects.js` the particles and light.
 
 The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js and Meshopt into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
 

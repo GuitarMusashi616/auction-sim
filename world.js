@@ -268,6 +268,8 @@ function frame(ms) {
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032
+  // Scenes that direct the camera add this to their own view.
+  view.orbit = { yaw: a, pitch, zoom }
   const high =
     (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6)
   const center = view.focus ? view.focus.position.x + 0.716 : 0
