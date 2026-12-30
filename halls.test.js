@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   start,
+  startingGold,
+  openLots,
+  quoteUnits,
+  purchaseUnits,
   coins,
   advance,
   purchase,
@@ -40,32 +44,122 @@ test('currency, limited merchant stock, timed refill and sale discount', () => {
   shop(s, 'herb', true)
   assert.equal(s.inv.herb, 1)
   shop(s, 'herb', false)
-  assert.ok(s.gold < 18000)
+  assert.ok(s.gold < startingGold)
   advance(s)
   assert.equal(s.stock.herb, 1)
 })
 test('bulk bids reserve copper once and buyout credits the deposit', () => {
   const s = start(),
-    lot = s.lots.find((l) => l.qty > 1)
+    lot = s.lots.find((l) => l.qty > 1),
+    gold = (s.gold = 20000)
   purchase(s, lot.key, lot.min)
   purchase(s, lot.key, lot.min + 5)
-  assert.equal(s.gold, 18000 - lot.min - 5)
+  assert.equal(s.gold, gold - lot.min - 5)
   purchase(s, lot.key, 0, true)
   purchase(s, lot.key, 0, true)
   advance(s)
-  assert.equal(s.gold, 18000 - lot.buy)
+  assert.equal(s.gold, gold - lot.buy)
   assert.equal(s.inv[lot.id], lot.qty)
+})
+test('a new player can learn, buy ingredients and craft with every profession', () => {
+  for (let j = 0; j < 6; j++) {
+    const s = start()
+    train(s, j)
+    const p = visiblePlans(s, j, true).findLast((p) => p.level === 1)
+    study(s, p.id)
+    for (const [id, qty] of Object.entries(p.inputs))
+      purchaseUnits(s, id, qty, quoteUnits(s, id, qty).total)
+    cast(s, p.id, 0)
+    finish(s, 5000)
+    assert.equal(s.inv[p.id], 1)
+    assert.ok(s.gold > 0)
+  }
+})
+// Replaces the seeded grain lots so that prices are easy to follow.
+function grainMarket() {
+  const s = start()
+  s.lots = s.lots.filter((l) => l.id !== 'grain')
+  const lot = (key, qty, buy) => {
+    const min = Math.ceil(buy / 2)
+    const l = { id: 'grain', key, qty, buy, min, interest: 0 }
+    s.lots.push(l)
+    return l
+  }
+  return {
+    s,
+    dear: lot(9001, 1, 400),
+    cheap: lot(9002, 3, 1000),
+    mid: lot(9003, 2, 700),
+  }
+}
+test('buying one unit splits the cheapest lot without changing its full price', () => {
+  const { s, cheap } = grainMarket()
+  let spent = 0
+  for (const left of [2, 1, 0]) {
+    const { total } = quoteUnits(s, 'grain', 1)
+    purchaseUnits(s, 'grain', 1, total)
+    spent += total
+    assert.equal(s.gold, startingGold - spent)
+    assert.equal(s.inv.grain, 3 - left)
+    if (!left) continue
+    assert.equal(cheap.qty, left)
+    assert.equal(cheap.buy, 1000 - spent)
+    assert.ok(cheap.min > 0 && cheap.min < cheap.buy)
+  }
+  assert.equal(spent, 1000)
+  assert.ok(!s.lots.includes(cheap))
+})
+test('larger orders fill across lots from the cheapest unit up', () => {
+  const { s, dear, cheap, mid } = grainMarket()
+  assert.equal(quoteUnits(s, 'grain', 4).total, 1350)
+  assert.match(purchaseUnits(s, 'grain', 4, 1350), /^Bought 4/)
+  assert.equal(s.gold, startingGold - 1350)
+  assert.equal(s.inv.grain, 4)
+  assert.ok(!s.lots.includes(cheap))
+  assert.deepEqual([mid.qty, mid.buy, dear.qty, dear.buy], [1, 350, 1, 400])
+})
+test('rejected unit orders leave coins, items and lots unchanged', () => {
+  const { s } = grainMarket()
+  const reject = (qty, total) => {
+    const before = JSON.stringify(s)
+    assert.doesNotMatch(purchaseUnits(s, 'grain', qty, total), /^Bought/)
+    assert.equal(JSON.stringify(s), before)
+  }
+  reject(7, 2100)
+  for (const qty of [0, -1, 1.5, NaN, '2']) reject(qty, 334)
+  reject(1, 1)
+  s.gold = 2099
+  reject(6, 2100)
+  s.gold = 2100
+  purchaseUnits(s, 'grain', 6, 2100)
+  assert.equal(s.gold, 0)
+  assert.equal(s.inv.grain, 6)
+  assert.equal(openLots(s, 'grain').length, 0)
+})
+test('unit orders never draw from a lot holding the player’s bid', () => {
+  const { s, cheap } = grainMarket()
+  purchase(s, cheap.key, 600)
+  const copy = { ...cheap }
+  assert.equal(quoteUnits(s, 'grain', 4), undefined)
+  assert.equal(quoteUnits(s, 'grain', 3).total, 1100)
+  purchaseUnits(s, 'grain', 3, 1100)
+  assert.deepEqual(cheap, copy)
+  assert.equal(s.gold, startingGold - 600 - 1100)
+  purchase(s, cheap.key, 0, true)
+  assert.equal(s.gold, startingGold - 1000 - 1100)
+  assert.equal(s.inv.grain, 6)
 })
 test('losing bids refunded, winning bids and sales settle once', () => {
   const s = start()
   const [a, b] = s.lots
+  const gold = (s.gold = 20000)
   a.interest = 9
   purchase(s, a.key, a.min)
   purchase(s, b.key, b.buy - 1)
   s.seed = 42
   advance(s)
   advance(s)
-  assert.equal(s.gold, 18000 - b.buy + 1)
+  assert.equal(s.gold, gold - b.buy + 1)
   assert.equal(s.inv[b.id], b.qty)
   list(s, b.id, 1, 1, 2)
   const key = s.listings[0].key
@@ -112,6 +206,7 @@ test('profession slots, timed casts, rank gates, study and gray recipes', () => 
   train(s, 0)
   assert.equal(s.skills[0].rank, 0)
   s.skills[0].level = 50
+  s.gold = 1e4
   assert.equal(visiblePlans(s, 0, true).length, 4)
   train(s, 0)
   study(s, 'pie')

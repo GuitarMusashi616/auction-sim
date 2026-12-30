@@ -30,11 +30,12 @@ export function shop(s, id, buy) {
   add(s, id, buy ? 1 : -1)
   return (buy ? 'Bought ' : 'Sold ') + goods[id].name
 }
+export const startingGold = 2500
 export function start(now = Date.now()) {
   const s = {
     day: 1,
     seed: 42,
-    gold: 18000,
+    gold: startingGold,
     inv: {},
     skills: {},
     known: [],
@@ -56,7 +57,8 @@ export function start(now = Date.now()) {
   recruit(s)
   return s
 }
-// Wholesale prices are silver. Retail listings are indivisible lots in copper.
+// Wholesale prices are silver. Retail listings are lots in copper. Bids cover a
+// whole lot, while direct purchases can split one.
 
 export const tradable = ids.filter(
   (id) => !['junk', 'bread', 'water', 'salve', 'dew'].includes(id),
@@ -177,6 +179,49 @@ export function purchase(s, key, amount, buyout = false) {
   lot.bid = amount
   lot.due ??= s.day + 2
   return 'Bid reserved.'
+}
+// Units come from the cheapest lots first. Lots holding the player's bid are
+// skipped because their deposit covers the whole lot.
+export const openLots = (s, id) =>
+  s.lots
+    .filter((l) => l.id === id && !l.bid)
+    .sort((a, b) => a.buy / a.qty - b.buy / b.qty || a.key - b.key)
+export function quoteUnits(s, id, qty) {
+  if (!Number.isSafeInteger(qty) || qty < 1) return
+  const parts = []
+  let left = qty,
+    total = 0
+  for (const lot of openLots(s, id)) {
+    const take = Math.min(left, lot.qty)
+    const cost = Math.ceil((lot.buy * take) / lot.qty)
+    parts.push({ lot, take, cost })
+    total += cost
+    left -= take
+    if (!left) return { parts, total }
+  }
+}
+export function purchaseUnits(s, id, qty, shown) {
+  const quote = quoteUnits(s, id, qty)
+  if (!quote) return 'Not enough in stock.'
+  if (quote.total !== shown) return 'Prices changed. Check the new total.'
+  if (s.gold < quote.total) return 'Not enough coins.'
+  for (const { lot, take, cost } of quote.parts) {
+    const rest = lot.qty - take
+    if (!rest) {
+      s.lots.splice(s.lots.indexOf(lot), 1)
+      continue
+    }
+    // The remainder keeps the rest of the price, so splitting never changes it.
+    lot.buy -= cost
+    lot.min = Math.max(
+      1,
+      Math.min(lot.buy - 1, Math.ceil((lot.min * rest) / lot.qty)),
+    )
+    lot.qty = rest
+  }
+  s.gold -= quote.total
+  add(s, id, qty)
+  return 'Bought ' + qty + ' × ' + goods[id].name
 }
 export function list(s, id, qty, min, buy) {
   if (

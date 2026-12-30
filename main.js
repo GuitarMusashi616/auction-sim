@@ -30,6 +30,9 @@ import {
   payout,
   shop,
   purchase,
+  openLots,
+  quoteUnits,
+  purchaseUnits,
   list,
   cancelListing,
 } from './town.js'
@@ -142,6 +145,7 @@ let page = s.fight ? 4 : 0,
   selected = '',
   member = 0,
   chosen = '',
+  bidding = false,
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 const join = (a, fn) => a.map(fn).join('')
@@ -259,7 +263,7 @@ function workshop() {
 function world() {
   const crafting = page === 1
   const sub = crafting
-    ? `<div class="dock">${btn('wing', 'Cooking · Blacksmithing · Engineering', 0, false, !wing ? 'active' : '')}${btn('wing', 'Tailoring · Alchemy · Enchanting', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
+    ? `<div class="dock">${btn('wing', 'Forge Hall', 0, false, !wing ? 'active' : '')}${btn('wing', 'Arcane Hall', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
     : ''
   const content = faces[scene()]
     ? people() + sub
@@ -421,6 +425,34 @@ function prices(id) {
   )
   return `<small>Fair · ${unit} each <span class="trend" title="Recent wholesale prices">${bars}</span></small>`
 }
+const units = (lots) => lots.reduce((sum, l) => sum + l.qty, 0)
+const bids = (lots) =>
+  join(lots, ({ key, id, qty, bid, min, buy, interest }) =>
+    row(
+      tile(id, qty) +
+        ' ' +
+        interest +
+        (interest === 1 ? ' rival' : ' rivals') +
+        (bid ? ' · Bid ' + coins(bid) : ''),
+      `<div class="order">${field('bid' + key, '', bid ? bid + 1 : min)}${btn('bid', 'Bid', key)}${btn('instant', 'Buyout ' + coins(buy), key, s.gold + (bid || 0) < buy)}</div>`,
+    ),
+  )
+// Keeps the Buy button in step with the quantity field and the current lots.
+function tally() {
+  const input = $('#amount')
+  if (!input) return
+  const stock = units(openLots(s, chosen)),
+    quote = quoteUnits(s, chosen, Number(input.value)),
+    button = $('[data-a="units"]')
+  input.max = stock
+  button.disabled = !quote || s.gold < quote.total
+  button.dataset.v = quote?.total ?? ''
+  button.innerHTML = quote
+    ? 'Buy · ' + coins(quote.total)
+    : Number(input.value) > stock
+      ? stock + ' available'
+      : 'Buy'
+}
 function exchange() {
   const { now } = forecast(s)
   const tabs = ['Materials', 'Equipment', 'Consumables', 'My auctions']
@@ -486,17 +518,19 @@ function exchange() {
     (stock.length
       ? grid(
           join(stock, (id) => {
-            const offers = lots.filter((l) => l.id === id)
-            if (!offers.length)
+            const offers = mine
+              ? lots.filter((l) => l.id === id)
+              : openLots(s, id)
+            if (!lots.some((l) => l.id === id))
               return tile(id, 0, '', null, true, false, 'Sold out')
             return tile(
               id,
-              offers.reduce((sum, l) => sum + l.qty, 0),
+              units(offers),
               'choose',
-              Math.min(...offers.map((l) => l.buy)),
+              mine ? null : (quoteUnits(s, id, 1)?.total ?? null),
               false,
               id === chosen,
-              'View lots',
+              mine ? 'View bids' : 'Price each',
             )
           }),
         ) +
@@ -504,19 +538,11 @@ function exchange() {
           ? ''
           : title(goods[chosen].name) +
             prices(chosen) +
-            '<small>Bid in copper or click the price for instant buyout · 30–60s at 1×</small>' +
-            join(
-              lots.filter((l) => l.id === chosen),
-              ({ key, id, qty, bid, min, buy, interest }) =>
-                row(
-                  tile(id, qty) +
-                    ' ' +
-                    (qty > 1 ? coins(Math.round(buy / qty)) + ' each · ' : '') +
-                    interest +
-                    (interest === 1 ? ' rival' : ' rivals'),
-                  `<div class="order">${bid ? 'Bid ' + coins(bid) : ''}${field('bid' + key, '', bid ? bid + 1 : min)}${btn('bid', 'Bid', key)}${btn('instant', coins(buy), key, s.gold + (bid || 0) < buy)}</div>`,
-                ),
-            ))
+            (mine
+              ? ''
+              : `<div class="order buy">${field('amount', 'Quantity', 1)}${btn('units', '')}</div>` +
+                btn('bids', 'Bid on whole lots', '', false, 'choice')) +
+            (mine || bidding ? bids(lots.filter((l) => l.id === chosen)) : ''))
       : listings
         ? ''
         : '<p>No matching lots.</p>') +
@@ -697,6 +723,7 @@ function render(keep = false) {
         input.value = value
     }
   }
+  tally()
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
@@ -809,7 +836,11 @@ document.addEventListener('click', (e) => {
   else if (a === 'filter') {
     filter = v
     panel = 'browse'
-  } else if (a === 'choose') chosen = v
+  } else if (a === 'choose') {
+    chosen = v
+    bidding = false
+  } else if (a === 'bids') bidding = !bidding
+  else if (a === 'units') msg = purchaseUnits(s, chosen, number('amount'), n)
   else if (a === 'select') selected = v
   else if (a === 'list') {
     const before = s.listings.length
@@ -926,6 +957,7 @@ for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
   document.addEventListener(name, () => (tip.hidden = true), true)
 
 document.addEventListener('input', ({ target }) => {
+  if (target.id === 'amount') tally()
   if (target.type !== 'range') return
   const value = Number(target.value)
   if (target.id === 'volume') setVolume(s, value)
