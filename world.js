@@ -40,7 +40,7 @@ import { fight } from './battle.js'
 import { portalHall } from './portal.js'
 import { outfitFor } from './wardrobe.js'
 const canvas = document.querySelector('#viewport')
-const camera = new T.PerspectiveCamera(36, 1, 0.25, 55)
+const camera = new T.PerspectiveCamera(36, 1, 0.25, 140)
 const pick = new T.Raycaster()
 let renderer,
   signature,
@@ -172,9 +172,9 @@ function paintCards() {
     el.getContext('2d').drawImage(portraits.get(id), 0, 0)
   }
 }
-// The first generation of models, painted by vertex. Figures and portal still use
-// these. They leave the list together with the last mesh drawn from them.
-const legacy = ['actors', 'halls', 'props', 'decor']
+// The first generation of models, painted by vertex. Figures, creatures and camps
+// still use these. A file leaves the list with the last mesh drawn from it.
+const legacy = ['actors', 'props']
 share(...legacy, 'halls_surfaces')
 const unpacked = new Set()
 // Models that came from each hall file.
@@ -182,7 +182,9 @@ const adopted = new Map()
 // Files a place cannot do without, beyond the shared ones, and files it can: a
 // dungeon whose monsters are not modeled yet shows stand-ins.
 const needed = ({ room, s }) =>
-  room === 'portal' && s.fight ? areas[s.dungeon].needs : needs[room]
+  room === 'portal' && s.fight && areas[s.dungeon].needs.length
+    ? areas[s.dungeon].needs
+    : needs[room]
 const wanted = ({ room, s }) =>
   room === 'portal' && s.fight ? [file(s.dungeon)] : []
 const absent = new Set()

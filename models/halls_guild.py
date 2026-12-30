@@ -86,15 +86,15 @@ def column(x, z, r=0.27, h=3.12, half=False):
 
 
 for k in (-1, 1):
-    for z in (-1.6, 1.1, 3.8):
+    for z in (-1.6, 1.1):
         column(k * 3.75, z)
     for x in (1.68, 5.16):
         column(k * x, BACK + 0.42, 0.21)
     # Beam over the arcade, and the aisle behind it.
-    for z in (-3.55, -0.25, 2.45):
+    for z in (-3.55, -0.25):
         b.block(k * 3.75, 3.26, z + (0.15 if z < -3 else 0), 0.56, 0.28, 2.68, "warm", bevel=0.03, seg=0.45)
     for f, y, w in ((0.3, 3.4, 0.68), (0.0, 3.13, 0.6)):
-        b.block(k * 3.75, y, -0.5, w, 0.06, 9.4, "pale", bevel=0.02, seg=0.6)
+        b.block(k * 3.75, y, -1.85, w, 0.06, 6.7, "pale", bevel=0.02, seg=0.6)
 
 for k in (-1, 1):
     standard(b, k * 1.68, 2.62, BACK + 0.78, 0.92, 2.0, seed=k)
@@ -146,12 +146,12 @@ for i in range(n):
     t0, t1 = math.pi * i / n, math.pi * (i + 1) / n
     (x0, y0), (x1, y1) = arc(t0, 0.1), arc(t1, 0.1)
     z = -5.0 - (0.35 if i % 2 else 0)
-    while z < 4.4:
+    while z < 1.5:
         w = float(rng.uniform(0.75, 1.2))
         t.block((x0 + x1) / 2, (y0 + y1) / 2, z + w / 2, w - 0.01, math.hypot(x1 - x0, y1 - y0) - 0.006, 0.16, str(rng.choice(["slate", "stone", "stone"])), bevel=0.016, wear=0.006, spin=np.array([[0, x1 - x0, 0], [0, y1 - y0, 0], [1, 0, 0]], float) / [1, math.hypot(x1 - x0, y1 - y0), 1] @ np.eye(3) + np.outer([(y1 - y0), -(x1 - x0), 0], [0, 0, 1]) / math.hypot(x1 - x0, y1 - y0) * -1, seg=0.45)
         z += w
 rib = [arc(a) for a in np.linspace(0, math.pi, 41)]
-for z in (-4.6, -1.6, 1.1, 3.8):
+for z in (-4.6, -1.6, 1.1):
     t.sweep(rib, z, [(-0.1, -0.2), (0.06, -0.19), (0.1, -0.12), (0.17, -0.09), (0.21, 0), (0.17, 0.09), (0.1, 0.12), (0.06, 0.19), (-0.1, 0.2)], "warm")
     for s in (-1, 1):
         t.sweep(rib, z, [(0.055, s * 0.196 - 0.012), (0.085, s * 0.196 - 0.012), (0.085, s * 0.196 + 0.012), (0.055, s * 0.196 + 0.012)][:: 1], "brass")

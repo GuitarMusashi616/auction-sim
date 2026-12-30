@@ -57,6 +57,19 @@ MATERIALS = {
     "paper": ("none", "dcc9a0", 0.9, 0),
     "ink": ("none", "17171f", 0.4, 0),
     "wax": ("none", "e9d7ae", 0.5, 0),
+    "turf": ("grass", "66733a", 0.95, 0),
+    "meadow": ("grass", "7d8a4c", 0.95, 0),
+    "blade": ("none", "6f8238", 0.9, 0, {"side": 2, "leafy": 1}),
+    "bark": ("bark", "6d5a48", 0.95, 0),
+    "leaf": ("leaves", "8a9a52", 0.8, 0, {"side": 2, "cut": 1, "leafy": 1}),
+    "autumn": ("leaves", "b08a48", 0.8, 0, {"side": 2, "cut": 1, "leafy": 1}),
+    "pine": ("leaves", "56704c", 0.85, 0, {"side": 2, "cut": 1, "leafy": 1}),
+    "cobbles": ("cobble", "9a9086", 0.85, 0),
+    "shutter": ("none", "2a3440", 0.25, 0),
+    "peak": ("rock", "77808f", 0.95, 0, {"snow": 1}),
+    "plaster": ("stone", "c9b795", 0.95, 0),
+    "thatch": ("timber", "a5834e", 1.0, 0),
+    "tile": ("stone", "9a5038", 0.85, 0),
     "soot": ("stone", "2b2422", 0.95, 0),
 }
 
@@ -95,7 +108,7 @@ class Build:
             normals = normals @ spin.T
         tint = np.broadcast_to(np.asarray(tint, float), (len(points),))
         uvs = np.asarray(uvs, float)
-        if MATERIALS[material][0] != "leaves":
+        if MATERIALS[material][0] not in ("leaves",):
             uvs = (uvs - np.floor(uvs.min(0))) / TILES
             assert uvs.max() <= 1, f"{material} spans more than {TILES} tiles"
         self.parts.append((points, normals, np.asarray(uvs, float), np.asarray(quads, int), material, tint))
@@ -372,6 +385,55 @@ class Build:
                 uv = p[:, [(k + 1) % 3, (k + 2) % 3]] * dense + shift
                 self.add(p + (x, y, z), n, uv, quad if s > 0 else quad[:, ::-1], material, 1 + 0.18 * n[:, 1])
 
+    def tree(self, x, y, z, tall, spread, leaf="leaf", cards=110, card=1.0, lean=0.0, low=0.42):
+        """A trunk with branches under a crown of leaf cards. The cards borrow the
+        normals of the crown, so that it is shaded as one round mass."""
+        bend = rng.uniform(-0.3, 0.3, 2)
+        top = np.array([x + lean, y + tall * 0.66, z])
+        r = tall * 0.036
+        self.tube([(x - r, y - 0.15, z), (x, y + 0.25, z), (x + bend[0] * 0.5, y + tall * 0.3, z + bend[1] * 0.4), top], [r * 2.1, r * 1.25, r * 0.95, r * 0.35], "bark", 9, smooth=2)
+        lobes = [(top + (0, tall * 0.1, 0), spread * 0.62)]
+        for i in range(6):
+            a = tau * i / 6 + rng.uniform(-0.4, 0.4)
+            end = np.array([x + math.cos(a) * spread * 0.62, y + tall * rng.uniform(low + 0.08, 0.74), z + math.sin(a) * spread * 0.62])
+            root = np.array([x + bend[0] * 0.5, y + tall * rng.uniform(0.3, 0.46), z + bend[1] * 0.4])
+            self.tube([root, (root + end) / 2 + (0, 0.1 * spread, 0), end], [r * 0.6, r * 0.42, r * 0.14], "bark", 6, smooth=1)
+            lobes.append((end + (0, spread * 0.1, 0), spread * float(rng.uniform(0.4, 0.56))))
+        middle = np.mean([c for c, _ in lobes], 0)
+        for i in range(cards):
+            c, size = lobes[i % len(lobes)]
+            way = rng.normal(size=3)
+            way[1] = way[1] * 0.8 + 0.25
+            way /= np.linalg.norm(way)
+            p = c + way * size * rng.uniform(0.62, 1.0) * (1, 0.82, 1)
+            self.card(p, way, card * float(rng.uniform(0.8, 1.25)), leaf, middle, spread)
+
+    def card(self, p, way, size, leaf, middle, spread):
+        side = np.cross(way, rng.normal(size=3))
+        side /= np.linalg.norm(side)
+        up = np.cross(side, way)
+        # Tip the card out of the surface a little, for a ragged outline.
+        up = up * 0.85 + way * 0.5
+        s = size / 2
+        pts = np.array([p - side * s - up * s, p + side * s - up * s, p + side * s + up * s, p - side * s + up * s])
+        n = way * 0.7 + (p - middle) / spread
+        n /= np.linalg.norm(n)
+        depth = np.linalg.norm((p - middle) / spread)
+        tone = (0.5 + 0.55 * min(1.2, depth)) * (0.82 + 0.28 * n[1]) * rng.uniform(0.85, 1.15)
+        self.add(pts, [n] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2, 3)], leaf, tone)
+
+    def grass(self, x, y, z, size=0.2, blades=7, material="blade"):
+        for _ in range(blades):
+            a, lean = rng.uniform(0, tau), rng.uniform(0.15, 0.6)
+            h = size * rng.uniform(0.6, 1.2)
+            c, s = math.cos(a), math.sin(a)
+            o = np.array([x + rng.normal() * size * 0.3, y, z + rng.normal() * size * 0.3])
+            w = size * 0.05
+            tip = o + (c * h * lean, h, s * h * lean)
+            mid = o + (c * h * lean * 0.3, h * 0.55, s * h * lean * 0.3)
+            pts = [o - (s * w, 0, -c * w), o + (s * w, 0, -c * w), mid + (s * w * 0.8, 0, -c * w * 0.8), mid - (s * w * 0.8, 0, -c * w * 0.8), tip]
+            self.add(pts, [(c * 0.2, 0.98, s * 0.2)] * 5, [(0, 0)] * 5, [(0, 1, 2, 3), (3, 2, 4, 4)], material, [0.55, 0.55, 1, 1, 1.3])
+
     def arch(self, x, y, z, r, thick, depth, material, n=13, start=0.0, end=math.pi, key=0.0, bevel=0.018, wear=0.008, gap=0.006, keystone=None, squash=1.0):
         """Wedge stones around a half circle. R is the inner radius."""
         mid = r + thick / 2
@@ -515,11 +577,14 @@ class Build:
     def cull(self, eyes):
         """Drops faces that no camera position can see. Eyes are in game coordinates."""
         V, N, _, F, *_ = self.data
-        tree = BVHTree.FromPolygons(V.tolist(), F.tolist())
+        about = [MATERIALS[n][4] if len(MATERIALS[n]) > 4 else {} for n in self.data[6]]
+        # Glass and leaves hide nothing.
+        solid = np.array([not (a.get("clear") or a.get("cut")) for a in about])[self.data[4]]
+        tree = BVHTree.FromPolygons(V.tolist(), F[solid].tolist())
         center = V[F].mean(1)
         normal = np.cross(V[F[:, 2]] - V[F[:, 0]], V[F[:, 3]] - V[F[:, 1]])
         normal /= np.linalg.norm(normal, axis=1, keepdims=True) + 1e-12
-        double = np.array([MATERIALS[n][4].get("side", 0) == 2 if len(MATERIALS[n]) > 4 else False for n in self.data[6]])[self.data[4]]
+        double = np.array([a.get("side") == 2 for a in about])[self.data[4]]
         seen = np.zeros(len(F), bool)
         spots = [center] + [center * 0.25 + V[F[:, k]] * 0.75 for k in range(4)]
         for eye in np.asarray(eyes, float):

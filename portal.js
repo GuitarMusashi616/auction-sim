@@ -1,8 +1,9 @@
 // The hall with the portal, where a party gathers before a run.
 import * as T from './assets/engine.js'
 import { team } from './party.js'
-import { mesh, once, put, stage } from './models.js'
-import { fire, light, updates } from './scene.js'
+import { nightfall } from './halls.js'
+import { once, put, stage } from './models.js'
+import { light, place, updates } from './scene.js'
 import { figure } from './figures.js'
 import { outfitFor } from './wardrobe.js'
 export function portalHall(s) {
@@ -15,8 +16,8 @@ export function portalHall(s) {
   })
 }
 export function gate() {
-  mesh('Gate', 0, 0.18, -3.95)
-  mesh('Rubble', 0, 0, -3.95)
+  place('Gate')
+  nightfall()
   const portal = once(
     'portal',
     () =>
@@ -48,9 +49,4 @@ export function gate() {
   )
   updates.push((t) => (portal.uniforms.time.value = t))
   light(0, 2, -2.064, 0x42d8ff, 9, 6)
-  for (const k of [-1, 1]) {
-    mesh('Altar', k * 2.25, 0, -2.017)
-    fire(stage, k * 2.25, 1.018, -2.017, 4)
-    light(k * 2.25, 1.2, -1.927, 0xff6a10, 3, 3, true)
-  }
 }

@@ -93,6 +93,7 @@ export function mesh(
   finish = '',
 ) {
   const g = library[name]
+  if (!g && pieces.has(name)) return piece(name, x, y, z, size, root)
   if (!g) throw Error('Missing model ' + name)
   const wood = [
     'GreatHall',
@@ -228,7 +229,16 @@ const panes = {
  float wave=.9+.12*sin(vGlass.y*90.+n*40.)*sin(n*90.+vGlass.y*37.);
  totalEmissiveRadiance*=lead*wave*mix(.55,1.35,n)*(.78+.5*vGlass.y*16.);`,
 }
-function relight(m, pane) {
+// Leaves keep the normals of the whole crown on both sides, and let light through.
+// Snow lies on the flatter slopes of high ground.
+const leaves = {
+  '#include <normal_fragment_begin>': 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;',
+}
+const snowfall = {
+  '#include <color_fragment>': `float high=vHigh.x+7.*(diffuseColor.r-.3);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.88,.98),smoothstep(4.5,9.,high)*smoothstep(.28,.6,vHigh.y));`,
+}
+function relight(m, { pane, leafy, snow }) {
   m.onBeforeCompile = (shader) => {
     if (pane) {
       shader.vertexShader =
@@ -238,6 +248,16 @@ function relight(m, pane) {
         'varying vec2 vGlass;\n' +
         shader.fragmentShader.replace('#include <emissivemap_fragment>', panes[pane])
     }
+    if (snow)
+      shader.vertexShader =
+        'varying vec2 vHigh;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvHigh=vec2((modelMatrix*vec4(position,1.)).y,normal.y);',
+        )
+    if (snow) shader.fragmentShader = 'varying vec2 vHigh;\n' + shader.fragmentShader
+    for (const [from, to] of Object.entries({ ...(leafy && leaves), ...(snow && snowfall) }))
+      shader.fragmentShader = shader.fragmentShader.replace(from, to)
     shader.uniforms.accent = accent
     shader.fragmentShader = ('uniform vec3 accent;\n' + shader.fragmentShader)
       .replace('#include <color_fragment>', '')
@@ -252,14 +272,14 @@ function relight(m, pane) {
  `,
       )
   }
-  m.customProgramCacheKey = () => 'baked' + (pane || '')
+  m.customProgramCacheKey = () => ['baked', pane, leafy, snow].join()
 }
 const paints = new Map()
 function coat(source) {
   const { surface: name, finish } = source.userData
   const about = JSON.parse(finish)
   const { color, rough, metal, side, glow: power, shine, clear, cut } = about
-  const { pane, tinted } = about
+  const { pane, tinted, leafy, snow } = about
   if (!paints.has(finish + name)) {
     const m = new T.MeshStandardMaterial({
       ...coats[name],
@@ -288,7 +308,7 @@ function coat(source) {
     }
     m.userData.kept = true
     m.userData.tinted = tinted
-    relight(m, pane)
+    relight(m, about)
     paints.set(finish + name, m)
   }
   return paints.get(finish + name)

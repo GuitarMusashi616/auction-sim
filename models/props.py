@@ -1,132 +1,18 @@
-exec(open("mesh.py").read())
+"""First generation weapons, beasts and the camp cask. Replaced hall furnishings are
+gone from here. Delete this once figures, creatures and battle no longer use it."""
+
+import os
+
+exec(open(os.path.join(os.path.dirname(__file__), "mesh.py")).read())
 oak = "854323"
-
-
-def bench():
-    box((0, 0, 0.636), (1.23, 0.77, 0.097), oak)
-    for k in (-1, 1):
-        for u in (-1, 1):
-            box((k * 0.475, u * 0.28, 0.312), (0.105, 0.105, 0.62), leather)
-
-
-def flask(x, y, z, c):
-    loft(
-        x,
-        y,
-        [
-            (z, 0.079, 0.079),
-            (z + 0.065, 0.122, 0.122),
-            (z + 0.154, 0.096, 0.096),
-            (z + 0.205, 0.04, 0.04),
-            (z + 0.26, 0.044, 0.044),
-        ],
-        c,
-        13,
-    )
-    band(x, y, z + 0.265, 0.054, 0.037, bronze)
-    band(x, y, z + 0.3, 0.034, 0.043, leather)
-    oval((x - 0.042, y - 0.106, z + 0.123), (0.014, 0.009, 0.023), cream)
-
-
-for i, c in enumerate(["c02546", "2b9081", "506fd1", "9c4487"]):
-    flask((i - 1.5) * 0.254, 0.14 * (i % 2), 0, c)
-finish("Potions")
-for i in range(7):
-    a = i * tau / 7
-    rod((0.153 * cos(a), 0.153 * sin(a), 0.144), (0.481 * cos(a), 0.481 * sin(a), 0.071), 0.085, oak)
-    oval((0.519 * cos(a), 0.519 * sin(a), 0.084), (0.138, 0.131, 0.09), iron)
-loft(
-    0,
-    0,
-    [
-        (0.317, 0.168, 0.168),
-        (0.417, 0.397, 0.397),
-        (0.626, 0.468, 0.468),
-        (0.824, 0.394, 0.394),
-        (0.905, 0.452, 0.452),
-        (0.922, 0.412, 0.412),
-        (0.832, 0.378, 0.378),
-    ],
-    iron,
-    26,
-)
-band(0, 0, 0.893, 0.462, 0.045, bronze, 26)
-band(0, 0, 0.841, 0.389, 0.01, "87ac3a", 26)
-for k in (-1, 1):
-    rod((k * 0.342, 0, 0.682), (k * 0.521, 0, 0.857), 0.049, iron)
-    rod((k * 0.404, 0, 0.114), (k * 0.288, 0, 0.463), 0.047, iron)
-rod((0, 0, 0.71), (0.361, 0.118, 1.28), 0.029, oak)
-finish("Kettle")
-box((0, 0, 0.287), (0.451, 0.431, 0.57), oak, 0.048)
-for z in (0.1, 0.46):
-    box((0, 0, z), (0.467, 0.44, 0.051), iron)
-box((0, 0, 0.69), (0.361, 0.301, 0.282), steel)
-box((0, 0, 0.84), (0.841, 0.397, 0.134), iron)
-box((0, 0, 0.905), (0.835, 0.393, 0.043), steel)
-tube([(-0.334, 0, 0.831, 0.121), (-0.681, 0, 0.89, 0.01)], steel)
-finish("Anvil")
-for i in range(3):
-    bench()
-    if i == 0:
-        for k in (-1, 1):
-            box((k * 0.434, 0.17, 1.047), (0.094, 0.11, 0.826), oak)
-        for z in (0.73, 1.234, 1.476):
-            rod((-0.508, 0.17, z), (0.508, 0.17, z), 0.048, bronze)
-        for j in range(17):
-            rod((j * 0.042 - 0.34, 0.174, 0.74), (j * 0.042 - 0.34, 0.174, 1.474), 0.008, cream, 6)
-        box((0, 0.146, 0.934), (0.734, 0.063, 0.386), "9f344d")
-    if i == 1:
-        for x in (-0.34, 0, 0.34):
-            for j in range(12):
-                a = j * tau / 12
-                box(
-                    (x + 0.166 * cos(a), 0.102, 0.927 + 0.166 * sin(a)),
-                    (0.098, 0.083, 0.064),
-                    gold,
-                    0.006,
-                    -a,
-                    "Y",
-                )
-            rod((x, 0.04, 0.927), (x, 0.161, 0.927), 0.143, bronze, 20)
-            rod((x, 0.021, 0.927), (x, 0.153, 0.927), 0.053, iron)
-    if i == 2:
-        for k in (-1, 1):
-            rod((k * 0.439, 0.234, 0.68), (k * 0.439, 0.234, 1.456), 0.024, bronze)
-            flask(k * 0.424, -0.157, 0.685, "c7355f")
-        tube(
-            [
-                (-0.439, 0.234, 1.322, 0.033),
-                (0.21, 0.234, 1.41, 0.033),
-                (0.443, 0.234, 1.338, 0.033),
-                (0.443, 0.05, 1.154, 0.03),
-            ],
-            gold,
-        )
-        flask(0, 0, 0.686, "7fcf3a")
-    finish(["Loom", "Gears", "Retort"][i])
-for j in range(4):
-    band(0, 0, 0.103 + j * 0.211, 0.48 - 0.103 * j, 0.219, iron if j % 2 else bronze, 8)
-for i in range(5):
-    a = i * tau / 5
-    tube(
-        [
-            (0.338 * cos(a), 0.338 * sin(a), 0.167, 0.113),
-            (0.366 * cos(a), 0.366 * sin(a), 0.608, 0.068),
-            (0.29 * cos(a), 0.29 * sin(a), 0.86, 0.004),
-        ],
-        gold,
-        7,
-    )
-finish("Altar")
-loft(
-    0,
-    0,
-    [(-0.31, 0.008, 0.008), (0, 0.158, 0.158), (0.123, 0.139, 0.139), (0.328, 0.001, 0.001)],
-    "bf6fff",
-    6,
-    False,
-)
-finish("Gem")
+woods = ["834425", "914922", "784224", "95502c", "784122"]
+for i in range(15):
+    a = tau * i / 15
+    box((0.36 * cos(a), 0.36 * sin(a), 0.5), (0.093, 0.166, 0.97), random.choice(woods), 0.008, a)
+for z in (0.083, 0.246, 0.791, 0.94):
+    band(0, 0, z, 0.42, 0.067, iron)
+band(0, 0, 0.963, 0.33, 0.055, leather)
+finish("Cask")
 # Weapon grips at origin
 for name in ["Hammer", "Gavel", "Staff", "Sword", "Bow", "Spanner", "Dagger", "Spoon"]:
     rod((0, 0, -0.19), (0, 0, 0.281), 0.033, leather)
