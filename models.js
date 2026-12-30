@@ -235,7 +235,7 @@ const leaves = {
   '#include <normal_fragment_begin>': 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;',
 }
 const snowfall = {
-  '#include <color_fragment>': `float high=vHigh.x+7.*(diffuseColor.r-.3);
+  '#include <color_fragment>': `float high=vHigh.x+3.5*(diffuseColor.r-.3);
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.88,.98),smoothstep(4.5,9.,high)*smoothstep(.28,.6,vHigh.y));`,
 }
 function relight(m, { pane, leafy, snow }) {

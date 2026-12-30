@@ -133,7 +133,7 @@ for i in range(64):
         b.block(x, s * 0.3, z, s * 1.2, s * 0.75, s * 0.8, "stone", bevel=s * 0.09, wear=s * 0.09, spin=turn(float(rng.normal(0, 0.25)), float(rng.uniform(0, 3)), float(rng.normal(0, 0.25))))
     else:
         b.rock(x, s * 0.25, z, s * 1.25, s * 0.85, s, "rock" if i % 2 else "stone", detail=5 if s > 0.4 else 3, cuts=8)
-for i in range(150):
+for i in range(100):
     k = 1 if rng.random() < 0.5 else -1
     x = k * float(rng.uniform(3.2, 7.4))
     b.grass(x, 0, float(rng.uniform(-3.2, 1.0)), float(rng.uniform(0.12, 0.3)), 6)
@@ -179,7 +179,7 @@ def bare(x, z, h):
                 turn_ = way + rng.normal(0, 0.55, 3) * (1, 0.5, 1)
                 branch(q, turn_ / np.linalg.norm(turn_), long * float(rng.uniform(0.55, 0.78)), r * 0.52, depth - 1)
 
-    branch(np.array([x, -0.2, z]), np.array([0.05, 1.0, 0]), h * 0.36, h * 0.036, 4)
+    branch(np.array([x, -0.2, z]), np.array([0.05, 1.0, 0]), h * 0.36, h * 0.036, 3)
 
 
 for x, z, h in ((-7.6, -6.5, 6.5), (8.2, -7.4, 7.0), (-11.5, -11, 7.5), (12, -12, 7.5)):

@@ -139,7 +139,7 @@ def barrel(b, x, y, z, r=0.36, h=0.94, wood="oak", spin=0.0):
                 th = a + p[:, 0] / r
                 return np.stack([rad * np.sin(th), p[:, 1] + h / 2, rad * np.cos(th)], 1)
 
-            b.block(0, 0, 0, wide, h, 0.045, wood, bevel=0.006, seg=0.16, bend=bend, tone=0.2, wear=0.002)
+            b.block(0, 0, 0, wide, h, 0.045, wood, bevel=0.006, seg=0.19, bend=bend, tone=0.2, wear=0.002)
         for t in (0.07, 0.24, 0.76, 0.93):
             k = float(swell(t)) + 0.024
             b.lathe(0, h * t, 0, [(k, -0.026), (k + 0.007, -0.024), (k + 0.007, 0.024), (k, 0.026)], "iron", 24)
@@ -181,7 +181,7 @@ def emblem(b, x, y, z, r, metal="gold", rays=12, forge=True, spin=None):
             a = tau * i / rays
             long = r if i % 2 == 0 else r * 0.78
             p, q = r * 0.5, long
-            b.beam((p * math.sin(a), p * math.cos(a), 0.008), (q * math.sin(a), q * math.cos(a), 0.008), r * 0.12, 0.014, metal, bevel=0.004, bend=lambda t, l=q - p: t * np.stack([1 - (t[:, 1] / l + 0.5) * 0.8, np.ones(len(t)), np.ones(len(t))], 1), tone=0.06)
+            b.beam((p * math.sin(a), p * math.cos(a), 0.008), (q * math.sin(a), q * math.cos(a), 0.008), r * 0.085, 0.014, metal, bevel=0.003, taper=-1.5 / (q - p), tone=0.06)
 
 
 def post(b, x, z, h, w=0.24, base=0.0, wood="oak"):

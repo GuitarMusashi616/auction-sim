@@ -72,9 +72,9 @@ for k in (-1, 1):
             wood = "redwood" if rng.random() < 0.3 else "oak"
             b.block(x, y, z, 0.452, 0.374, 0.09, wood, bevel=0.012, tone=0.2, grain=0)
             b.block(x, y, z + 0.05, 0.36, 0.28, 0.024, wood, bevel=0.011, tone=0.1, grain=0)
-            b.lathe(x, y + 0.035, z + 0.06, [(0.046, 0), (0.044, 0.008), (0.03, 0.01), (0.001, 0.011)], "brass", 12, spin=turn(x=math.pi / 2))
+            b.lathe(x, y + 0.035, z + 0.06, [(0.046, 0), (0.044, 0.008), (0.03, 0.01), (0.001, 0.011)], "brass", 9, spin=turn(x=math.pi / 2))
             b.block(x, y + 0.03, z + 0.071, 0.01, 0.026, 0.004, "ink", bevel=0.001)
-            b.tube([(x + 0.04 * math.sin(t), y - 0.055 - 0.034 * math.cos(t), z + 0.076) for t in np.linspace(-2.6, 2.6, 9)], 0.0065, "brass", 5)
+            b.tube([(x + 0.04 * math.sin(t), y - 0.055 - 0.034 * math.cos(t), z + 0.076) for t in np.linspace(-2.6, 2.6, 7)], 0.0065, "brass", 4)
             b.block(x, y + 0.115, z + 0.064, 0.1, 0.034, 0.006, "paper", bevel=0.001, tone=0.1)
 
 # Side walls with ledger shelves, seen when the camera turns.

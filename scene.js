@@ -1,17 +1,6 @@
 // What every scene shares: the current view, per-frame updates and small props.
 import * as T from './assets/engine.js'
-import {
-  brass,
-  glow,
-  group,
-  mesh,
-  once,
-  part,
-  piece,
-  put,
-  shadow,
-  stage,
-} from './models.js'
+import { glow, group, once, piece, put, stage } from './models.js'
 // Written by world.js and read by the scenes. Turn is when the last round began.
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,
@@ -104,8 +93,8 @@ function kindle(root, x, y, z, w, h, candle) {
 const raised = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0)
 // Size 1 is a candle about 20 cm tall. Y is the middle of the flame.
 export function fire(root, x, y, z, size) {
-  kindle(root, x, y - 0.1 * size, z, 0.17 * size, 0.27 * size, false)
-  glow(root, x, y, z + 0.017, 0.5 * size, 0.6 * size, 0xff7a24, 0.16)
+  kindle(root, x, y - 0.09 * size, z, 0.125 * size, 0.2 * size, false)
+  glow(root, x, y, z + 0.017, 0.36 * size, 0.44 * size, 0xff7a24, 0.13)
 }
 function steam(root, x, y, z) {
   for (let i = 0; i < 5; i++) {
@@ -273,7 +262,7 @@ export function place(name, x = 0, y = 0, z = 0, size = 1, root = stage) {
     if (m.kind === 'candle') {
       kindle(base, u, v - 0.026, w, 0.042, 0.088, true)
       glow(base, u, v + 0.012, w + 0.02, 0.34, 0.34, 0xff8c34, 0.13)
-    } else if (m.kind === 'fire') fire(base, u, v, w, m.size)
+    } else if (m.kind === 'fire') fire(base, u, v, w, 1.35 * m.size)
     else if (m.kind === 'steam') steam(base, u, v, w)
     else if (m.kind === 'halo')
       glow(base, u, v, w, m.size, m.size, new T.Color('#' + m.color).getHex(), m.power)
@@ -300,30 +289,6 @@ export function light(x, y, z, c, intensity, range, flame = false) {
           intensity *
           (1 + 0.06 * Math.sin(t * 7 + x) + 0.03 * Math.sin(t * 12))),
     )
-}
-export function candles(x, y, z, size = 1) {
-  const g = group(x, y, z, size)
-  mesh('Candles', 0, 0, 0, 1, g)
-  shadow(g, 0, 0.006, 0, 0.85, 0.55)
-  for (let i = 0; i < 3; i++) fire(g, (i - 1) * 0.164, 0.373 + 0.062 * i, 0, 1)
-  if (z > 0)
-    light(x, y + 0.53 * size, z + 0.05, 0xff922d, 1.25 * size, 2.4, true)
-}
-export function archway(x, y, z, r, color, width) {
-  for (let i = 0; i < 21; i++) {
-    const a = (Math.PI * (i + 0.5)) / 21
-    part(
-      stage,
-      'box',
-      i === 10 ? brass : color,
-      x + r * Math.cos(a),
-      y + r * Math.sin(a),
-      z,
-      width,
-      r * 0.148,
-      i === 10 ? 0.35 : 0.3,
-    ).rotation.z = a
-  }
 }
 export function interactive(rig, selector, height) {
   rig.userData.selector = selector

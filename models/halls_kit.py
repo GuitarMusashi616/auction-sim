@@ -128,47 +128,50 @@ class Build:
 
     # Shapes ---------------------------------------------------------------
 
-    def block(self, x, y, z, w, h, d, material, bevel=0.012, spin=None, wear=0.0, seg=0.45, edge=0.16, taper=0.0, tone=0.12, grain=None, bend=None):
-        """A box with rounded edges. Wear moves its corners, in meters, so that no two
-        are alike. Edge brightens the rounded parts. Grain is the axis that fibers run
-        along, the longest by default. Bend moves local points."""
+    def block(self, x, y, z, w, h, d, material, bevel=0.012, spin=None, wear=0.0, seg=0.45, taper=0.0, tone=0.12, grain=None, bend=None, edge=0):
+        """A box whose flat sides are joined by beveled edges. Wear moves its corners, in
+        meters, so that no two are alike. Seg is how far apart the points that carry light
+        may be. Grain is the axis that fibers run along, the longest by default. Taper
+        widens the top. Bend moves local points."""
         size = np.array([w, h, d], float)
         half = size / 2
         r = min(bevel, *(half * 0.8))
-        if size.max() < 0.8 and not bend:
-            return self.brick(x, y, z, size, material, r, spin, wear, taper, tone, grain)
         lines = []
         for k in range(3):
             span = size[k] - 2 * r
-            inner = np.linspace(-span / 2, span / 2, max(1, math.ceil(span / seg)) + 1)
-            lines.append(np.concatenate([[-half[k]], inner, [half[k]]]))
+            few = 1 if size.max() < 0.8 and not bend else math.ceil(span / seg)
+            lines.append(np.linspace(-span / 2, span / 2, max(1, few) + 1))
         surf = MATERIALS[material][0]
         grain = int(np.argmax(size)) if grain is None else grain
-        dense = DENSITY[surf]
         shift = rng.uniform(0, 1, 3)
-        P, N, U, Q, T = [], [], [], [], []
-        base = 0
+        P, N, U, Q, spot, base = [], [], [], [], {}, 0
         for k in range(3):
             i, j = (k + 1) % 3, (k + 2) % 3
             a, c = np.meshgrid(lines[i], lines[j], indexing="ij")
-            m, n = a.shape
-            idx = np.arange(m * n).reshape(m, n)
-            quad = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
-            for s in (1, -1):
-                p = np.zeros((m * n, 3))
+            along, across = (j, i) if j == grain else (i, j)
+            for s in (-1, 1):
+                p, n = np.zeros((a.size, 3)), np.zeros((a.size, 3))
                 p[:, i], p[:, j], p[:, k] = a.ravel(), c.ravel(), s * half[k]
-                core = np.clip(p, -(half - r), half - r)
-                d_ = p - core
-                nn = d_ / np.linalg.norm(d_, axis=1, keepdims=True)
-                p = core + nn * r
-                along, across = (i, j) if i == grain else (j, i) if j == grain else (i, j)
-                uv = np.stack([p[:, along], p[:, across]], 1) * dense + shift[[k, (k + 1) % 3]]
-                if surf in UPRIGHT:
-                    uv = uv[:, ::-1]
-                P.append(p), N.append(nn), U.append(uv)
-                T.append(1 + edge * (np.abs(nn).max(1) < 0.95))
-                Q.append((quad if s > 0 else quad[:, ::-1]) + base)
-                base += m * n
+                n[:, k] = s
+                uv = p[:, [along, across]] * DENSITY[surf] + shift[[k, (k + 1) % 3]]
+                P.append(p), N.append(n), U.append(uv[:, ::-1] if surf in UPRIGHT else uv)
+                idx = np.arange(a.size).reshape(a.shape) + base
+                spot[k, s] = idx
+                Q.append(np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4))
+                base += a.size
+        for k in range(3):
+            i, j = (k + 1) % 3, (k + 2) % 3
+            for s in (-1, 1):
+                for c in (-1, 1):
+                    # The edge along axis k, between the sides across i and across j.
+                    one, two = spot[i, s][-1 if c > 0 else 0, :], spot[j, c][:, -1 if s > 0 else 0]
+                    Q.append(np.stack([one[:-1], two[:-1], two[1:], one[1:]], 1))
+        for a in (-1, 1):
+            for c in (-1, 1):
+                for s in (-1, 1):
+                    at = lambda v: -1 if v > 0 else 0
+                    t = [spot[0, a][at(c), at(s)], spot[1, c][at(s), at(a)], spot[2, s][at(a), at(c)]]
+                    Q.append(np.array([[*t, t[2]]]))
         P, N = np.concatenate(P), np.concatenate(N)
         if taper:
             P[:, 0] *= 1 + taper * P[:, 1]
@@ -181,61 +184,14 @@ class Build:
                         weight = np.abs(1 - a - f[:, 0]) * np.abs(1 - b_ - f[:, 1]) * np.abs(1 - c - f[:, 2])
                         P += weight[:, None] * off[a, b_, c]
         if bend:
+            # Bend a second time from a step along the normal, to turn the normals too.
+            ahead = bend(P + N * 1e-3)
             P = bend(P)
+            N = ahead - P
+            N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
         if spin is not None:
             P, N = P @ spin.T, N @ spin.T
-        self.add(P + (x, y, z), N, np.concatenate(U), np.concatenate(Q), material, np.concatenate(T) * rng.uniform(1 - tone, 1 + tone))
-
-    def brick(self, x, y, z, size, material, r, spin, wear, taper, tone, grain):
-        """A small block: flat sides joined by beveled edges, 24 points in all."""
-        half = size / 2
-        surf = MATERIALS[material][0]
-        grain = int(np.argmax(size)) if grain is None else grain
-        shift = rng.uniform(0, 1, 3)
-        P, N, U, spot = [], [], [], {}
-        for k in range(3):
-            i, j = (k + 1) % 3, (k + 2) % 3
-            along, across = (j, i) if j == grain else (i, j)
-            for s in (-1, 1):
-                for a in (-1, 1):
-                    for c in (-1, 1):
-                        p = np.zeros(3)
-                        p[i], p[j], p[k] = a * (half[i] - r), c * (half[j] - r), s * half[k]
-                        n = np.zeros(3)
-                        n[k] = s
-                        corner = [0, 0, 0]
-                        corner[i], corner[j], corner[k] = a, c, s
-                        spot[k, tuple(corner)] = len(P)
-                        uv = np.array([p[along], p[across]]) * DENSITY[surf] + shift[[k, (k + 1) % 3]]
-                        P.append(p), N.append(n), U.append(uv[::-1] if surf in UPRIGHT else uv)
-        Q = []
-        for k in range(3):
-            i, j = (k + 1) % 3, (k + 2) % 3
-
-            def at(face, a, c, s):
-                corner = [0, 0, 0]
-                corner[i], corner[j], corner[k] = a, c, s
-                return spot[face, tuple(corner)]
-
-            for s in (-1, 1):
-                Q.append([at(k, -1, -1, s), at(k, 1, -1, s), at(k, 1, 1, s), at(k, -1, 1, s)])
-                for c in (-1, 1):
-                    # The edge along axis k between the two sides that meet there.
-                    Q.append([at(i, s, c, -1), at(j, s, c, -1), at(j, s, c, 1), at(i, s, c, 1)])
-        for a in (-1, 1):
-            for c in (-1, 1):
-                for s in (-1, 1):
-                    t = [spot[f, (a, c, s)] for f in range(3)]
-                    Q.append([*t, t[2]])
-        P, N = np.array(P), np.array(N)
-        if taper:
-            P[:, 0] *= 1 + taper * P[:, 1]
-        if wear:
-            for corner in {c for _, c in spot}:
-                P[[spot[f, corner] for f in range(3)]] += rng.uniform(-wear, wear, 3)
-        if spin is not None:
-            P, N = P @ spin.T, N @ spin.T
-        self.add(P + (x, y, z), N, U, Q, material, rng.uniform(1 - tone, 1 + tone))
+        self.add(P + (x, y, z), N, np.concatenate(U), np.concatenate(Q), material, rng.uniform(1 - tone, 1 + tone))
 
     def beam(self, p, q, w, d, material, **more):
         """A block from one point to another. W is across and d is depth."""
@@ -533,6 +489,16 @@ class Build:
             M.append(np.full(len(q), names.index(mat)))
             count += len(p)
         V, N, UV, F, M, T = map(np.concatenate, (V, N, UV, F, M, T))
+        # Neighboring rows of a turned shape repeat their points. Keep one of each.
+        kind = np.empty(count, int)
+        for f, m in zip(F, M):
+            kind[f] = m
+        key = np.round(np.column_stack([V * 5000, N * 60, UV * 20000, T * 500, kind])).astype(np.int64)
+        _, first, group = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        order = np.argsort(first)
+        place = np.empty(len(first), int)
+        place[order] = np.arange(len(first))
+        V, N, UV, T, F = V[first[order]], N[first[order]], UV[first[order]], T[first[order]], place[group.ravel()][F]
         # Faces of no area come from poles and from fans.
         a, b, c, d = (V[F[:, k]] for k in range(4))
         area = np.linalg.norm(np.cross(b - a, c - a), axis=1) + np.linalg.norm(np.cross(c - a, d - a), axis=1)
@@ -597,10 +563,16 @@ class Build:
                     o = p[i] + way[i] * 0.004
                     if tree.ray_cast(o.tolist(), way[i].tolist(), float(far[i]) - 0.01)[2] is None:
                         seen[i] = True
-        # Keep the neighbors too, so that no hole opens at an outline.
+        # Keep faces surrounded by visible ones too, so that no hole opens at an outline.
+        # The few points tested on a large face prove less, so it needs one neighbor.
         touched = np.zeros(len(V), bool)
         touched[F[seen]] = True
-        seen |= touched[F].any(1)
+        a, b, c, d = (V[F[:, k]] for k in range(4))
+        large = np.linalg.norm(np.cross(c - a, d - b), axis=1) / 2 > 0.1
+        seen |= np.where(large, touched[F].any(1), touched[F].all(1))
+        # Land is cheap, and a hole in it shows the sky.
+        land = [n in ("meadow", "turf", "moss", "peak", "soot", "cobbles") for n in self.data[6]]
+        seen |= np.array(land)[self.data[4]]
         print(f"{self.name}: kept {seen.sum()} of {len(F)} faces")
         self.rebuild(seen)
 
@@ -756,7 +728,7 @@ def finish(build, light_, gain=1.0):
     value = mean[group] * T[loops][:, None] * gain
     print(f"{build.name}: light mean {value.mean():.3f}, 95% {np.percentile(value, 95):.3f}, max {value.max():.2f}")
     # Few levels compress well, and the painted surfaces hide the steps.
-    code = np.round(np.sqrt(np.clip(value / RANGE, 0, 1)) * 85) / 85
+    code = np.round(np.sqrt(np.clip(value / RANGE, 0, 1)) * 52) / 52
     mesh.color_attributes["Light"].data.foreach_set("color", code.astype(np.float32).ravel())
 
 

@@ -36,6 +36,8 @@ const merchant = {
 }
 // Craft stations by profession, and the professions taught in each hall.
 const stations = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar', 'Rack']
+// How high above each station its crystal floats.
+const heights = [1.3, 1.3, 1.5, 1.62, 1.55, 1.36, 1.72]
 const halls = { trainers: [0, 1, 2, 6], masters: [3, 4, 5] }
 // One vaulted room serves both wings. The window sets them apart.
 const wings = {
@@ -60,7 +62,7 @@ function station(j, root, rank = 0) {
   place(stations[j], 0, 0, 0, 1, root)
   if (j !== 5 && rank < 2) return
   const size = j === 5 ? 1 : 0.42,
-    y = j === 5 ? 1.36 : 1.72
+    y = heights[j]
   const crystal = piece('Crystal', 0, y, 0, size, root)
   glow(root, 0, y, 0, 1.3 * size, 1.3 * size, 0x8a5cff, 0.34)
   updates.push((t) => {

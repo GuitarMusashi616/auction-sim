@@ -75,12 +75,12 @@ for x0, x1 in ((-9.5, -0.95), (1.55, 9.5)):
 for x in (-0.95, 1.55):
     b.block(x, 0.5, -3.6, 0.42, 1.06, 0.5, "warm", bevel=0.04, wear=0.02, seg=0.3)
     b.block(x, 1.09, -3.6, 0.54, 0.13, 0.62, "stone", bevel=0.04, wear=0.02)
-for i in range(120):
+for i in range(95):
     s = rng.choice([-1, 1])
     x = float(rng.uniform(1.7, 9) * s) if i % 3 else float(rng.uniform(5.2, 8) * s)
     z = -3.3 + float(abs(rng.normal(0, 0.14))) if i % 3 else float(rng.uniform(-3, 3))
     b.grass(x, 0, z, float(rng.uniform(0.14, 0.3)), 6)
-for i in range(110):
+for i in range(70):
     x, z = float(rng.uniform(-10, 10)), float(rng.uniform(-10, -4.1))
     if abs(x - 0.9) > 1.3:
         b.grass(x, float(rise(np.array(x), np.array(z))), z, float(rng.uniform(0.22, 0.42)), 5)
