@@ -125,7 +125,7 @@ def hound(name):
                 mid = knuckle * 0.5 + (z + [off * 1.25, far, 0]) * 0.5 + [0, 0, 0.03]
                 c.limb([knuckle, mid, z + [off * 1.25, far, 0.006]], [0.0145, 0.013, 0.0125], k=0.006)
     v, f = c.mesh(1, 1)
-    p = Part("bones", v, f, 8800, reach=0.01)
+    p = Part("bones", v, f, 8550, reach=0.01)
     p.push(0.0016 * noise(p.v, 45, 3, 2) - 0.0022 * (np.abs(noise(p.v, 13, 5)) < 0.018))
     scorched_bone(p, 2, 0.1).wash(1.2, 0.55, 0.25, 0.4)
     trunk = {b: 0.0 for b in ("loin", "chest", "rump", "neck0", "neck1", "tail0", "tail1", "tail2")}
@@ -735,7 +735,7 @@ def acolyte(name):
     hump = 0.075 * spot(loose, (0.02, 0.17, 1.38), 0.15) + 0.03 * spot(loose, (-0.08, 0.17, 1.3), 0.08)
     loose = loose + normals(loose, f) * hump[:, None]
     field = np.min([v[:, 2] - 1.06, 1.51 - v[:, 2], np.where(v[:, 2] < 1.25, 0.24 - np.abs(v[:, 0]), 0.29 - np.abs(v[:, 0])), 0.4 * (v[:, 1] + 0.105 + 0.6 * np.maximum(1.47 - v[:, 2], 0))], 0)
-    top = shell("top", loose, f, field, 0.004, 2000, lambda x: 0.005 * noise(x, (12, 12, 5), 5, 2) + 0.0025 * noise(x, 30, 7), skin=skin_, reach=0.025)
+    top = shell("top", loose, f, field, 0.004, 1350, lambda x: 0.005 * noise(x, (12, 12, 5), 5, 2) + 0.0025 * noise(x, 30, 7), skin=skin_, reach=0.025)
     parts.append(wool(top, 5).wash(1.18, 0.55, 0))
     for s, k in (("l", 1), ("r", -1)):
         m = A([k, 1, 1])

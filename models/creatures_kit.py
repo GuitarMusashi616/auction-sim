@@ -2056,7 +2056,7 @@ def crumple(stance, k, hip, extra=None, last=None, lean=0):
 
 
 # Black glass ---------------------------------------------------------------
-def glass(p, seed=0, tone="12141a", smoke="3a414d", rim="8f9dab", ripples=1.0):
+def glass(p, seed=0, tone="1d2129", smoke="566172", rim="a9b7c4", ripples=1.0):
     """Obsidian: nearly black, with the shell-shaped ripples of a fresh break and
     thin edges where the light comes through."""
     rng = np.random.default_rng(seed + 1000)
@@ -2075,9 +2075,9 @@ def glass(p, seed=0, tone="12141a", smoke="3a414d", rim="8f9dab", ripples=1.0):
     p.push(ripples * 0.0011 * span**0.5 * wave * calm)
     p.fill(tone, 0.14, 0, 0.2, 0.0, 5, 0.9)
     p.tint(smoke, ramp(face, -0.15, 0.4) * 0.8)
-    p.tint("4b413d", ramp(-face, 0.12, 0.4) * 0.35)
+    p.tint("5e514b", ramp(-face, 0.12, 0.4) * 0.35)
     # Light gathers toward the thin tip of a face.
-    p.tint("5a6675", ramp(p.v[:, 2] - p.v[:, 2].min(), 0.35 * span, 1.0 * span) * ramp(face, 0.0, 0.4) * 0.45)
+    p.tint("76859a", ramp(p.v[:, 2] - p.v[:, 2].min(), 0.35 * span, 1.0 * span) * ramp(face, 0.0, 0.4) * 0.45)
     p.tint(rim, ramp(edge, 0.5, 1.2) * 0.65)
     chips = ramp(edge, 0.4, 0.9) * ramp(noise(p.v, 9 / span, seed + 3, 2), 0.05, 0.3)
     p.surf[:, 0] = np.clip(0.13 + 0.09 * ramp(-face, -0.1, 0.3) + 0.3 * chips, 0.05, 1)

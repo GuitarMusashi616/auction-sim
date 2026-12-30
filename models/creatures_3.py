@@ -572,7 +572,7 @@ def witch(name):
     reach = np.abs(v[:, 0])
     show = (v[:, 2] > 1.36) & (reach < 0.2) | (reach > 0.3) & (v[:, 2] < 1.2) & (v[:, 2] > 0.6) | (v[:, 2] < 0.32)
     bv, bf = keep(v, f, show)
-    p = Part("skin", bv, bf, 5200, skin=skin_[show], reach=0.012)
+    p = Part("skin", bv, bf, 4300, skin=skin_[show], reach=0.012)
     p.detail = 1.55
     face = lambda x, y, z: spot(p.v, A([x, y, z]) * S, 0.02 * S)
     for k in (1, -1):
@@ -614,10 +614,10 @@ def witch(name):
     fold = lambda x: 0.004 * noise(x, (13, 13, 5), 3, 2) + 0.0022 * noise(x, 34, 5)
     neckline = 1.418 + 0.05 * ramp(v[:, 1], -0.05, 0.06) + 0.5 * np.maximum(reach - 0.05, 0) + 0.006 * noise(v, 22, 4)
     torso = np.min([neckline - v[:, 2], v[:, 2] - 1.0, 0.36 - reach, np.where(v[:, 2] < 1.2, 0.24 - reach, 1)], 0)
-    shift = shell("shift", v, f, torso, 0.008, 1300, fold, skin=skin_)
+    shift = shell("shift", v, f, torso, 0.008, 1000, fold, skin=skin_)
     linen(shift, 2).wash(1.15, 0.6, 0)
     trunk = np.min([0.178 - reach + 0.02 * (v[:, 2] - 1.2), v[:, 2] - 1.02, 1.315 + 0.3 * np.maximum(v[:, 1], 0) + 0.35 * np.abs(reach - 0.02) - v[:, 2]], 0)
-    lace = shell("bodice", v, f, trunk, 0.017, 1300, lambda x: 0.0025 * noise(x, (30, 30, 7), 6, 2), skin=skin_)
+    lace = shell("bodice", v, f, trunk, 0.017, 1100, lambda x: 0.0025 * noise(x, (30, 30, 7), 6, 2), skin=skin_)
     lace.fill("4a3029", 0.8, 0, 0.6, 0.4, 11).tint("2c1c18", ramp(noise(lace.v, 9, 7, 2), 0, 0.4) * 0.6)
     front = lace.v[:, 1] < 0
     slit = np.exp(-((lace.v[:, 0] / 0.012) ** 2)) * front
@@ -775,7 +775,7 @@ def witch(name):
         low = side + out * 0.03 + [0.012 * k, 0.012, -l * 0.5] + sway
         end = side + out * 0.045 + [0.01 * k, 0.02, -l] + sway * 2.4
         w_ = rng.uniform(0.017, 0.027)
-        q = cord("lock", [root, mid_, side + out * 0.012, low, end], [w_ * 0.5, w_, w_, w_ * 0.8, 0.002], hi=10, lo=4, step=0.018, lostep=0.085, rough=0.25, ridges=4, twist=6, seed=i, flat=0.4, skin="head")
+        q = cord("lock", [root, mid_, side + out * 0.012, low, end], [w_ * 0.5, w_, w_, w_ * 0.8, 0.002], hi=10, lo=4, step=0.018, lostep=0.115, rough=0.25, ridges=4, twist=6, seed=i, flat=0.4, skin="head")
         q.fill("3a302c", 0.6, 0, 0.6, 0.3, 14).tint("6b5d54", ramp(noise(q.v, (40, 40, 5), i, 2), 0.05, 0.4) * 0.7)
         q.times(1 - 0.5 * q.crease)
         hot = ramp(q.along, 0.93, 0.985) * (i % 4 == 0)
@@ -1045,7 +1045,7 @@ def king(name):
     opening = np.abs(ang + 0.1) - (0.62 - 0.35 * ramp(hv[:, 2], 1.95, 2.2)) + 0.5 * tear
     r_arm = (hv[:, 0] < 0) * ramp(-hv[:, 2], -1.98, -1.86) * ramp(-hv[:, 0], 0.3, 0.36)
     field = np.min([opening * 0.2, 2.22 - hv[:, 2] + 0.03 * tear, hv[:, 2] - 1.45 + 0.05 * tear, np.where(hv[:, 0] > 0, 0.36 - hv[:, 0] + 0.08 * tear, 1), np.where(hv[:, 0] < -0.3, hv[:, 2] - 1.86 + 0.16 * tear, 1), 0.13 - (noise(hv, 7, 9, 2) - 0.32)], 0)
-    coat = shell("coat", hv, hf, field, 0.02, 2600, lambda x: 0.006 * noise(x, (12, 12, 4), 5, 2) + 0.003 * noise(x, 30, 7), skin=hw, reach=0.03)
+    coat = shell("coat", hv, hf, field, 0.02, 2350, lambda x: 0.006 * noise(x, (12, 12, 4), 5, 2) + 0.003 * noise(x, 30, 7), skin=hw, reach=0.03)
     brocade(coat, np.arctan2(coat.v[:, 0], -coat.v[:, 1]) * 2.6 + np.where(np.abs(coat.v[:, 0]) > 0.32, coat.v[:, 0] * 7, 0), coat.v[:, 2] * 8, 2)
     parts.append(coat.wash(1.2, 0.55, 0))
     hem_ = [e for e in ()]

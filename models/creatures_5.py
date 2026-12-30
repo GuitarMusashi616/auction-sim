@@ -761,9 +761,9 @@ def drake(name):
     fall = keyed(1, {
         0.14: dict(move=(0.03, 0.1, 0.02), loin=(-8, 5, 0), chest=(-14, 0, 6), neck0=(-26, 0, 8), neck1=(-14, 0, 8), neck2=(-10, 0, 0), head=(-20, 0, 0), jaw=(38, 0, 0), forel=(0.02, -0.02, 0.16), **loose(1), **fan(44, tip=24)),
         0.36: dict(move=(0.08, 0.06, -0.34), loin=(6, 20, 2), chest=(8, 0, 0), neck0=(16, 0, 0), neck1=(8, 0, -6), head=(4, 0, 0), jaw=(14, 0, 0), **loose(0.3), **limp, **fan(30, 10, tip=-10)),
-        0.58: dict(move=(0.2, 0.04, -0.8), loin=(0, 84, 4), chest=(-2, 0, 4), neck0=(26, 0, 14), neck1=(14, 0, 14), neck2=(0, 0, 10), head=(-6, 0, 8), jaw=(20, 0, 0), **loose(0), **limp, **fan(24, -20, tip=-20)),
-        0.68: dict(move=(0.2, 0.04, -0.77), loin=(0, 78, 4), neck0=(20, 0, 10), neck1=(10, 0, 8), **limp),
-        1: dict(move=(0.21, 0.04, -0.82), loin=(0, 88, 5), chest=(-2, 0, 5), neck0=(24, 0, 10), neck1=(12, 0, 10), neck2=(-4, 0, 8), head=(-10, 0, 8), jaw=(16, 0, 0), tail0=(4, 0, 10), **loose(0), **limp, **fan(14, -26, tip=-26)),
+        0.58: dict(move=(0.2, 0.04, -0.8), loin=(0, 84, 0), chest=(-2, 0, 0), neck0=(26, 0, 4), neck1=(14, 0, 3), neck2=(0, 0, 0), head=(-6, 0, 0), jaw=(20, 0, 0), **loose(0), **limp, **fan(24, -20, tip=-20)),
+        0.68: dict(move=(0.2, 0.04, -0.77), loin=(0, 80, 0), neck0=(20, 0, 0), neck1=(10, 0, 0), **limp),
+        1: dict(move=(0.21, 0.04, -0.82), loin=(0, 90, 0), chest=(-2, 0, 0), neck0=(24, 0, 4), neck1=(12, 0, 3), neck2=(-4, 0, 0), head=(-10, 0, 0), jaw=(16, 0, 0), tail0=(4, 0, 10), **loose(0), **limp, **fan(14, -26, tip=-26)),
     }, rest, hold=True)
     for q in parts:
         q.soft = q.soft or q.name.startswith(("glass_", "spars_")) and not q.name.endswith("head")
