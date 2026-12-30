@@ -96,3 +96,7 @@ Monsters (creatures/)
 
 Some faces start from the heads in the Human Base Meshes by Blender Studio
 (https://www.blender.org/download/demo-files/#assets), released under CC0.
+
+The people start from the realistic bodies in the same Human Base Meshes. Their
+idle, walk, run, talk and fall clips start from the Universal Animation Library
+1 and 2 by Quaternius (https://quaternius.com), released under CC0.
