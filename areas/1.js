@@ -3,7 +3,7 @@ import * as T from '../assets/engine.js'
 import { group, once, stage } from '../models.js'
 import { light, updates } from '../scene.js'
 import { spots } from '../arenas.js'
-import { atmosphere, campfire, color, flat, ground, haze, hazeCode, motes, noise, pieces, show, skin, veil } from './cavern.js'
+import { atmosphere, campfire, color, flat, ground, haze, motes, pieces, show, skin, veil } from './cavern.js'
 export const needs = ['areas/1']
 const air = haze({
   low: color(0x2c4250, 0.42),
@@ -104,9 +104,8 @@ const sky = () =>
     'burrow sky',
     () =>
       new T.ShaderMaterial({
-        uniforms: { ...air },
         vertexShader: flat,
-        fragmentShader: `varying vec2 st;varying vec3 spot;${hazeCode}
+        fragmentShader: `varying vec2 st;
 void main(){float d=length(st-.5)*2.;vec3 c=mix(vec3(.75,1.05,1.35),vec3(.2,.34,.5),smoothstep(.0,.9,d));
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>

@@ -130,7 +130,7 @@ def decimate(obj, ratio):
     return obj
 
 
-def grid(name, nx, nz, shape, uv=None, wrap=False):
+def grid(name, nx, nz, shape, uv=None):
     """A sheet of nx by nz points. Shape turns arrays u, v from 0 to 1 into points."""
     u, v = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, nz))
     p = shape(u.ravel(), v.ravel())
@@ -534,7 +534,6 @@ def cull(objs, solid=None):
         bm.from_mesh(mesh)
         bm.faces.ensure_lookup_table()
         bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(~seen)[0]], context="FACES")
-        # Keep the shading of the whole mesh along the cut.
         bm.to_mesh(mesh)
         bm.free()
         print("cull", o.name, n, "to", int(seen.sum()))
@@ -579,7 +578,6 @@ def deliver(name, objs):
 # --- camp supplies shared by the areas -----------------------------------------
 def bedroll(at, turn=0.0, seed=1):
     """A rolled blanket with two straps."""
-    a = np.linspace(0, 1, 5)
     roll = tube(
         "Roll", [(-0.38, 0.13, 0), (0, 0.125, 0.01), (0.38, 0.13, 0)], [0.13, 0.135, 0.13], 18, 0.09,
         lambda t, s, p: 1 + 0.05 * noise(p, 9, seed) + 0.03 * np.sin(t * 3 + s * 5), seed=seed,
@@ -674,8 +672,3 @@ def coil(at, radius=0.2, turns=5, thick=0.017, turn=(0, 0, 0)):
     path = np.stack([wide * np.cos(t), thick + thick * 1.6 * t / math.tau * 0.8, wide * np.sin(t)], 1)
     rope = tube("Rope", path, [thick], 6, 0.05, lambda a, s, p: 1 + 0.16 * np.abs(np.sin(a * 1.5 + s * 60)))
     return [settle(rope, at, turn)]
-
-
-def basin(objs):
-    """Bottom of a list of meshes, to check that props rest on the floor."""
-    return min(points(o)[:, 1].min() for o in objs)
