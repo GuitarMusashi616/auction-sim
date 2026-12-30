@@ -151,11 +151,14 @@ function paintCards() {
       put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
       put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
       const before = updates.length
-      const { rig: bust } = figure(outfitFor(JSON.parse(id)), { root: card })
+      const { rig: bust, height, bones } = figure(outfitFor(JSON.parse(id)), { root: card })
       updates.splice(before)
       bust.rotation.y = 0.38
-      cam.position.set(0, 1.43, 3.64)
-      cam.lookAt(0, 1.02, 0)
+      // Head and shoulders, whatever the height. Cards are small.
+      const face = bones.Head.getWorldPosition(new T.Vector3())
+      const k = 0.55 + 0.45 * (height / 1.85)
+      cam.position.set(face.x, face.y + 0.06 * k, face.z + 1.62 * k)
+      cam.lookAt(face.x, face.y - 0.03 * k, face.z)
       // Drawn at twice the size, because the canvas itself has no antialiasing.
       const size = 320 / renderer.getPixelRatio()
       renderer.setViewport(0, 0, size, size)

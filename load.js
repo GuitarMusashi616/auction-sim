@@ -9,6 +9,9 @@ const pending = new Map(),
 // once, at the top level: share('people')
 export const shared = new Set()
 export const share = (...names) => names.forEach((name) => shared.add(name))
+// Work that has to follow the arrival of a file before anyone uses it.
+const chores = new Map()
+export const prepare = (name, chore) => chores.set(name, chore)
 const address = (name) =>
   new URL('./assets/' + name + '.glb', import.meta.url).href
 export const loaded = (name) => files.get(name)
@@ -20,7 +23,8 @@ export function load(name) {
     pending.set(
       name,
       loader.loadAsync(address(name), track).then(
-        (gltf) => {
+        async (gltf) => {
+          await chores.get(name)?.(gltf)
           size[0] = size[1] ||= 1
           files.set(name, gltf)
           return gltf

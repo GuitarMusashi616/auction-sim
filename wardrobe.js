@@ -2,7 +2,7 @@
 import * as T from './assets/engine.js'
 import { auras, enchantWeapon, piece, tip } from './gear.js'
 import { goods } from './items.js'
-import { glow, group } from './models.js'
+import { glow } from './models.js'
 import { updates } from './scene.js'
 // Heroes in the order of the class table.
 const faces = ['orc', 'troll', 'elf', 'smith', 'sage', 'gnome']
@@ -30,17 +30,80 @@ function wield(socket, { weapon, weaponRune }) {
   tip(hold, weapon)
   return hold
 }
-function wear(sockets, gear) {
-  const { head, back, trinket, wrist, armorRune, wristRune } = gear
-  if (head) piece(head, sockets.head)
+// Helmets with a closed face.
+const visors = [3]
+// Cloaks hang from the shoulders past the hips, whatever the back does, and spread on
+// the floor when their wearer sits or lies.
+const from = new T.Vector3(),
+  to = new T.Vector3(),
+  ahead = new T.Vector3(),
+  side = new T.Vector3(),
+  turn = new T.Quaternion(),
+  frame = new T.Matrix4()
+function hang(hold, { rig, sockets, bones }) {
+  // Its reach below the shoulders in meters.
+  hold.updateWorldMatrix(true, true)
+  const box = new T.Box3().setFromObject(hold.children[0])
+  const reach = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 0.86
+  let drawn,
+    length = 1
+  const sway = (t) => {
+    sockets.back.updateWorldMatrix(true, false)
+    sockets.back.getWorldPosition(from)
+    ahead.setFromMatrixColumn(sockets.back.matrixWorld, 2).normalize()
+    if (ahead.y < 0.5)
+      // The model already falls away from the back.
+      to.set(0, 0, -0.02).transformDirection(rig.matrixWorld).multiplyScalar(0.03).setY(-1)
+    // Someone on the floor lies on it.
+    else bones.pelvis.getWorldPosition(to).sub(from)
+    to.normalize()
+    // Down to the ground and no further.
+    const floor = rig.getWorldPosition(side).y + 0.04
+    // Broad people are not as tall, and cloth gathers when they sit.
+    const room = (from.y - floor) / reach
+    length += (Math.min(1, Math.max(0.5, room * 1.04)) - length) * (drawn ? 0.18 : 1)
+    hold.scale.y = length
+    const deepest = -room / length
+    if (to.y < deepest) {
+      const flat = Math.hypot(to.x, to.z) || 1e-3
+      const rest = Math.sqrt(Math.max(0, 1 - deepest * deepest))
+      to.set((to.x / flat) * rest, deepest, (to.z / flat) * rest)
+    }
+    to.negate()
+    side.crossVectors(to, ahead).normalize()
+    ahead.crossVectors(side, to)
+    turn.setFromRotationMatrix(frame.makeBasis(side, to, ahead))
+    sockets.back.getWorldQuaternion(hold.quaternion).invert()
+    turn.premultiply(hold.quaternion)
+    // Cloth follows a moment later and stirs a little.
+    drawn = drawn ? drawn.slerp(turn, 0.18) : turn.clone()
+    hold.quaternion.copy(drawn)
+    hold.rotateX(0.018 * Math.sin(t * 1.3))
+    hold.rotateZ(0.012 * Math.sin(t * 0.9))
+  }
+  sway(0)
+  updates.push(sway)
+}
+// Sleeves and vambraces below a bracer are thicker than a bare arm.
+const girth = { cloth: 1.42, plate: 1.24, leather: 1.12, mail: 1.12 }
+function wear(person, gear) {
+  const { sockets } = person
+  const { head, back, trinket, wrist, armor, armorRune, wristRune } = gear
+  if (head) {
+    const hold = piece(head, sockets.head),
+      { kind, rank } = goods[head]
+    if (kind === 'hood' || kind === 'helm') person.hideHair()
+    if (kind === 'cap') {
+      hold?.position.set(0, 0.03, 0)
+      person.hideHair(0.05)
+    }
+    if (kind === 'helm' && visors.includes(rank)) person.hideBeard(-0.13)
+  }
   if (back) {
     const hold = piece(back, sockets.back)
-    // Cloth stirs a little.
-    if (hold && goods[back].kind === 'cloak')
-      updates.push((t) => {
-        hold.rotation.x = 0.02 + 0.018 * Math.sin(t * 1.3)
-        hold.rotation.z = 0.01 * Math.sin(t * 0.9)
-      })
+    if (hold && goods[back].kind === 'cloak') hang(hold, person)
+    // Packs lie against the back.
+    else hold?.position.set(0, 0, 0.05)
   }
   const charm = trinket && piece(trinket, sockets.belt)
   if (charm) {
@@ -48,7 +111,11 @@ function wear(sockets, gear) {
     charm.scale.setScalar(0.75)
   }
   for (const socket of [sockets.wrist_r, sockets.wrist_l]) {
-    if (wrist) piece(wrist, socket)
+    const hold = wrist && piece(wrist, socket)
+    if (hold) {
+      const wide = girth[goods[armor]?.type] || 1
+      hold.scale.set(wide, 1, wide)
+    }
     if (wristRune) glow(socket, 0, 0, 0.07, 0.17, 0.17, 0xa4c8ff, 0.35)
   }
   if (armorRune) glow(sockets.chest, 0, 0, 0.05, 0.22, 0.22, 0xffc65c, 0.35)
@@ -56,36 +123,6 @@ function wear(sockets, gear) {
 // Attaches everything a hero wears to the sockets listed in VISUALS.md. Returns the
 // weapon, whose node named tip marks where spells and shots start.
 export function dress(person, gear) {
-  const sockets = person.sockets || improvise(person)
-  if (gear.head && goods[gear.head].kind !== 'goggles') person.hideHair?.(true)
-  wear(sockets, gear)
-  return gear.weapon && wield(sockets.hand_r, gear)
+  wear(person, gear)
+  return gear.weapon && wield(person.grasp, gear)
 }
-// Sockets for the first generation of characters, whose heads are twice as large.
-function improvise({ torso, skull, arms }) {
-  const forearm = (arm) => {
-    const lower = group(0.07, -0.404, 0.215, 1.95, arm)
-    lower.quaternion.setFromUnitVectors(
-      new T.Vector3(0, 1, 0),
-      new T.Vector3(0.042, 0.12, -0.157).normalize(),
-    )
-    return lower
-  }
-  return {
-    head: group(0, 0.265, 0.015, 1.86, skull),
-    back: group(0, 1.29, -0.12, 1.38, torso),
-    belt: group(0.23, 0.9, 0.2, 1.1, torso),
-    chest: group(0, 1.27, 0.24, 1.6, torso),
-    wrist_r: forearm(arms[0]),
-    wrist_l: forearm(arms[1]),
-  }
-}
-export const accessories = (gear, torso, skull, arms) =>
-  wear(improvise({ torso, skull, arms }), gear)
-export function weapon(arm, gear) {
-  const socket = group(0.02, -0.517, 0.416, 1, arm)
-  wield(socket, gear)
-  return socket
-}
-// Barrels and bows stay level, everything else leans forward.
-export const level = (tool) => ['bow', 'gun'].includes(goods[tool]?.type)

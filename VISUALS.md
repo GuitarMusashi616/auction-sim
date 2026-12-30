@@ -36,7 +36,7 @@ Hand-painted realism with heroic proportions, closest to a modern World of Warcr
 
 **Clips.** `actor.js` lists every clip with its length and its moment of contact. Deliver clips at exactly those lengths, because the fight schedules hits by them. Loops must start and end on the same pose. `fall` holds its last frame, lying down.
 
-**People** (`figures.js`). `figure(def, { x, y, z, size, phase, root })` returns `{ rig, height, play, settle, sockets }`. The definition is `[face, outfit, dye, tool, gear, finish]` from `outfitFor` in `wardrobe.js` or from the list in `halls.js`. `rig` is a group with the feet at its origin, facing +Z. `play` and `settle` come from `animate`. A person of size 1 stands 1.85 m tall, dwarves 1.45, gnomes 1.15, orcs and trolls 2.05.
+**People** (`figures.js`). `figure(def, { x, y, z, size, phase, root })` returns `{ rig, height, play, settle, mixer, sockets, grasp, parts, bones, hideHair, hideBeard }`. `grasp` is the socket of the hand that holds the weapon, the left one for bows. `hideHair()` hides all hair and `hideHair(y)` only what lies above y in the head socket. `hideBeard(y)` does the same for beard and brows. The definition is `[face, outfit, dye, tool, gear, finish]` from `outfitFor` in `wardrobe.js` or from the list in `halls.js`. `rig` is a group with the feet at its origin, facing +Z. `play` and `settle` come from `animate`. A person of size 1 stands 1.85 m tall, dwarves 1.45, gnomes 1.15, orcs and trolls 2.05.
 
 **Sockets.** Empty nodes on the skeleton, each a place to attach gear:
 

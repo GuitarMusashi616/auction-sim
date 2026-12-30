@@ -59,5 +59,8 @@ export function animate(root, animations, base = 'idle', phase = 0) {
     resting.name = name
     play(name)
   }
-  return { play, settle, mixer }
+  // Current is the clip on screen, which differs from the last one asked for once
+  // that has finished.
+  const current = () => now?.getClip().name
+  return { play, settle, mixer, current }
 }

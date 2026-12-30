@@ -42,7 +42,7 @@ function stand(made, { home, face, size }) {
 }
 function socket(u, up) {
   // Without a skeleton, the weapon hangs from the first arm.
-  const s = u.sockets?.hand_r || u.arms?.[0].children.find((o) => o.isGroup && o.position.z > 0.4)
+  const s = u.grasp || u.arms?.[0].children.find((o) => o.isGroup && o.position.z > 0.4)
   if (!s) return
   s.updateWorldMatrix(true, false)
   return s.localToWorld(V(0, up, 0))
