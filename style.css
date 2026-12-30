@@ -27,6 +27,14 @@ body {
   display: block;
   touch-action: none;
 }
+#veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  background: #9fe8ff;
+}
 body:before {
   content: '';
   pointer-events: none;
