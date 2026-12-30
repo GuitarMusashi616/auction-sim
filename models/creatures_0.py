@@ -329,11 +329,11 @@ def make_hound():
     c = Sculpt((-0.36 * s, -0.75 * s, 0.7 * s), (0.36 * s, 0.75 * s, 1.75 * s), 0.0052)
     g = np.random.default_rng(8)
     spots = []
-    for i in range(46):
+    for i in range(80):
         t = g.uniform(0, 1)
         py = -0.42 + 0.92 * t
         px = g.normal(0, 0.075 + 0.03 * (t < 0.5))
-        if all((px - q[0]) ** 2 + (py - q[1]) ** 2 > 0.0062 for q in spots):
+        if all((px - q[0]) ** 2 + (py - q[1]) ** 2 > 0.0044 for q in spots):
             spots.append((px, py))
     for px, py in spots:
         p0 = V((px, py)) * s
@@ -345,7 +345,7 @@ def make_hound():
         root = V((*p0, zs[hit[0]]))
         L = (0.05 + 0.2 * np.exp(-(((py + 0.2) / 0.2) ** 2)) + 0.05 * np.exp(-(((py - 0.35) / 0.12) ** 2))) * g.uniform(0.7, 1.15) * np.exp(-((px / 0.16) ** 2)) * s
         lean = V((px * 1.6, 0.42 + 0.25 * g.random(), 1.0))
-        column(c, root - lean * 0.07 * s, root + lean * L, g.uniform(0.034, 0.05) * s, spin=g.uniform(0, 1))
+        column(c, root - lean * 0.07 * s, root + lean * L, g.uniform(0.026, 0.041) * s, spin=g.uniform(0, 1))
     cs = c.mesh()
     P = cs.P.copy()
     d = a.sample(P) / s
@@ -356,7 +356,7 @@ def make_hound():
     cs.fill("4a4443", 0.8).shade((0.75 + 0.5 * ident + 0.3 * grit)[:, None])
     c_ = cs.bend(3)
     cs.tint("a69c93", np.clip(c_, 0, 1) * 0.7 + step(cs.N[:, 2], 0.6, 0.9) * 0.45).tint("120e0e", np.clip(-c_, 0, 1) * 0.6)
-    heat(cs, step(d, 0.035, 0.0) * (0.62 + 0.3 * grit))
+    heat(cs, step(d, 0.02, 0.0) * (0.62 + 0.3 * grit))
     cs.finish(top=0.2, ground=0, edge=0.2)
     beast.part(cs, 2300, base=plain, bones=["pelvis", "loin", "waist", "chest", "neck", "neck2"], rule=stiff(4), reach=0.02, soften=1, hide=lambda Q: a.sample(Q) < -0.02)
 
@@ -399,7 +399,7 @@ def hound_head(beast, b, s, hunch):
     eye = hs.near([(0.056, -0.112, 0.034)], 0.03, 0.016, m=True)
     crust(hs, 24, np.clip(mouth + eye * 0.5 + step(z, -0.05, -0.11) * 0.6 + 0.25 * noise(P, 12, 2), 0, 1), 0.007, 0.16, 7, None, "3a3230", "968b82")
     # The throat is a furnace, and it drools.
-    heat(hs, mouth * step(y, -0.19, -0.05) * (0.72 + 0.3 * noise(P, 40, 2)))
+    heat(hs, mouth * step(y, -0.19, -0.05) * (0.62 + 0.3 * noise(P, 40, 2)))
     hs.finish(top=0.22, ground=0, edge=0.3, light="a69c93")
     S = 1.42 * s
     at, M = V(pack.HEAD["at"]) * s + (0, 0.0, 0.7 * hunch), np.array(turn(7, 0, 0))
@@ -515,7 +515,7 @@ def make_guard():
     # Things the slag swallowed: a sword, a wheel, a length of chain.
     ps = p.mesh()
     edge_ = a.sample(ps.P)
-    slag_paint(ps, step(edge_, 0.022, 0.004) * 0.8, 3)
+    slag_paint(ps, step(edge_, 0.02, 0.006) * 0.3, 3)
     ps.finish(top=0.2, ground=0.2, span=0.6, edge=0.2)
     beast.part(ps, 5200, base=plain, split="plates", bones=[x for x in b if x not in ("head", "fingersL", "fingersR")], rule=stiff(), reach=0.03, hide=lambda Q: a.sample(Q) < -0.012)
 
@@ -656,7 +656,7 @@ def guard_motion(rig, body, s=1.0):
     })
     hurt(m, s, 0.7)
     dodge(m, s, 0.18)
-    fall(m, s, 0.9, 0.38, lean=8)
+    fall(m, s, 0.9, 0.38, lean=8, lay={"handR": (72, 0, 0), "lowerL": (0, 0, -80)})
     return m
 
 
@@ -836,7 +836,7 @@ def make_lord():
     beast.part(rs, 1500, bone="handR", reach=0.015, soften=1)
     # The fire he holds, built upright and laid out of the palm, which faces inward.
     hand_fire(beast, b)
-    return beast.build(1536)
+    return beast.build(1280)
 
 
 def lord_rock(j):
@@ -1018,7 +1018,7 @@ def lord_motion(rig, body, s=1.0):
     b = lord_bones()
     loose = {"beard1": (240, 18), "beard2": (130, 13), "fire1": (420, 26), "fire2": (200, 18), "fire3": (110, 13)}
     for i in range(3):
-        loose.update({f"cloak{i}0": (150, 17), f"cloak{i}1": (90, 13), f"cloak{i}2": (60, 11), f"cloak{i}3": (45, 9.5)})
+        loose.update({f"cloak{i}0": (300, 26, 0.35), f"cloak{i}1": (240, 23, 0.6), f"cloak{i}2": (200, 20, 0.7), f"cloak{i}3": (170, 18, 0.7)})
     m = Motion(rig, body, b, LIMBS, loose=loose, stance={
         "root": k(0, 0.02, -0.07), "spine": (3, 0, 0), "chest": (2, 0, 6), "neck": (6, 0, -2), "head": (2, 0, -4),
         "upperL": (-30, -14, 0), "lowerL": (-68, 0, 0), "handL": (-8, 84, 0), "upperR": (6, 18, 0), "lowerR": (-26, 0, 0), "handR": (30, 0, 0), "footL": k(0.05, -0.15, 0), "footR": k(-0.06, 0.12, 0),
@@ -1038,7 +1038,7 @@ def lord_motion(rig, body, s=1.0):
         "root_r": [(0.24, (-7, 0, -20)), (0.45, (9, 0, 14)), (0.58, (11, 0, 18))], "spine": [(0.24, (-9, 0, -12)), (0.45, (13, 0, 10)), (0.6, (15, 0, 12))], "chest": [(0.24, (-10, 0, -20)), (0.44, (13, 0, 18)), (0.6, (14, 0, 24))],
         "neck": [(0.45, (-8, 0, -8))], "head": [(0.24, (8, 0, 24)), (0.45, (-10, 0, -14)), (0.6, (-10, 0, -20))], "jaw": [(0.3, (4, 0, 0)), (0.44, (16, 0, 0)), (0.62, (10, 0, 0))],
         "upperR": [(0.13, (20, 16, 0)), (0.27, (-120, 30, 0)), (0.35, (-134, 22, 0)), (0.45, (-74, -8, 0)), (0.57, (-34, -14, 0)), (0.74, (0, 0, 0))],
-        "lowerR": [(0.24, (-34, 0, 0)), (0.35, (-44, 0, 0)), (0.45, (12, 0, 0)), (0.58, (14, 0, 0))], "handR": [(0.27, (-34, 0, 0)), (0.36, (-36, 0, 0)), (0.45, (0, 0, 0)), (0.6, (-22, 0, 0))],
+        "lowerR": [(0.24, (-34, 0, 0)), (0.35, (-44, 0, 0)), (0.45, (12, 0, 0)), (0.58, (14, 0, 0))], "handR": [(0.27, (-34, 0, 0)), (0.36, (-36, 0, 0)), (0.45, (30, 0, 0)), (0.6, (4, 0, 0))],
         "upperL": [(0.24, (-20, -6, 0)), (0.45, (40, -26, 0)), (0.6, (42, -28, 0))],
         "footR": [(0.22, (0, 0, 0)), (0.33, k(0, -0.24, 0.15)), (0.43, k(0, -0.44, 0)), (0.62, k(0, -0.44, 0)), (0.76, k(0, -0.18, 0.08)), (0.88, (0, 0, 0))],
     })
@@ -1059,7 +1059,7 @@ def lord_motion(rig, body, s=1.0):
     hurt(m, s, 0.55, burn)
     dodge(m, s, 0.24, burn)
     dim = {q: [(0.3, (0, 0, 0)), (0.8, (-0.6, -0.6, -0.6)), (1.0, (-0.75, -0.75, -0.75))] for q in ("s:fire1", "s:fire2", "s:fire3")}
-    fall(m, s, 1.3, 0.34, {**burn, **dim})
+    fall(m, s, 1.3, 0.34, {**burn, **dim}, lay={"handR": (72, 0, 0), "handL": (0, 70, 0)})
     return m
 
 
@@ -1073,6 +1073,8 @@ if __name__ == "__main__":
             return
         rig, body = cached(name, make, source_of(make, *extra) + kit)
         m = motion(rig, body)
+        # He towers over the party.
+        rig.scale = (1.06,) * 3 if name == "lord" else (1, 1, 1)
         rigs.append(rig)
         tall, head, near = size
         views(m, name, tall, head, near)
@@ -1084,4 +1086,4 @@ if __name__ == "__main__":
     monster("lord", make_lord, lord_motion, (3.0, (0, -0.25, 2.3), 1.3), 40, lord_bones, lord_rock, lord_head, lord_cloth, hand_fire, Resample, repr(LORD))
     tick("pictures")
     if not ONLY:
-        publish("creatures/0", rigs, os.path.join(OUT, "creatures", "0.glb"))
+        publish("creatures/0", rigs, os.path.join(OUT, "creatures", "0.glb"), 0.78)
