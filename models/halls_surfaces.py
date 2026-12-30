@@ -15,7 +15,7 @@ reset()
 # Name: source, brush size, how much of the photo's color stays, contrast, ridge
 # highlights, size of the color map, relief. Normal maps are half as large.
 SURFACES = {
-    "wood": ("dark_wood", 2, 0.12, 0.95, 0.5, 1024, 1.0),
+    "wood": ("dark_wood", 2, 0.12, 0.66, 0.4, 1024, 1.0),
     "timber": ("rough_wood", 3, 0.3, 1.0, 0.75, 1024, 1.0),
     "stone": ("rock_surface", 3, 0.4, 1.1, 0.85, 1024, 1.15),
     "rock": ("dark_rock", 3, 0.3, 0.8, 0.7, 512, 1.0),

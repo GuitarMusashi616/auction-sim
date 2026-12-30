@@ -192,3 +192,168 @@ def post(b, x, z, h, w=0.24, base=0.0, wood="oak"):
     b.block(x, base + h - 0.3, z, w * 1.22, 0.05, w * 1.22, "honey", bevel=0.018)
     b.block(x, base + h - 0.14, z, w * 1.3, 0.2, w * 1.3, wood, bevel=0.03)
     b.block(x, base + h - 0.03, z, w * 1.56, 0.06, w * 1.56, "honey", bevel=0.02)
+
+
+def masonry(b, x0, x1, y0, y1, z, depth, stones, holes=(), low=0.32, high=0.46, wear=0.01, spin=None, wide=(0.5, 0.95)):
+    """Coursed stone. A hole takes the bottom and top of a course and returns the span
+    of x that it needs, or None."""
+    y = y0
+    while y < y1 - 0.02:
+        h = min(float(rng.uniform(low, high)), y1 - y)
+        if y1 - y - h < 0.12:
+            h = y1 - y
+        spans = [(x0, x1)]
+        for hole in holes:
+            cut = hole(y, y + h)
+            if cut:
+                spans = [s for a, c in spans for s in ((a, min(c, cut[0])), (max(a, cut[1]), c)) if s[1] - s[0] > 0.03]
+        for a, c in spans:
+            x = a
+            while x < c - 0.01:
+                w = float(rng.uniform(*wide))
+                if c - x - w < 0.22:
+                    w = c - x
+                with b.at(spin=spin) if spin is not None else b.at():
+                    b.block(x + w / 2, y + h / 2, z + rng.uniform(-0.012, 0.012), w - 0.012, h - 0.012, depth, str(rng.choice(stones)), bevel=0.02, wear=wear, seg=0.5, tone=0.16)
+                x += w
+        y += h
+
+
+def round_hole(x, y, r):
+    def cut(low, high):
+        near = max(0, low - y, y - high)
+        if near >= r:
+            return None
+        w = math.sqrt(r * r - near * near)
+        return x - w, x + w
+
+    return cut
+
+
+def arch_hole(x, sill, spring, r):
+    def cut(low, high):
+        if high <= sill or low >= spring + r:
+            return None
+        w = r if low <= spring else math.sqrt(max(0, r * r - (low - spring) ** 2))
+        return x - w, x + w
+
+    return cut
+
+
+def pane(b, x, y, z, r, low, material, n=20, spin=None):
+    """An arched sheet of leaded glass. The game draws the leads from its coordinates."""
+    edge = [(-r, low), (r, low)] + [(r * math.cos(t), r * math.sin(t)) for t in np.linspace(0, math.pi, n)]
+    with b.at(x, y, z, spin=spin):
+        pts = [(0, 0, 0)] + [(px, py, 0) for px, py in edge]
+        uv = [(px + 2, py + 4) for px, py, _ in pts]
+        quads = [(0, i, i + 1, i + 1) for i in range(1, len(edge))] + [(0, len(edge), 1, 1)]
+        b.add(pts, [(0, 0, 1)] * len(pts), uv, quads, material)
+
+
+def lancet(b, x, y, z, r, tall, stones="stone", glass="daylight", spin=None):
+    """A round-headed window: splayed stone, a sill, a mullion and iron bars. Y is the
+    sill and tall the height from there to the spring of the arch."""
+    with b.at(x, y, z, spin=spin):
+        k = 0
+        for s in (-1, 1):
+            h = 0
+            while h < tall - 0.01:
+                step = min(tall - h, 0.36)
+                b.block(s * (r + (0.12 if k % 2 else 0.15)), h + step / 2, 0, 0.24 if k % 2 else 0.3, step - 0.008, 0.42, stones, bevel=0.02, wear=0.006, seg=0.6)
+                h += step
+                k += 1
+        b.arch(0, tall, 0, r, 0.27, 0.42, stones, n=11, key=0.06, keystone="pale")
+        b.block(0, -0.06, 0.06, 2 * r + 0.75, 0.13, 0.58, "pale", bevel=0.025, wear=0.006)
+        b.hoop(0, tall, -0.06, r - 0.055, [(0, -0.03), (0.06, -0.05), (0.06, 0.05), (0, 0.03)], "iron", 20)
+        for s in (-1, 1):
+            b.block(s * (r - 0.03), tall / 2, -0.06, 0.055, tall, 0.07, "iron", bevel=0.01)
+        b.block(0, (tall + r) / 2, -0.05, 0.06, tall + r, 0.08, "iron", bevel=0.014)
+        for h in np.arange(0.35, tall + 0.1, 0.62):
+            b.block(0, h, -0.045, 2 * r, 0.035, 0.05, "iron", bevel=0.008)
+        pane(b, 0, tall, -0.09, r, -tall, glass)
+
+
+def standard(b, x, y, z, w=1.15, h=2.2, material="red", seed=0.0, spin=None, rod=True):
+    """A guild banner on its pole. Y is the pole."""
+    with b.at(x, y, z, spin=spin):
+        if rod:
+            b.tube([(-w * 0.6, 0, 0), (w * 0.6, 0, 0)], 0.024, "honey", 9)
+            for k in (-1, 1):
+                b.lathe(k * w * 0.6, 0, 0, [(0.026, 0), (0.04, 0.01), (0.03, 0.03), (0.045, 0.05), (0.03, 0.085), (0.001, 0.1)], "brass", 12, spin=turn(z=-k * math.pi / 2))
+                b.tube([(k * w * 0.5, 0.02, 0), (0, 0.22, -0.02)], 0.007, "gilt", 5)
+        for i in range(7):
+            u = (i - 3) / 3 * w * 0.44
+            b.tube([(u + 0.0, 0.03 * -math.cos(t) - 0.004, 0.032 * math.sin(t)) for t in np.linspace(0, tau, 9)], 0.012, "gilt", 5, closed=True)
+        curtain(b, 0, -0.03, 0, w, h - 0.35, material, folds=3, tail=0.36, seed=seed, depth=0.026)
+        emblem(b, 0, -h * 0.42, 0.05, w * 0.27, "gilt", rays=12)
+        # A hammer under the sun.
+        b.block(0, -h * 0.42 - w * 0.5, 0.048, 0.035, w * 0.36, 0.012, "gilt", bevel=0.004)
+        b.block(0, -h * 0.42 - w * 0.36, 0.05, w * 0.24, w * 0.1, 0.016, "gilt", bevel=0.005)
+
+
+def rug(b, x, y, z, r, field="wine", inner="red"):
+    """A round woven rug with a sun in the middle."""
+    lift = [0.0]
+
+    def ring(r0, r1, material, waves=0.0, count=0):
+        lift[0] += 0.0012
+        k = lift[0]
+        f = lambda u, v: ((r0 + (r1 - r0) * v) * np.cos(u * tau), k + 0 * u, (r0 + (r1 - r0) * v) * np.sin(u * tau))
+        b.sheet(f, 56, max(1, round((r1 - r0) / 0.3)), material, (1, 1), lambda u, v: 1 + 0.07 * np.sin(u * 60 + v * 5))
+        # The weave runs straight across the whole rug.
+        p, n, _, *more = b.parts[-1]
+        weave = p[:, [0, 2]] * 2.2
+        b.parts[-1] = (p, n, (weave - np.floor(weave.min(0))) / 16, *more)
+
+    with b.at(x, y, z):
+        lift[0] = 0.011
+        ring(0.0, r, field)
+        ring(r * 0.93, r * 0.965, "gilt")
+        ring(r * 0.0, r * 0.8, inner)
+        ring(r * 0.785, r * 0.81, "gilt")
+        ring(0.0, r * 0.35, field)
+        ring(r * 0.335, r * 0.36, "gilt")
+        k = lift[0] + 0.0012
+        for i in range(24):
+            a = tau * i / 24
+            tip = r * (0.72 if i % 2 else 0.6)
+            p = [(q * math.cos(a + d), k, q * math.sin(a + d)) for q, d in ((r * 0.35, -0.085), (r * 0.35, 0.085), (tip, 0.0))]
+            b.add(p, [(0, 1, 0)] * 3, [(0, 0), (0.3, 0), (0.15, 1)], [(0, 1, 2, 2)], "gilt", rng.uniform(0.8, 1.1))
+            c = (math.cos(a) * r * 0.87, math.sin(a) * r * 0.87)
+            s = r * 0.035
+            d = [(c[0] + s * math.cos(a + t), k, c[1] + s * math.sin(a + t)) for t in (0, tau / 4, tau / 2, 3 * tau / 4)]
+            b.add(d, [(0, 1, 0)] * 4, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], [(0, 1, 2, 3)], "gilt")
+        for i in range(8):
+            a = tau * i / 8
+            p = [(q * math.cos(a + t), k, q * math.sin(a + t)) for q, t in ((r * 0.06, -0.8), (r * 0.06, 0.8), (r * 0.27, 0.0))]
+            b.add(p, [(0, 1, 0)] * 3, [(0, 0), (0.2, 0), (0.1, 0.6)], [(0, 1, 2, 2)], "gilt")
+
+
+def brazier(b, x, z, size=1.0):
+    """An iron fire bowl on three legs."""
+    with b.at(x, 0, z, scale=size):
+        b.lathe(0, 0, 0, [(0.001, 0.62), (0.06, 0.62), (0.16, 0.66), (0.25, 0.74), (0.29, 0.83), (0.31, 0.87), (0.33, 0.875), (0.33, 0.9), (0.3, 0.9), (0.27, 0.84), (0.001, 0.8)], "iron", 22)
+        for y in (0.79,):
+            b.lathe(0, y, 0, [(0.277, -0.012), (0.292, -0.008), (0.292, 0.008), (0.28, 0.012)], "brass", 22)
+        for i in range(3):
+            a = tau * i / 3 + 0.5
+            c, s = math.cos(a), math.sin(a)
+            b.tube([(0.27 * c, 0.86, 0.27 * s), (0.2 * c, 0.58, 0.2 * s), (0.13 * c, 0.36, 0.13 * s), (0.22 * c, 0.12, 0.22 * s), (0.31 * c, 0.015, 0.31 * s)], [0.02, 0.022, 0.018, 0.02, 0.028], "iron", 7, smooth=3)
+        b.tube([(0.13 * math.cos(t), 0.36, 0.13 * math.sin(t)) for t in np.linspace(0, tau, 17)], 0.012, "brass", 6, closed=True)
+        for i in range(14):
+            a, r = rng.uniform(0, tau), 0.24 * math.sqrt(rng.uniform(0, 1))
+            b.rock(r * math.cos(a), 0.87, r * math.sin(a), 0.11, 0.08, 0.1, "ember" if i % 3 else "soot", detail=2, cuts=3)
+        for i in range(3):
+            a = tau * i / 3
+            mark("fire", 0.08 * math.cos(a), 1.02 + 0.05 * (i == 0), 0.08 * math.sin(a), size=(2.3 if i else 2.8) * size)
+
+
+MATERIALS.update(
+    {
+        "daylight": ("none", "0c0d12", 0.15, 0, {"glow": 1.0, "shine": "86b4ea", "pane": 1}),
+        "dusk": ("none", "0c0d12", 0.15, 0, {"glow": 0.8, "shine": "6f9fdc", "pane": 1}),
+        "stained": ("none", "0c0d12", 0.15, 0, {"glow": 0.62, "shine": "4f9dff", "pane": 2, "tinted": 0}),
+        "stained2": ("none", "0c0d12", 0.15, 0, {"glow": 0.6, "shine": "2446b8", "pane": 2, "tinted": 1}),
+        "stained3": ("none", "0c0d12", 0.15, 0, {"glow": 1.0, "shine": "ffd08a", "pane": 2, "tinted": 2}),
+    }
+)

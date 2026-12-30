@@ -44,13 +44,13 @@ MATERIALS = {
     "brass": ("metal", "c79a52", 0.32, 1),
     "gold": ("metal", "edb950", 0.26, 1),
     "copper": ("metal", "b06a45", 0.36, 1),
-    "red": ("cloth", "8c1f22", 0.9, 0, {"side": 2}),
+    "red": ("cloth", "7c1b1e", 0.9, 0, {"side": 2}),
     "wine": ("cloth", "5e1a28", 0.9, 0, {"side": 2}),
     "blue": ("cloth", "2f4569", 0.9, 0, {"side": 2}),
     "green": ("cloth", "33594a", 0.9, 0, {"side": 2}),
     "cream": ("cloth", "cdb98f", 0.9, 0, {"side": 2}),
     "sack": ("cloth", "8f7650", 0.95, 0, {"side": 2}),
-    "gilt": ("cloth", "c9963f", 0.55, 0.35, {"side": 2}),
+    "gilt": ("cloth", "b38538", 0.55, 0.35, {"side": 2}),
     "hide": ("leather", "7a4526", 0.7, 0),
     "tan": ("leather", "b27a48", 0.75, 0, {"side": 2}),
     "maroon": ("leather", "6b2323", 0.6, 0),
@@ -78,9 +78,11 @@ def turn(x=0.0, y=0.0, z=0.0):
 class Build:
     """Collects shapes for one exported object."""
 
-    def __init__(self, name):
+    def __init__(self, name, roof=False):
+        """A roof lets the sun through, in the game and in the bake."""
         global current
         current = self
+        self.roof = roof
         self.name = name
         self.markers = []
         self.parts = []
@@ -319,8 +321,9 @@ class Build:
                 base += n + 1
         self.add(np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(Q), material, rng.uniform(1 - tone, 1 + tone))
 
-    def sheet(self, shape, nu, nv, material, size=(1, 1), tint=None, flip=False):
-        """A surface from shape(u, v) with u and v from 0 to 1. Used for cloth and land."""
+    def sheet(self, shape, nu, nv, material, size=(1, 1), tint=None, flip=None):
+        """A surface from shape(u, v) with u and v from 0 to 1. Used for cloth and land. It
+        faces up or toward the camera unless flip says which way to turn it."""
         u, v = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1), indexing="ij")
         f = lambda a, b: np.stack(np.broadcast_arrays(*shape(a, b)), -1).astype(float)
         p, e = f(u, v), 1e-3
@@ -328,6 +331,8 @@ class Build:
         n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-12
         idx = np.arange(u.size).reshape(u.shape)
         q = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
+        if flip is None:
+            flip = n.reshape(-1, 3).mean(0) @ (0, 0.6, 1) < 0
         if flip:
             n, q = -n, q[:, ::-1]
         dense = DENSITY[MATERIALS[material][0]]
@@ -504,6 +509,7 @@ class Build:
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         self.obj = obj
+        obj["roof"] = self.roof
         return obj
 
     def cull(self, eyes):
@@ -640,6 +646,7 @@ def light(obj, ambient=("ffffff", 0.0), samples=384, beside=()):
     others = [o for o in scene.objects if o.type == "MESH" and o != obj and o.name not in beside]
     for o in others:
         o.hide_render = True
+    roofs = [o for o in scene.objects if o.get("roof") and o != obj and o.name in beside]
     groups = {}
     for live, passes in ((False, {"DIRECT", "INDIRECT"}), (True, {"INDIRECT"}), ("accent", {"DIRECT", "INDIRECT"})):
         if live and not any(l == live for _, l in lamps):
@@ -647,12 +654,14 @@ def light(obj, ambient=("ffffff", 0.0), samples=384, beside=()):
         for lamp_, l in lamps:
             lamp_.hide_render = l != live
         back.inputs[1].default_value = 0 if live else ambient[1]
+        for o in roofs:
+            o.hide_render = live is True
         select([obj])
         bpy.ops.object.bake(type="DIFFUSE", pass_filter=passes)
         out = np.empty(len(mesh.loops) * 4, np.float32)
         paint.data.foreach_get("color", out)
         groups[live] = out.reshape(-1, 4)[:, :3].copy()
-    for o in others:
+    for o in others + roofs:
         o.hide_render = False
     total = groups[False] + groups.get(True, 0)
     accent = groups["accent"].mean(1) if "accent" in groups else np.zeros(len(total))
@@ -715,3 +724,15 @@ def publish(name, builds, limit=None):
     )
     faces = sum(len(p.vertices) - 2 for b in builds for p in b.obj.data.polygons)
     print("published", name, os.path.getsize(path), "bytes", faces, "triangles")
+
+
+def complete(name, builds, eyes_, ambient, gain=1.0):
+    """Joins, culls, lights and publishes the parts of one hall."""
+    names = [b.name for b in builds]
+    for b in builds:
+        b.object()
+    for b in builds:
+        b.cull(eyes_)
+    for b in builds:
+        finish(b, light(b.obj, ambient, beside=names), gain)
+    publish(name, builds)

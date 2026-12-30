@@ -40,29 +40,39 @@ const shader = (uniforms, fragmentShader) =>
     toneMapped: false,
   })
 // Shadows spread with the distance to whatever casts them. A few samples find the
-// casters, then a spiral of samples, turned at every pixel, blurs the edge.
+// casters, then a spiral of samples, turned at every pixel, blurs the edge. Samples
+// follow the slope of the surface, or tilted cloth and roofs would shade themselves.
 function softenShadows() {
   const chunk = T.ShaderChunk.shadowmap_pars_fragment
   const from = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')
   const to = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )')
-  if (from < 0 || to < 0) return
+  const test = 'bool inFrustum = shadowCoord.x'
+  if (from < 0 || to < 0 || !chunk.includes(test)) return
   T.ShaderChunk.shadowmap_pars_fragment =
-    chunk.slice(0, from) +
+    chunk.slice(0, from).replace(
+      test,
+      `vec3 across = dFdx( shadowCoord.xyz ), down = dFdy( shadowCoord.xyz );
+      float area = across.x * down.y - across.y * down.x;
+      vec2 slope = abs( area ) < 1e-12 ? vec2( 0.0 ) : vec2( down.y * across.z - across.y * down.z, across.x * down.z - down.x * across.z ) / area;
+      slope = clamp( slope, -1.6, 1.6 );
+      ` + test,
+    ) +
     `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       float spin = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
       float reach = 0.011 * shadowRadius, nearest = 0.0, found = 0.0;
       for ( int i = 0; i < 8; i ++ ) {
         float a = float( i ) * 2.3999632 + spin;
-        vec2 at = shadowCoord.xy + sqrt( ( float( i ) + 0.5 ) / 8.0 ) * reach * vec2( cos( a ), sin( a ) );
-        float depth = unpackRGBAToDepth( texture2D( shadowMap, at ) );
-        if ( depth < shadowCoord.z ) { nearest += depth; found += 1.0; }
+        vec2 off = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * reach * vec2( cos( a ), sin( a ) );
+        float depth = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + off ) );
+        if ( depth < shadowCoord.z + min( 0.0, dot( off, slope ) ) - 0.001 ) { nearest += depth; found += 1.0; }
       }
       if ( found > 0.0 ) {
         float wide = clamp( ( shadowCoord.z - nearest / found ) * 0.12 * shadowRadius, 1.6 / shadowMapSize.x, reach );
         shadow = 0.0;
         for ( int i = 0; i < 18; i ++ ) {
           float a = float( i ) * 2.3999632 + spin;
-          shadow += texture2DCompare( shadowMap, shadowCoord.xy + sqrt( ( float( i ) + 0.5 ) / 18.0 ) * wide * vec2( cos( a ), sin( a ) ), shadowCoord.z );
+          vec2 off = sqrt( ( float( i ) + 0.5 ) / 18.0 ) * wide * vec2( cos( a ), sin( a ) );
+          shadow += texture2DCompare( shadowMap, shadowCoord.xy + off, shadowCoord.z + min( 0.0, dot( off, slope ) ) );
         }
         shadow /= 18.0;
       }
@@ -272,6 +282,8 @@ export function draw(stage, camera, look = {}) {
     if (!occlusion) {
       occlusion = new Occlusion(stage, camera, 4, 4)
       occlusion.output = T.GTAOPass.OUTPUT.Off
+      // Cloth has no back, so without this the wall behind it would show through.
+      occlusion.normalMaterial.side = T.DoubleSide
       occlusion.updateGtaoMaterial({
         radius: 0.42,
         distanceExponent: 1.4,

@@ -107,6 +107,20 @@ export function fire(root, x, y, z, size) {
   kindle(root, x, y - 0.1 * size, z, 0.17 * size, 0.27 * size, false)
   glow(root, x, y, z + 0.017, 0.5 * size, 0.6 * size, 0xff7a24, 0.16)
 }
+function steam(root, x, y, z) {
+  for (let i = 0; i < 5; i++) {
+    const puff = glow(root, x, y, z, 0.4, 0.4, 0xd8c6a8, 0.05)
+    updates.push((t) => {
+      const u = (t * 0.16 + i * 0.2) % 1
+      puff.position.set(
+        x + 0.13 * Math.sin(i * 2.4 + u * 3),
+        y + u * 0.75,
+        z + 0.08 * Math.cos(i * 1.7 + u * 2),
+      )
+      puff.scale.setScalar(1.3 * Math.sin(Math.PI * u) * (0.4 + 0.5 * u))
+    })
+  }
+}
 // A shaft of light with dust turning in it. From and to are points, width is across.
 export function beam(from, to, width, color, power = 0.2, dust = 60) {
   const a = new T.Vector3(...from),
@@ -189,6 +203,7 @@ export function place(name, x = 0, y = 0, z = 0, size = 1, root = stage) {
       kindle(base, u, v - 0.026, w, 0.042, 0.088, true)
       glow(base, u, v + 0.012, w + 0.02, 0.34, 0.34, 0xff8c34, 0.13)
     } else if (m.kind === 'fire') fire(base, u, v, w, m.size)
+    else if (m.kind === 'steam') steam(base, u, v, w)
     else if (m.kind === 'halo')
       glow(base, u, v, w, m.size, m.size, new T.Color('#' + m.color).getHex(), m.power)
     else if (m.kind === 'beam')

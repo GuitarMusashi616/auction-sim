@@ -10,11 +10,11 @@ MATERIALS.update(
         "potion": ("none", "2f8a52", 0.12, 0, {"glow": 0.5, "shine": "1f8f4a"}),
         "rose": ("none", "a3283a", 0.12, 0, {"glow": 0.4, "shine": "8f1626"}),
         "rune": ("none", "8f7cff", 0.4, 0, {"glow": 2.4, "shine": "7a5cff"}),
-        "crystal": ("none", "7a4fc4", 0.12, 0, {"glow": 0.55, "shine": "6a35d8"}),
+        "crystal": ("none", "5a3699", 0.1, 0, {"glow": 0.22, "shine": "5a28d0"}),
         "hot": ("none", "ff8a3c", 0.7, 0, {"glow": 4, "shine": "ff5a18"}),
         "greens": ("none", "5d7a34", 0.8, 0),
         "carrot": ("none", "c4672a", 0.7, 0),
-        "thread": ("cloth", "a52c30", 0.9, 0),
+        "thread": ("cloth", "8f2529", 0.9, 0, {"side": 2}),
     }
 )
 builds = []
@@ -105,10 +105,7 @@ for y in (0.14, 0.43):
         b.ball(0.298 * math.cos(a), y, 0.298 * math.sin(a), 0.014, "iron", 6)
 # Feet, waist and body are lofted from cross-sections.
 loft = [(0.55, 0.2, 0.135), (0.585, 0.2, 0.135), (0.62, 0.15, 0.105), (0.66, 0.105, 0.085), (0.71, 0.1, 0.082), (0.755, 0.14, 0.09), (0.79, 0.22, 0.097), (0.88, 0.235, 0.1), (0.893, 0.23, 0.095)]
-b.lathe(0, 0, 0, [(1, y) for y, *_ in loft], "steel", 32, sharp=180, spin=None, twist=None) if False else None
 ys = [l[0] for l in loft]
-for (y0, w0, d0), (y1, w1, d1) in zip(loft, loft[1:]):
-    pass
 
 
 def slab(u, v):
@@ -232,7 +229,7 @@ sx = -0.27
 for i in range(3):
     a = tau * i / 3 + 0.5
     b.tube([(sx + 0.14 * math.cos(a), 0.75, 0.0 + 0.14 * math.sin(a)), (sx + 0.1 * math.cos(a), 0.86, 0.1 * math.sin(a))], 0.009, "iron", 6)
-b.hoop(sx, 0.86, 0, 0.1, [(0, -0.006), (0.012, -0.006), (0.012, 0.006), (0, 0.006)], "iron", 20, 0, tau, spin=turn(x=math.pi / 2)) if False else b.tube([(sx + 0.105 * math.cos(t), 0.86, 0.105 * math.sin(t)) for t in np.linspace(0, tau, 21)], 0.008, "iron", 6, closed=True)
+b.tube([(sx + 0.105 * math.cos(t), 0.86, 0.105 * math.sin(t)) for t in np.linspace(0, tau, 21)], 0.008, "iron", 6, closed=True)
 b.lathe(sx, 0.85, 0, [(0.001, 0), (0.08, 0.005), (0.135, 0.05), (0.15, 0.11), (0.13, 0.17), (0.09, 0.2), (0.088, 0.215)], "copper", 24)
 b.lathe(sx, 1.06, 0, [(0.092, 0), (0.1, 0.005), (0.1, 0.018), (0.075, 0.03), (0.085, 0.06), (0.07, 0.11), (0.034, 0.145), (0.026, 0.17)], "copper", 24)
 b.lathe(sx, 0.96, 0, [(0.151, -0.008), (0.157, 0), (0.151, 0.008)], "brass", 24)
@@ -295,18 +292,15 @@ candle(b, 0.35, 0.805, 0.11, 0.045, 0.024)
 
 # A cut stone, turned by the game.
 b = station("Crystal")
-for r, spots in ((1.0, None),):
-    pts = [(0.001, -0.25), (0.1, -0.08), (0.125, 0.04), (0.08, 0.17), (0.001, 0.26)]
-    b.lathe(0, 0, 0, pts, "crystal", 6, sharp=1)
-    b.parts = b.parts[:-1]
-    for (r0, y0), (r1, y1) in zip(pts, pts[1:]):
-        for i in range(6):
-            a, c = tau * i / 6, tau * (i + 1) / 6
-            p = [np.array([r0 * math.cos(a), y0, r0 * math.sin(a)]), np.array([r0 * math.cos(c), y0, r0 * math.sin(c)]), np.array([r1 * math.cos(c), y1, r1 * math.sin(c)]), np.array([r1 * math.cos(a), y1, r1 * math.sin(a)])]
-            n = np.cross(p[2] - p[0], p[1] - p[3])
-            n = n / np.linalg.norm(n)
-            n = n * (1 if n @ np.array([math.cos((a + c) / 2), 0, math.sin((a + c) / 2)]) > 0 else -1)
-            b.add(p, [n] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2, 3)], "crystal", rng.uniform(0.7, 1.4))
+pts = [(0.001, -0.25), (0.1, -0.08), (0.125, 0.04), (0.08, 0.17), (0.001, 0.26)]
+for (r0, y0), (r1, y1) in zip(pts, pts[1:]):
+    for i in range(6):
+        a, c = tau * i / 6, tau * (i + 1) / 6
+        p = [np.array([r0 * math.cos(a), y0, r0 * math.sin(a)]), np.array([r0 * math.cos(c), y0, r0 * math.sin(c)]), np.array([r1 * math.cos(c), y1, r1 * math.sin(c)]), np.array([r1 * math.cos(a), y1, r1 * math.sin(a)])]
+        n = np.cross(p[2] - p[0], p[1] - p[3])
+        n = n / np.linalg.norm(n)
+        n = n * (1 if n @ np.array([math.cos((a + c) / 2), 0, math.sin((a + c) / 2)]) > 0 else -1)
+        b.add(p, [n] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2, 3)], "crystal", rng.uniform(0.4, 2.2))
 
 # Tanning rack --------------------------------------------------------------
 b = station("Rack")

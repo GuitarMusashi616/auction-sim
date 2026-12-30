@@ -213,8 +213,31 @@ export function addSurfaces(gltf) {
 // it through its reflections instead, so that polished parts darken in corners. The
 // fourth channel is light of whichever color the place gives to accent.
 export const accent = { value: new T.Color(0) }
-function relight(m) {
+// Windows have no light of their own, so they draw what is behind the glass: leaded
+// diamonds for 1 and a stained pane for 2.
+const panes = {
+  1: `vec2 at=vGlass*16.;
+ vec2 q=vec2(at.x+at.y*.75,at.x-at.y*.75)*4.;
+ vec2 cell=floor(q),f=abs(fract(q)-.5);
+ float n=fract(sin(dot(cell,vec2(12.98,78.23)))*4375.5);
+ float lead=smoothstep(.5,.44,max(f.x,f.y));
+ float bulge=1.-.5*dot(f,f)*2.;
+ totalEmissiveRadiance*=lead*bulge*mix(.62,1.12,n)*mix(vec3(1.,.97,.9),vec3(.84,.97,1.08),fract(n*7.3));`,
+  2: `float lead=smoothstep(.035,.09,vGlass.y*16.);
+ float n=fract(vGlass.x*16.);
+ float wave=.9+.12*sin(vGlass.y*90.+n*40.)*sin(n*90.+vGlass.y*37.);
+ totalEmissiveRadiance*=lead*wave*mix(.55,1.35,n)*(.78+.5*vGlass.y*16.);`,
+}
+function relight(m, pane) {
   m.onBeforeCompile = (shader) => {
+    if (pane) {
+      shader.vertexShader =
+        'varying vec2 vGlass;\n' +
+        shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvGlass=uv;')
+      shader.fragmentShader =
+        'varying vec2 vGlass;\n' +
+        shader.fragmentShader.replace('#include <emissivemap_fragment>', panes[pane])
+    }
     shader.uniforms.accent = accent
     shader.fragmentShader = ('uniform vec3 accent;\n' + shader.fragmentShader)
       .replace('#include <color_fragment>', '')
@@ -229,13 +252,14 @@ function relight(m) {
  `,
       )
   }
-  m.customProgramCacheKey = () => 'baked'
+  m.customProgramCacheKey = () => 'baked' + (pane || '')
 }
 const paints = new Map()
 function coat(source) {
   const { surface: name, finish } = source.userData
   const about = JSON.parse(finish)
   const { color, rough, metal, side, glow: power, shine, clear, cut } = about
+  const { pane, tinted } = about
   if (!paints.has(finish + name)) {
     const m = new T.MeshStandardMaterial({
       ...coats[name],
@@ -263,10 +287,16 @@ function coat(source) {
       m.depthWrite = false
     }
     m.userData.kept = true
-    relight(m)
+    m.userData.tinted = tinted
+    relight(m, pane)
     paints.set(finish + name, m)
   }
   return paints.get(finish + name)
+}
+// Colors the stained glass, from the main panes to the small bright ones.
+export function stain(colors) {
+  for (const m of paints.values())
+    if (m.userData.tinted != null) m.emissive.set(colors[m.userData.tinted])
 }
 const pieces = new Map()
 // Takes the models of a loaded hall file into use. Returns the names it added.
@@ -281,7 +311,7 @@ export function adopt(gltf) {
       for (const value of Object.values(old)) if (value?.isTexture) value.dispose()
       const { transparent, emissiveIntensity, emissive } = o.material
       const lit = emissive.getHex() && emissiveIntensity > 1
-      o.castShadow = !transparent && !lit
+      o.castShadow = !transparent && !lit && !root.userData.roof
       o.receiveShadow = true
     })
     pieces.set(root.name, root)
@@ -290,13 +320,18 @@ export function adopt(gltf) {
   return names
 }
 export const forget = (names) => names.forEach((name) => pieces.delete(name))
-// Adds a model from a hall file. Copies share geometry and materials.
+// Adds a model from a hall file, with its roof if it has one. Copies share geometry
+// and materials.
 export function piece(name, x = 0, y = 0, z = 0, size = 1, root = stage) {
   const source = pieces.get(name)
   if (!source) throw Error('Missing model ' + name)
   const obj = group(x, y, z, size, root)
-  obj.add(source.clone())
-  obj.markers = JSON.parse(source.userData.markers || '[]')
+  obj.markers = []
+  for (const part of [source, pieces.get(name + 'Top')]) {
+    if (!part) continue
+    obj.add(part.clone())
+    obj.markers.push(...JSON.parse(part.userData.markers || '[]'))
+  }
   return obj
 }
 export const brass = 0xc88a3d,

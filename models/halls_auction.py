@@ -95,13 +95,6 @@ for k in (-1, 1):
     for z in (-2.16, -0.44):
         b.block(k * 4.63, 1.98, z, 0.36, 1.45, 0.05, "oak", bevel=0.01)
 
-# Ceiling: joists over boards.
-for i in range(16):
-    b.block(0, 3.62, -3.3 + i * 0.3, 9.8, 0.05, 0.294, "walnut", bevel=0.006, seg=0.8, tone=0.2)
-for i in range(-5, 6):
-    b.block(i * 0.88, 3.5, -1.3, 0.15, 0.2, 4.2, "beam", bevel=0.02, seg=0.5, wear=0.008)
-b.block(0, 3.42, -1.55, 9.6, 0.24, 0.24, "beam", bevel=0.03, wear=0.01)
-
 # Teller screen. Turned posts carry two arches and the cornice.
 Z = 0.46
 turned = [(0.075, 0), (0.09, 0.012), (0.09, 0.07), (0.07, 0.09), (0.058, 0.11), (0.07, 0.13), (0.052, 0.16), (0.05, 0.4), (0.062, 0.62), (0.052, 0.8), (0.066, 0.83), (0.066, 0.86), (0.05, 0.88)]
@@ -236,7 +229,12 @@ lamp(-3.0, 2.8, 2.6, "ffd2a0", 3.4, size=0.4)
 lamp(3.0, 2.8, 2.6, "ffd2a0", 3.4, size=0.4)
 panel(0, 3.3, 3.6, (0, -0.5, -1), 6, 1.5, "ffe3c4", 17)
 
-b.object()
-b.cull(eyes(1.704, 5.94))
-finish(b, light(b.obj, ("5a6a8c", 0.03)))
-publish("halls_auction", [b])
+t = Build("AuctionTop", roof=True)
+# Ceiling: joists over boards.
+for i in range(16):
+    t.block(0, 3.62, -3.3 + i * 0.3, 9.8, 0.05, 0.294, "walnut", bevel=0.006, seg=0.8, tone=0.2)
+for i in range(-5, 6):
+    t.block(i * 0.88, 3.5, -1.3, 0.15, 0.2, 4.2, "beam", bevel=0.02, seg=0.5, wear=0.008)
+t.block(0, 3.42, -1.55, 9.6, 0.24, 0.24, "beam", bevel=0.03, wear=0.01)
+
+complete("halls_auction", [b, t], eyes(1.704, 5.94), ("5a6a8c", 0.03))

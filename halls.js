@@ -1,13 +1,16 @@
 // The five trading halls and the characters who work there.
 import {
+  accent,
   brass,
   glow,
   group,
   mesh,
   oak,
   part,
+  piece,
   shadow,
   stage,
+  stain,
   stone,
 } from './models.js'
 import {
@@ -23,9 +26,9 @@ import { figure } from './figures.js'
 // Files each place loads when the player goes there.
 export const needs = {
   auction: ['halls_auction'],
-  trainers: [],
-  masters: [],
-  home: [],
+  trainers: ['halls_guild', 'halls_stations'],
+  masters: ['halls_guild', 'halls_stations'],
+  home: ['halls_workshop', 'halls_stations'],
   market: [],
   portal: [],
 }
@@ -416,9 +419,66 @@ function residents(room) {
     )
   })
 }
+// One vaulted room serves both wings. The window sets them apart.
+const wings = {
+  trainers: { light: 0x4f9bff, glass: ['#3f93ff', '#1f3fb8', '#ffcf86'] },
+  masters: { light: 0x9a5cff, glass: ['#a878ff', '#4a24b0', '#ff9fd0'] },
+}
+function guild(room) {
+  const { light: color, glass } = wings[room]
+  place('Guild')
+  accent.value.set(color)
+  stain(glass)
+  light(0, 3.1, -3.7, color, 5, 6)
+  halls[room].forEach((j, i, { length }) => {
+    const x = (i - (length - 1) / 2) * (length > 3 ? 1.5 : 1.64)
+    const size = length > 3 ? 0.72 : 0.79
+    station(j, group(x, 0, 0.93, size))
+    shadow(stage, x, 0.02, 0.93, 1.5, 1.04)
+  })
+}
+const stations = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar', 'Rack']
+// Masters keep a floating crystal over their station. The altar always has one.
+function station(j, root, rank = 0) {
+  place(stations[j], 0, 0, 0, 1, root)
+  if (j !== 5 && rank < 2) return
+  const size = j === 5 ? 1 : 0.42,
+    y = j === 5 ? 1.36 : 1.72
+  const crystal = piece('Crystal', 0, y, 0, size, root)
+  glow(root, 0, y, 0, 1.3 * size, 1.3 * size, 0x8a5cff, 0.34)
+  updates.push((t) => {
+    crystal.rotation.y = t * 0.6
+    crystal.position.y = y + 0.04 * Math.sin(t * 1.6)
+  })
+}
+function workshop(s) {
+  place('Workshop')
+  const keys = Object.keys(s.skills)
+  if (keys.length <= 3)
+    for (const k of [-1, 1])
+      place('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
+  keys.forEach((id, i) => {
+    const row = Math.floor(i / 3),
+      cols = Math.min(3, keys.length - row * 3)
+    const x = ((i % 3) - (cols - 1) * 0.5) * 1.95,
+      z = keys.length <= 3 ? 0.38 : row ? 1.5 : -1.12
+    const { rank } = s.skills[id]
+    const rig = group(x, 0, z, (keys.length > 3 ? 0.74 : 1) + rank * 0.04)
+    station(Number(id), rig, rank)
+    shadow(rig, 0, 0.022, 0, 1.9, 1.5)
+    interactive(
+      rig,
+      '[data-a="bench"][data-v="' + id + '"]',
+      keys.length > 3 ? 0.24 : 1.78,
+    )
+  })
+}
 export function interior(room, s) {
+  accent.value.set(0)
   if (needs[room].length) {
-    place({ auction: 'Auction' }[room])
+    if (room === 'auction') place('Auction')
+    if (room === 'home') workshop(s)
+    if (halls[room]) guild(room)
     if (merchant[room]) residents(room)
     return
   }

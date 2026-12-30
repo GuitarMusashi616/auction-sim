@@ -85,7 +85,7 @@ function build() {
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
   stage.environment = surround(atmosphere[room])
   stage.environmentIntensity = 0.5
-  view.fill = new T.HemisphereLight(0xc2c8f4, 0x965136, 0.55)
+  view.fill = new T.HemisphereLight(0xc2c8f4, 0x965136, needs[room].length ? 1 : 0.55)
   stage.add(view.fill)
   if (room === 'market') {
     stage.background = new T.Color(0xa9def9)
@@ -376,7 +376,11 @@ function frame(ms) {
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032
   const high =
-    (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6)
+    Math.min(
+      (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6),
+      // The camera stays under the beams of the workshop.
+      home ? 3.8 : 9,
+    )
   const center = view.focus ? view.focus.position.x + 0.716 : 0
   camera.position.lerp(
     new T.Vector3(
