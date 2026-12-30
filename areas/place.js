@@ -446,7 +446,7 @@ export function shaft(from, to, wide, tint, strength, spread = 1.5) {
   return mesh
 }
 // Flames for the camps, with a soft edge and rising tongues.
-export function flames(root, x, y, z, wide, tall) {
+export function flames(root, x, y, z, wide, tall, count = 3) {
   const mat = flames.material ||= new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -472,7 +472,7 @@ export function flames(root, x, y, z, wide, tall) {
   #include <colorspace_fragment>
  }`,
   })
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < count; i++) {
     const a = i * 2.1
     const o = put(root, new T.Mesh(disk, mat), x + Math.cos(a) * wide * 0.16, y, z + Math.sin(a) * wide * 0.16)
     o.scale.set(wide * (1 - i * 0.18), tall * (1 - i * 0.2), 1)
