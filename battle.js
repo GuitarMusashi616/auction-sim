@@ -218,8 +218,10 @@ function float(list, unit) {
   }
 }
 // The camera of the arena. It drifts toward the one who acts and settles again,
-// around the view the player has turned and zoomed to.
-function director() {
+// around the view the player has turned and zoomed to. It stands back for a tall
+// enemy, whose head would end up behind the panels.
+function director(height = 0) {
+  const tall = clamp((height - 2.1) / 0.8, 0, 1.2)
   const at = { x: 0, z: 0, push: 0 },
     speed = { x: 0, z: 0, push: 0 }
   let last = now()
@@ -239,9 +241,10 @@ function director() {
     const aim = look
       .clone()
       .lerp(V(x * 0.62, 1.38, at.z * 0.3), 0.55 * at.push)
+      .add(V(0, 0.4 * tall, 0))
     const from = eye
       .clone()
-      .add(V(clamp(x * 0.42, -1, 0.9) * at.push, -0.34 * at.push, -1.45 * at.push))
+      .add(V(clamp(x * 0.42, -1, 0.9) * at.push, 0.4 * tall - 0.34 * at.push, 1.6 * tall - 1.45 * at.push))
     from.sub(aim).applyAxisAngle(V(0, 1, 0), yaw)
     from.y += pitch * 6
     from.multiplyScalar(zoom * Math.max(1, 1.55 / (innerWidth / innerHeight))).add(aim)
@@ -279,12 +282,12 @@ export function fight(s) {
   foe.scale = foe.rig.scale.x
   const size = new T.Box3().setFromObject(foe.rig).getSize(V())
   foe.height = Math.min(size.y, foe.height)
-  foe.girth = clamp((size.x + size.z) * 0.21, 0.5, 1.15)
+  foe.girth = clamp((size.x + size.z) * 0.21, 0.5, 1.15) + clamp(Math.max(size.x, size.z) - 2.6, 0, 1.2) * 0.5
   foe.settle?.('ready')
   if (!(f.hp > 0)) foe.fallen = -Infinity
   const gate = live.trip && passage(V(-4.35, 0, 0.1))
   const boss = f.wave === 3
-  const direct = director()
+  const direct = director(made.height)
   let show = null,
     runs = [],
     score = [],

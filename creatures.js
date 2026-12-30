@@ -4,6 +4,7 @@
 import * as T from './assets/engine.js'
 import { stage, group, shadow } from './models.js'
 import { loaded } from './load.js'
+import { updates } from './scene.js'
 import { animate } from './actor.js'
 import { figure } from './figures.js'
 export const names = [
@@ -43,10 +44,6 @@ export function creature(dungeon, foe, { x = 0, z = 0, root = stage } = {}) {
     // Animated bounds are not tracked, so never cull these.
     o.frustumCulled = false
   })
-  const { x: width, y: height, z: depth } = new T.Box3()
-    .setFromObject(body)
-    .getSize(new T.Vector3())
-  shadow(base, 0, 0.013, 0, width * 1.3, depth * 1.3)
   const prefix = 'foe' + foe + '|'
   const own = gltf.animations
     .filter((a) => a.name.startsWith(prefix))
@@ -55,5 +52,21 @@ export function creature(dungeon, foe, { x = 0, z = 0, root = stage } = {}) {
       clip.name = a.name.slice(prefix.length)
       return clip
     })
-  return { root: base, height, ...animate(body, own) }
+  const moves = animate(body, own)
+  // Measure the stance. Bones must know their place first.
+  base.updateWorldMatrix(true, true)
+  const box = new T.Box3().setFromObject(body)
+  const { x: width, z: depth } = box.getSize(new T.Vector3())
+  shadow(base, 0, 0.013, 0, width * 1.3, depth * 1.3)
+  // The dark patch on the floor stays under the hips, even in a fall.
+  const patch = base.children.at(-1)
+  let hips
+  body.traverse((o) => (hips ||= o.isBone && o))
+  const at = () => base.worldToLocal(hips.getWorldPosition(new T.Vector3()))
+  const from = at()
+  updates.push(() => {
+    const { x, z } = at()
+    patch.position.set(x - from.x, 0.013, z - from.z)
+  })
+  return { root: base, height: box.max.y, ...moves }
 }
