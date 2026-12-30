@@ -331,7 +331,9 @@ def tile(name, source, tint, shade, light, size=1024, keep=0.35, contrast=1.0, b
     at = os.path.join(SOURCES, "textures", source)
     color = read(os.path.join(at, "diff.jpg"), size)
     normal = read(os.path.join(at, "nor_gl.jpg"), size) * 2 - 1
-    rough = read(os.path.join(at, "rough.jpg"), size)[..., 0]
+    # Fine grain in the relief looks like noise and costs more than it gives.
+    normal = 0.65 * brushed(normal, 1) + 0.35 * blur(normal, 1)
+    rough = blur(read(os.path.join(at, "rough.jpg"), size), 2)[..., 0]
     flat = brushed(color, stroke)
     color = flat + 0.45 * (color - blur(color, 3))
     lum = color @ np.array([0.3, 0.6, 0.1])
@@ -541,13 +543,14 @@ def cull(objs, solid=None):
 def props(groups, name, size=1024):
     """Paints groups of small meshes into one texture. Groups maps a name to a list
     of (mesh, material). Returns one joined mesh for each group."""
-    objs = []
-    for parts in groups.values():
+    made = {}
+    for key, parts in groups.items():
         for o, mat in parts:
             paint(o, mat)
-            objs.append(o)
-    bake(objs, name, size)
-    return {key: join(key, [o for o, _ in parts]) for key, parts in groups.items()}
+        # One mesh for each group bakes far faster than hundreds.
+        made[key] = join(key, [o for o, _ in parts])
+    bake(list(made.values()), name, size)
+    return made
 
 
 def deliver(name, objs):
@@ -646,7 +649,7 @@ def crate(at, size=(0.62, 0.44, 0.46), turn=0.0, seed=0):
         for k in (-1, 1):
             wood.append(block("Batten", (i * (w / 2 - 0.035), h / 2, k * (d / 2 + 0.008)), (0.06, h, 0.024), 0.005, wear=0.006, cuts=2, seed=seed + 20))
             for y in (0.2, 0.5, 0.8):
-                iron.append(lathe("Nail", [(0, 0.006), (0.009, 0.004), (0.011, 0)], 6, (i * (w / 2 - 0.035), y * h, k * (d / 2 + 0.02)), (k * math.pi / 2, 0, 0)))
+                iron.append(lathe("Nail", [(0.011, 0), (0.009, 0.004), (0, 0.006)], 6, (i * (w / 2 - 0.035), y * h, k * (d / 2 + 0.02)), (k * math.pi / 2, 0, 0)))
     return [settle(o, at, (0, turn, 0)) for o in wood], [settle(o, at, (0, turn, 0)) for o in iron]
 
 

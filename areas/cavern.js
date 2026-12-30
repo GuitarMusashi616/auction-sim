@@ -129,7 +129,7 @@ uniform vec4 source,near;uniform vec3 tone;uniform float gloss,time;\n` +
 const mirrored = `normal=normalize((viewMatrix*vec4(relief,0.)).xyz);`
 // Rock, earth and other large surfaces. Rough textures wrap them from three sides and
 // a second one lies on top where the painted mask asks for it.
-export function ground(key, { base, over, air, scale = 0.4, overScale = scale, relief = 1, source, bend = 0.5, tone = 0xffffff, gain = 1, reach = [6, 10], fill = 0.2, reflect = 0.5, gloss = 0.4, wet = 0, upright = 1, last = '', extra = {} }) {
+export function ground(key, { base, over, air, scale = 0.4, overScale = scale, relief = 1, source, bend = 0.5, tone = 0xffffff, gain = 1, reach = [6, 10], fill = 0.2, reflect = 0.5, gloss = 0.4, wet = 0, upright = 1, overTint = 0xffffff, overSlope = [0.35, 0.75], last = '', extra = {} }) {
   return hook(
     new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }),
     key,
@@ -148,9 +148,11 @@ export function ground(key, { base, over, air, scale = 0.4, overScale = scale, r
       tone: { value: color(tone, gain) },
       gloss: { value: gloss },
       upright: { value: upright },
+      overTint: { value: new T.Color(overTint) },
+      overSlope: { value: new T.Vector2(...overSlope) },
     },
     {
-      head: `uniform sampler2D rockMap,rockBump,overMap,overBump,noiseMap;uniform vec4 size;uniform float upright;
+      head: `uniform sampler2D rockMap,rockBump,overMap,overBump,noiseMap;uniform vec4 size;uniform float upright;uniform vec3 overTint;uniform vec2 overSlope;
 vec3 slope(vec3 t){t.xy=(t.xy*2.-1.)*size.z;return vec3(t.xy,sqrt(max(.05,1.-dot(t.xy,t.xy))));}\n`,
       surface: `
  vec3 way=pow(abs(relief),vec3(5.));way/=way.x+way.y+way.z;
@@ -159,8 +161,8 @@ vec3 slope(vec3 t){t.xy=(t.xy*2.-1.)*size.z;return vec3(t.xy,sqrt(max(.05,1.-dot
  vec3 nx=texture2D(rockBump,q.zy).rgb,ny=texture2D(rockBump,q.xz).rgb,nz=texture2D(rockBump,q.xy).rgb;
  vec3 paint=cx*way.x+cy*way.y+cz*way.z;
  coarse=nx.b*way.x+ny.b*way.y+nz.b*way.z;
- float cover=smoothstep(.0,.35,lit.a*1.35-.35+(dot(paint,vec3(.5))-.12)*-1.2)*smoothstep(.35,.75,relief.y);
- vec3 top=texture2D(overMap,spot.xz*size.y).rgb,topBump=texture2D(overBump,spot.xz*size.y).rgb;
+ float cover=smoothstep(.0,.35,lit.a*1.35-.35+(dot(paint,vec3(.5))-.12)*-1.2)*smoothstep(overSlope.x,overSlope.y,relief.y);
+ vec3 top=texture2D(overMap,spot.xz*size.y).rgb*overTint,topBump=texture2D(overBump,spot.xz*size.y).rgb;
  paint=mix(paint,top,cover);coarse=mix(coarse,topBump.b,cover);
  ny=mix(ny,topBump,cover);
  vec3 tx=slope(nx),ty=slope(ny),tz=slope(nz);vec3 g=relief;
@@ -176,8 +178,8 @@ vec3 slope(vec3 t){t.xy=(t.xy*2.-1.)*size.z;return vec3(t.xy,sqrt(max(.05,1.-dot
   )
 }
 // Meshes with their own texture coordinates, such as roots, planks and props.
-export function skin(key, source, { air, light: from, bend = 0.4, tone = 0xffffff, gain = 1, reach = [6, 10], fill = 0.2, reflect = 0.6, gloss = 0.3, painted = false, moss = null, last = '', extra = {} }) {
-  const material = new T.MeshStandardMaterial({ map: source.map, metalness: 0 })
+export function skin(key, source, { air, light: from, bend = 0.4, tone = 0xffffff, gain = 1, reach = [6, 10], fill = 0.2, reflect = 0.6, gloss = 0.3, painted = false, shine = 1, moss = null, last = '', extra = {} }) {
+  const material = new T.MeshStandardMaterial({ map: source.map || null, metalness: 0 })
   if (painted) {
     material.metalness = source.metalness
     material.roughness = source.roughness
@@ -185,8 +187,9 @@ export function skin(key, source, { air, light: from, bend = 0.4, tone = 0xfffff
     material.roughnessMap = source.roughnessMap
     material.emissiveMap = source.emissiveMap
     material.emissive.copy(source.emissive)
+    material.emissiveIntensity = shine
   }
-  material.normalMap = source.normalMap
+  material.normalMap = source.normalMap || null
   const over = moss && { overMap: { value: moss.map }, noiseMap: { value: noise } }
   return hook(
     material,
@@ -201,10 +204,11 @@ export function skin(key, source, { air, light: from, bend = 0.4, tone = 0xfffff
       tone: { value: color(tone, gain) },
       gloss: { value: gloss },
     },
-    painted
-      ? { bump: 'relief=normalize((vec4(normal,0.)*viewMatrix).xyz);', last }
+    // Props are baked with standard maps. Grass has none.
+    painted || !source.map
+      ? { head: extra.noiseMap ? 'uniform sampler2D noiseMap;\n' : '', bump: 'relief=normalize((vec4(normal,0.)*viewMatrix).xyz);', last }
       : {
-          head: moss ? 'uniform sampler2D overMap,noiseMap;\n' : '',
+          head: (moss ? 'uniform sampler2D overMap;\n' : '') + (moss || extra.noiseMap ? 'uniform sampler2D noiseMap;\n' : ''),
           surface: `
  coarse=texture2D(normalMap,vNormalMapUv).b;
  ${moss ? `float cover=smoothstep(.25,.6,lit.a*relief.y*1.3+.5*texture2D(noiseMap,spot.xz*.35).g-.25);
@@ -217,7 +221,8 @@ export function skin(key, source, { air, light: from, bend = 0.4, tone = 0xfffff
         },
   )
 }
-// A shader drawn over the scene: glows, shafts and mist.
+// A shader drawn over the scene: glows, shafts and mist. Drawn straight to the
+// screen, added light would count twice as much as in HDR, so it stays linear there.
 export function veil(key, vertex, fragment, uniforms, options = {}) {
   return once(
     key,
@@ -227,7 +232,9 @@ export function veil(key, vertex, fragment, uniforms, options = {}) {
         vertexShader: vertex,
         fragmentShader: `uniform float time;uniform sampler2D noiseMap;\n${fragment}`.replace(
           /}\s*$/,
-          '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+          options.blending === T.NormalBlending
+            ? '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+            : '\n#include <tonemapping_fragment>\n#ifndef TONE_MAPPING\n#include <colorspace_fragment>\n#endif\n}',
         ),
         transparent: true,
         depthWrite: false,
