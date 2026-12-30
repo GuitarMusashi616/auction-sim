@@ -4,13 +4,16 @@ The static app uses browser ES modules. The [player guide](README.md) describes 
 
 - `main.js` handles navigation, dialogue, render timers, local saves and input.
 - `core.js` and `market.js` simulate the wholesale market and supply the seeded random generator.
-- `town.js` manages retail lots, copper balances, daily events and merchant counters.
+- `town.js` manages retail lots, copper balances, daily events, caravan work and merchant counters.
 - `items.js` derives every good from tables: rarity, slots, classes, weapon types, stats, value and ingredients. `forge` adds other versions of a kind, such as plain or found gear.
 - `crafts.js` defines professions, recipe levels and fees, timed crafts, progression, stations and repairs.
-- `combat.js` owns recruitment, equipment rules, member stats, consumables and round-by-round combat.
+- `dungeons.js` holds the tables for dungeons, enemies, waves and mercenary tiers. Balance changes belong here.
+- `party.js` covers offers, hiring, rerolls, equipment rules and member stats. `supplies.js` covers the belt, meals and potions, and `loot.js` the drops.
+- `combat.js` plays a run round by round, from entering to victory or defeat.
+- `saves.js` updates older saves.
 - `art.js` draws one illustration per kind of item and colors it by rank.
 - `world.js` builds and animates the scenes. `models.js` holds the shared mesh primitives and `wardrobe.js` the gear worn by characters.
-- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions, rank progression and dungeon outcomes. `items.test.js` checks item balance, class coverage, equipment conservation and combat stats.
+- `economy.test.js` exercises wholesale behavior. `halls.test.js` covers player transactions and rank progression. `items.test.js` checks item balance, class coverage and combat stats. `dungeons.test.js` covers contracts, supplies, outcomes, conservation of coins and items, reloads and save migration. `balance.test.js` checks win rates and run costs with the seeded runs in `simulate.js`.
 
 Run `node --test` before merging to main. GitHub Pages serves the repository root.
 
@@ -22,7 +25,7 @@ The core loop: craft or buy gear, hire a party for one dungeon run, risk everyth
 
 Common (white), uncommon (green), rare (blue), epic (purple), legendary (orange). Rarity scales stats and value, and colors the item's border and name everywhere.
 
-- Dungeon gear is common or uncommon and very rarely better. Each step up is about ten times rarer than the last.
+- Dungeon gear is common or uncommon and very rarely better. Each step up is about ten times rarer than the last, from 90% common to 0.01% legendary. Higher dungeons drop higher ranks with the same odds.
 - Crafted goods start at uncommon. They are mostly rare by the middle ranks and epic or legendary at Expert and Master. Costlier recipes within a rank are rarer.
 - The auction house stocks materials plus rare, epic and legendary goods. It never stocks common or uncommon equipment or consumables. Merchants sell common starter goods. Players may list anything except junk.
 
@@ -63,23 +66,24 @@ Gear slots are weapon, head, chest, wrist, back and trinket. Weapon, chest and w
 
 ### Dungeon runs
 
-- A contract covers one run of one dungeon. The party leaves when the run ends. Offers are stored per dungeon and listed lowest, middle and highest level from top to bottom. A hired slot refills at the same level tier.
-- Offers can be rerolled three times. Each use costs more, prices scale steeply by dungeon, and the count resets after a victory.
-- A run is three waves and a boss. The party does not heal between waves. At the camp after each wave the player can feed the party to restore health. Better meals also buff the next fight.
-- Health potions restore health and mana potions restore mana. The party packs both before entering. Members drink automatically when low, and the player can use one at any time during a fight.
-- Loot is only awarded on victory. A wipe destroys all equipped gear, packed supplies and loot. After a victory all worn gear, including that of fallen members, returns damaged and needs paid repair before reuse.
-- Victory coins roughly cover repairs plus a recipe. Hiring costs more than the coins return. The profit is in materials, especially the rare reagents that are scarce and expensive at auction.
+- A contract covers one run of one dungeon. The party leaves when the run ends. Every dungeon keeps its own offers and its own party, so switching neither rerolls offers nor loses anyone. Offers are listed lowest, middle and highest level from top to bottom, at 15%, 40% and 100% of the dungeon's fee. A hired slot refills at the same level tier.
+- Offers can be rerolled three times per dungeon, for 10%, 30% and 80% of its fee. The count resets after a victory in that dungeon.
+- A run is three waves and a boss with a camp after each wave. The party does not heal between waves. One meal per camp restores health to everyone, and meals above common add 5% attack per step of rarity to the next fight.
+- The belt holds eight supplies, packed before entering. Members drink automatically when low unless the player turns that off. Each member can take one health and one mana potion per wave.
+- Loot is only awarded on victory. A wipe destroys all equipped gear, packed supplies and loot. After a victory all worn gear, including that of fallen members, returns damaged. Repairs cost 13% of its value, less 10% to 30% for blacksmiths.
+- Victory coins roughly cover repairs plus a recipe. Hiring, repairs and supplies cost more than the coins return, and materials close most of the gap when valued at auction prices. Reagents sell at auction for more than twice their value.
+- Enemy strength varies by 30% to 60% from the average, so the same party does not always win. Enemies grow stronger after ten rounds, which ends every fight.
 
 ### Balance targets
 
-`balance.test.js` checks these with seeded simulations for every dungeon. The recommended kit grows by dungeon, from weapon, chest and head in the first to every slot with enchants from the third onward. Kits include a meal per camp and packed potions.
+`balance.test.js` checks these with seeded simulations for every dungeon. The recommended kit grows by dungeon, from weapon, chest and head in the first to every slot with enchants from the third onward. Its ranks are Novice, Apprentice, Apprentice, Journeyman, Expert and Master. Kits include a meal per camp and five potions.
 
 | Party | Win rate |
 | --- | --- |
 | Highest tier, full recommended kit and supplies | 65–85% |
 | Middle tier, same kit | 20–45% |
 | Lowest tier, same kit | 3–20% |
-| Lowest tier, kit one rank better | 45–75% |
+| Lowest tier, kit one rank better (Master masterworks in the last dungeon) | 45–75% |
 | Highest tier, common gear and no supplies | Under 5% |
 | Any tier without gear | 0% |
 
@@ -87,4 +91,4 @@ Losing parties fall at different points. Across underpowered parties, no single 
 
 ## Real-time rendering
 
-The game maintains a single WebGL canvas. The interface calls `display` in `world.js` after state changes. The renderer only rebuilds the room when the active location, workshop stations, party composition or enemy changes. It projects nameplates from world coordinates and raycasts against the underlying meshes. `geometry.js` restores Blender object pivots after Meshopt decoding. Run `node --test` to verify the compressed mesh bounds and the gameplay tests together.
+The game maintains a single WebGL canvas. The interface calls `display` in `world.js` after state changes. The renderer only rebuilds the room when the active location, workshop stations, party composition, enemy or camp changes. It projects nameplates from world coordinates and raycasts against the underlying meshes. `geometry.js` restores Blender object pivots after Meshopt decoding. Run `node --test` to verify the compressed mesh bounds and the gameplay tests together.

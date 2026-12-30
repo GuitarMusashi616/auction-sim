@@ -1,6 +1,7 @@
 // One WebGL context for the whole campaign.
 import * as T from './assets/engine.js'
 import { goods, weapons } from './items.js'
+import { team } from './party.js'
 import { gnomeHead, unpack } from './geometry.js'
 import {
   brass,
@@ -477,7 +478,7 @@ function actor(def, x, y, z, size, phase, root = stage) {
       if (level(tool)) {
         prop.rotation.x = 0.39
         prop.rotation.z = goods[tool].type === 'bow' ? -0.12 : -0.282
-      } else if (current.s.fight)
+      } else if (clash(current.s))
         updates.push((t) => {
           const angle = pulse(t, phase)
           prop.rotation.x =
@@ -503,7 +504,7 @@ function actor(def, x, y, z, size, phase, root = stage) {
     const blink = clamp(Math.abs(((t + phase) % 4.1) - 2) * 16, 0.035, 1)
     eyes.scale.y = blink
     eyes.position.y = 0.235 * (1 - blink)
-    const swing = current.s.fight ? pulse(t, phase) : 0
+    const swing = clash(current.s) ? pulse(t, phase) : 0
     arms[0].rotation.x =
       (tool ? -0.39 : -0.06) +
       0.079 * Math.sin(moving) +
@@ -519,14 +520,16 @@ function actor(def, x, y, z, size, phase, root = stage) {
   })
   return rig
 }
+// Seconds since the last round, sped up with the battle.
+const beat = (t) => (t - turnTime) * current.s.haste
+// The fight on screen. A camp shows the party at rest.
+const clash = (s) => (s.fight?.camp ? null : s.fight)
 function pulse(t, phase) {
-  const f = current.s.fight
+  const f = clash(current.s)
   if (!f?.damage) return 0
   if (phase === 3)
-    return f.hp
-      ? Math.sin(Math.PI * clamp((t - turnTime - 0.34) / 0.34, 0, 1))
-      : 0
-  return Math.sin(Math.PI * clamp((t - turnTime - phase * 0.046) / 0.46, 0, 1))
+    return f.hp ? Math.sin(Math.PI * clamp((beat(t) - 0.34) / 0.34, 0, 1)) : 0
+  return Math.sin(Math.PI * clamp((beat(t) - phase * 0.046) / 0.46, 0, 1))
 }
 function interactive(rig, selector, height) {
   rig.userData.selector = selector
@@ -723,16 +726,17 @@ function dungeon(s) {
     fire(stage, k * 2.25, 1.018, -2.017, 4)
     light(k * 2.25, 1.2, -1.927, 0xff6a10, 3, 3, true)
   }
-  const fighting = !!s.fight
-  s.team.forEach((m, i) => {
-    const x = fighting
-      ? -1.17 - i * 0.68
-      : (i - (s.team.length - 1) * 0.5) * 1.32
+  const fighting = !!clash(s),
+    crew = team(s)
+  if (s.fight?.camp) return camp(s)
+  crew.forEach((m, i) => {
+    const x = fighting ? -1.17 - i * 0.68 : (i - (crew.length - 1) * 0.5) * 1.32
     const def = outfitFor(m)
     const rig = actor(def, x, 0, fighting ? i * 0.61 - 0.32 : 0.61, 0.904, i)
     rig.rotation.y = fighting ? 1.1 : -x * 0.24
 
     if (!fighting) return
+    const f = s.fight
     const type = goods[m.gear.weapon]?.type
     const { ranged } = weapons[type] || {}
     const aura = enchanted(m.gear)
@@ -755,9 +759,9 @@ function dungeon(s) {
       glow(stage, 0, 0, 0, 0.1, 0.1, color || 0xffb94c),
     )
     updates.push((t) => {
-      const age = t - turnTime - i * 0.046
+      const age = beat(t) - i * 0.046
       const progress = clamp((age - 0.16) / 0.255, 0, 1)
-      const hit = m.hp > 0 && s.fight.damage && progress > 0 && progress < 1
+      const hit = m.hp > 0 && f.damage && progress > 0 && progress < 1
       arc.visible = !!hit && !ranged && !!type
       arc.rotation.set(0.32, 0.6, 1.1 - progress * 2.9)
       arc.scale.setScalar(0.39 + progress * 0.5)
@@ -771,15 +775,18 @@ function dungeon(s) {
         )
         spark.scale.setScalar(0.23 * (1 - progress))
       })
-      const counter =
-        s.fight.target === i && s.fight.hp
-          ? Math.sin(Math.PI * clamp((t - turnTime - 0.42) / 0.27, 0, 1))
-          : 0
+      const blow = f.events.find(
+        (e) => e.i === i && ['hit', 'crit', 'dodge'].includes(e.kind),
+      )
+      const counter = blow
+        ? Math.sin(Math.PI * clamp((beat(t) - 0.42) / 0.27, 0, 1))
+        : 0
       if (m.hp > 0) {
         // Lean back from a hit, or step aside when it misses.
-        rig.rotation.z = (s.fight.hit ? 0.28 : 0) * counter
+        const dodged = blow?.kind === 'dodge'
+        rig.rotation.z = (dodged ? 0 : 0.28) * counter
         rig.position.x -= counter * 0.28
-        if (!s.fight.hit) rig.position.z += counter * 0.34
+        if (dodged) rig.position.z += counter * 0.34
       }
     })
     const shot = glow(stage, x, 1, 0, 0.4, 0.4, color || 0xffc868)
@@ -790,14 +797,14 @@ function dungeon(s) {
       part(arrow, 'box', 0xd9523a, -0.27, 0, 0, 0.13, 0.08, 0.012)
     }
     updates.push((t) => {
-      const action = clamp((t - turnTime - i * 0.052) / 0.385, 0, 1)
-      const strike = m.hp > 0 && s.fight.damage ? pulse(t, i) : 0
+      const action = clamp((beat(t) - i * 0.052) / 0.385, 0, 1)
+      const strike = m.hp > 0 && f.damage ? pulse(t, i) : 0
       rig.position.x = x + strike * (ranged ? 0.15 : 1.42 + i * 0.62)
       rig.position.y = 0.11 * strike
       rig.position.z = (i * 0.61 - 0.32) * (1 - 0.68 * strike)
       shot.visible =
         m.hp > 0 &&
-        s.fight.damage > 0 &&
+        f.damage > 0 &&
         action > 0 &&
         action < 1 &&
         (ranged || action > 0.68)
@@ -821,15 +828,15 @@ function dungeon(s) {
   if (fighting) {
     const f = s.fight
     const foe = actor(
-      monsters[f.type - 6],
+      monsters[f.foe],
       1.484,
       0,
       0,
-      f.type === 11 ? 1.37 : 1.08,
+      f.foe === 5 ? 1.37 : 1.08,
       3,
     )
     foe.rotation.y = -1.1
-    if (f.type === 9)
+    if (f.foe === 3)
       for (let j = 0; j < 5; j++)
         glow(
           foe,
@@ -841,7 +848,7 @@ function dungeon(s) {
           0xff550f,
         )
     updates.push((t) => {
-      const age = t - turnTime
+      const age = beat(t)
       const recoil = f.damage
         ? Math.sin(Math.PI * clamp((age - 0.19) / 0.22, 0, 1))
         : 0
@@ -857,6 +864,35 @@ function dungeon(s) {
       foe.position.y = 0.22 * fall
     })
   }
+}
+// The party rests around a fire between fights. Fallen members are missing.
+function camp(s) {
+  const pit = group(0, 0, 0.12, 1.15)
+  for (let i = 0; i < 9; i++) {
+    const a = (i * Math.PI) / 4.5
+    const [x, z] = [0.5 * Math.cos(a), 0.42 * Math.sin(a)]
+    part(pit, 'rock', stone, x, 0.06, z, 0.13, 0.11, 0.12)
+  }
+  for (const k of [-1, 0, 1]) {
+    const log = part(pit, 'tube', oak, k * 0.05, 0.11, 0, 0.06, 0.78, 0.06)
+    log.rotation.set(Math.PI / 2 - 0.12, 0, k * 1.05)
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4
+    const size = 3.6 + (i % 3)
+    fire(pit, 0.13 * Math.cos(a), 0.36, 0.13 * Math.sin(a), size)
+  }
+  glow(pit, 0, 0.4, 0.05, 2.1, 1.6, 0xff6d24, 0.38)
+  light(0, 0.95, 0.5, 0xff7a26, 7, 5.5, true)
+  const crew = team(s)
+  crew.forEach((m, i) => {
+    if (m.hp <= 0) return
+    const side = i - (crew.length - 1) / 2
+    const z = side ? 0.05 : -0.95
+    const rig = actor(outfitFor(m), side * 1.4, 0, z, 0.904, i * 1.7)
+    rig.rotation.y = -side * 0.95
+    mesh('Cask', side * 2.15, 0, z - 0.5, 0.62)
+  })
 }
 function build() {
   const { room, s } = current
@@ -956,7 +992,16 @@ function sync() {
       ? Object.entries(s.skills).map(([i, v]) => [i, v.rank])
       : null,
     room === 'portal'
-      ? [s.team.map(({ type, gear }) => [type, gear]), s.fight?.type]
+      ? [
+          team(s).map(({ type, gear, hp }) => [
+            type,
+            gear,
+            s.fight?.camp && hp > 0,
+          ]),
+          s.fight?.foe,
+          s.fight?.wave,
+          s.fight?.camp,
+        ]
       : null,
   ])
   if (key !== signature) {
