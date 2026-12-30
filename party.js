@@ -14,12 +14,13 @@ import { dungeons, level, tiers } from './dungeons.js'
 // its own party and offers. A contract ends with the run.
 export const team = (s) => s.parties[s.dungeon]
 const shares = [0.15, 0.4, 1]
+export const hireCost = (d, tier) => Math.round(dungeons[d].hire * shares[tier])
 function offer(s, d, tier, type) {
   return {
     type,
     tier,
     lv: level(d, tier),
-    cost: Math.round(dungeons[d].hire * shares[tier]),
+    cost: hireCost(d, tier),
     gear: {},
   }
 }
@@ -64,18 +65,29 @@ export function obstacle(m, id) {
   if (!proficient(m.type, id)) return type[0].toUpperCase() + type.slice(1)
   if (host && !m.gear[host]) return 'Needs ' + slotNames[host].toLowerCase()
 }
+export const potionSlots = (m) =>
+  classes[m.type].bonus.mana ? ['health', 'mana'] : ['health']
 // Swapping an item keeps its enchant, while removing it returns both.
 export function equip(s, i, id) {
   const m = team(s)[i],
     slot = goods[id]?.slot
-  if (s.fight || !m || !equipment.includes(slot) || !count(s, id)) return
+  if (s.fight || !m || !count(s, id)) return
+  if (potionSlots(m).includes(slot)) {
+    unequip(s, i, slot)
+    m.potions ??= {}
+    m.potions[slot] = id
+    add(s, id, -1)
+    return
+  }
+  if (!equipment.includes(slot)) return
   if (obstacle(m, id)) return
   if (m.gear[slot]) add(s, m.gear[slot], 1)
   m.gear[slot] = id
   add(s, id, -1)
 }
 export function unequip(s, i, slot) {
-  const gear = team(s)[i]?.gear
+  const m = team(s)[i]
+  const gear = m?.potions?.[slot] ? m.potions : m?.gear
   if (s.fight || !gear?.[slot]) return
   add(s, gear[slot], 1)
   delete gear[slot]
@@ -85,7 +97,8 @@ export function unequip(s, i, slot) {
 // The fee is not refunded.
 export function dismiss(s, i) {
   if (s.fight || !team(s)[i]) return
-  for (const slot of equipment) unequip(s, i, slot)
+  for (const slot of [...equipment, ...potionSlots(team(s)[i])])
+    unequip(s, i, slot)
   team(s).splice(i, 1)
 }
 // Everything a member brings to a fight, from level, class and gear.

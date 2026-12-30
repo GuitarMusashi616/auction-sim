@@ -1,6 +1,6 @@
 import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 import { initMarket, tickMarket, forecast, book } from './market.js'
-import { goods, ids, reagents, starters } from './items.js'
+import { goods, ids, reagents, retail, starters } from './items.js'
 import { dungeons } from './dungeons.js'
 import { post } from './party.js'
 
@@ -14,20 +14,16 @@ export function coins(n) {
     .join(' ')
 }
 export const counters = [
-  { bread: 4, water: 4, salve: 2, dew: 2, grain: 2, herb: 1 },
-  {
-    coal: 2,
-    flax: 2,
-    ore: 1,
-    hide: 1,
-    ...Object.fromEntries(starters.map((id) => [id, 2])),
-  },
+  { bread: 8, water: 8, salve: 8, dew: 8, bottle: 24 },
+  Object.fromEntries(starters.map((id) => [id, 3])),
 ]
-export const price = (id) => goods[id].base * 110
-export const payout = (id) => goods[id].base * (id === 'junk' ? 85 : 32)
+const stock = Object.assign({}, ...counters)
+export const price = (id) => Math.ceil((goods[id].base * retail * 110) / 100)
+export const payout = (id) =>
+  Math.floor(goods[id].base * retail * (id === 'junk' ? 0.85 : 0.32))
 export function shop(s, id, buy) {
   if (buy) {
-    if (!s.stock[id] || s.gold < price(id)) return
+    if (!Object.hasOwn(stock, id) || !s.stock[id] || s.gold < price(id)) return
     s.stock[id]--
     s.gold -= price(id)
   } else {
@@ -45,7 +41,7 @@ export function labor(s) {
   s.gold += wages
   return 'Caravan wages received.'
 }
-export const startingGold = 2500
+export const startingGold = 10000
 export function start(now = Date.now()) {
   const s = {
     day: 1,
@@ -69,7 +65,7 @@ export function start(now = Date.now()) {
     lots: [],
     receipts: [],
     refill: {},
-    stock: Object.assign({}, ...counters),
+    stock: { ...stock },
     updated: now,
     elapsed: 0,
     speed: 1,
@@ -90,7 +86,7 @@ export function start(now = Date.now()) {
 // NPCs never offer common or uncommon equipment and supplies.
 const shelves = Object.fromEntries(
   ids
-    .filter((id) => id !== 'junk')
+    .filter((id) => id !== 'junk' && id !== 'bottle')
     .map((id) => {
       const { slot, rarity } = goods[id]
       if (reagents.includes(id))
@@ -131,10 +127,10 @@ function offerLot(s, id, index) {
   const material = !goods[id].slot && ITEMS[id]
   const unit = (material && book(s, id, 'sell')[0]?.price) || worth(s, id)
   const qty =
-    material && id !== 'crystal' && index % 2 ? 2 + Math.floor(rand(s) * 4) : 1
+    material && id !== 'crystal' && index % 2 ? 8 + Math.floor(rand(s) * 5) : 1
   const value = Math.round(
     unit *
-      100 *
+      retail *
       qty *
       (qty > 1 ? 0.86 : 1) *
       (shelves[id].markup || 1) *
@@ -148,6 +144,15 @@ function offerLot(s, id, index) {
     min: Math.ceil(value * 0.67),
     buy: Math.ceil(value * 1.24),
   })
+}
+// Refresh old retail offers once. Active bids keep their original terms.
+export function refreshShops(s) {
+  s.stock = { ...stock }
+  s.lots = s.lots.filter((lot) => lot.bid)
+  for (const id of tradable) {
+    const reserved = s.lots.filter((lot) => lot.id === id).length
+    for (let i = reserved; i < capacity(s, id); i++) offerLot(s, id, i)
+  }
 }
 export function setVolume(s, volume) {
   s.volume = volume
@@ -187,7 +192,7 @@ function replenish(s) {
       s.refill[id] = lots.length + 1 === cap ? 0 : s.refill[id] - ticks
     }
   }
-  for (const [id, max] of Object.entries(Object.assign({}, ...counters)))
+  for (const [id, max] of Object.entries(stock))
     s.stock[id] = Math.min(max, s.stock[id] + 1)
 }
 export function syncMarket(s, now = Date.now()) {
@@ -317,7 +322,7 @@ export function advance(s) {
   for (const { id, qty, min, buy } of s.listings.filter(due)) {
     const interest = demand(s, id)
     const offer = Math.floor(
-      worth(s, id) * 100 * qty * (0.64 + rand(s) * 0.45 + 0.04 * interest),
+      worth(s, id) * retail * qty * (0.64 + rand(s) * 0.45 + 0.04 * interest),
     )
     const sold = offer >= min
     if (sold) s.gold += Math.min(buy, offer)

@@ -110,7 +110,11 @@ export function proficient(hero, id) {
   return !type || armor.includes(type) || weapons.includes(type)
 }
 
-export const goods = {}
+// Retail copper per unit of reference value, independent of combat potency.
+export const retail = 10
+export const goods = {
+  bottle: { name: 'Empty potion bottle', base: 1, rarity: 0 },
+}
 for (const [id, item] of Object.entries(ITEMS))
   if (item.type === 'Material')
     goods[id] = { name: item.name, base: item.base, rarity: 0 }
@@ -494,6 +498,9 @@ for (let rank = 0; rank < 5; rank++)
       const rarity = crafted[rank][masterwork ? 2 : Math.min(place, 1)]
       const id = kind + '_' + rank
       const { inputs, scale } = forge(kind, rank, rarity, { id, masterwork })
+      // A bottle holds one dose at every rank and adds no potency.
+      const { slot } = goods[id]
+      if (slot === 'health' || slot === 'mana') inputs.bottle = 1
       formulas.push({ id, j, rank, inputs, scale, place, of: list.length })
     })
   }

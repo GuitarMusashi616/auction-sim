@@ -9,6 +9,7 @@ import {
   ids,
   proficient,
   rarities,
+  retail,
   slotNames,
   statNames,
 } from './items.js'
@@ -61,11 +62,21 @@ import {
   obstacle,
   equip,
   unequip,
+  potionSlots,
   dismiss,
   stats,
 } from './party.js'
-import { beltSize, cheers, edible, pack, unpack, use } from './supplies.js'
-import { enter, march, step } from './combat.js'
+import {
+  beltSize,
+  cheers,
+  edible,
+  pack,
+  unpack,
+  use,
+  personal,
+  thirsty,
+} from './supplies.js'
+import { enter, march, step, manaCost } from './combat.js'
 import { migrate } from './saves.js'
 
 const key = 'ember-exchange-v3'
@@ -140,7 +151,7 @@ const faces = {
     [
       'Ivy Fernleaf',
       'Provisions & remedies',
-      'Fresh bread, spring water and a few herbs from my garden.',
+      'Fresh bread, spring water and empty bottles for your potions.',
     ],
     [
       'Tarn Stonehide',
@@ -166,6 +177,7 @@ const join = (a, fn) => a.map(fn).join('')
 const btn = (a, label, v = '', off = false, cls = '') =>
   `<button data-a="${a}" data-v="${v}" class="${cls}" ${off ? 'disabled' : ''}>${label}</button>`
 const uses = {
+  bottle: 'Alchemy · Sold by Ivy in Market Square',
   ore: 'Smithing and engineering',
   coal: 'Fuel for the forge',
   flax: 'Woven into cloth',
@@ -187,7 +199,7 @@ const describe = (id) => {
   if (uses[id]) return uses[id]
   if (power)
     return (
-      '+' +
+      'Restores up to ' +
       power +
       ' ' +
       supplies[slot] +
@@ -314,7 +326,7 @@ function world() {
 // The gear warning always sits beside the Enter button.
 const entry = () =>
   btn('enter', 'Enter', 0, !team(s).length, 'active') +
-  '<small class="risk">Defeat destroys all gear and supplies</small>'
+  '<small class="risk">Keep loot and coins. Defeat costs gear and supplies.</small>'
 function dialogue() {
   const [name, role, text] = faces[scene()][npc]
   let options
@@ -459,7 +471,7 @@ const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
-  const unit = coins(Math.round(worth(s, id) * 100))
+  const unit = coins(Math.round(worth(s, id) * retail))
   if (!history) return '<small>Guide price · ' + unit + ' each</small>'
   const peak = Math.max(...history)
   const bars = join(
@@ -538,7 +550,7 @@ function exchange() {
           (selected
             ? title(named(selected)) +
               prices(selected) +
-              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
+              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', Math.round(goods[selected].base * retail * 0.75))}${field('buy', 'Buyout', Math.round(goods[selected].base * retail * 1.2))}${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
@@ -631,7 +643,10 @@ function recruits() {
       const { role } = classes[m.type]
       return card(
         m,
-        role + '<br>' + training(classes[m.type]),
+        role +
+          (stats(m).mana ? ' · ' + manaCost(m) + ' mana per cast' : '') +
+          '<br>' +
+          training(classes[m.type]),
         btn('hire', 'Hire ' + coins(m.cost), i, full || s.gold < m.cost),
       )
     }) +
@@ -641,7 +656,7 @@ function recruits() {
 // Packing before a run. Clicking moves one unit between backpack and belt.
 const larder = () =>
   title('Supplies · ' + s.belt.length + '/' + beltSize) +
-  '<small>Meals at camp. Potions any time.</small><div class="grid belt">' +
+  '<small>Shared belt · Eat at camp. Reserve potions under Party → Equip.</small><div class="grid belt">' +
   join(Array.from({ length: beltSize }), (_, i) =>
     s.belt[i]
       ? tile(s.belt[i], '', 'unpack', null, false, false, 'Unpack', i)
@@ -666,18 +681,19 @@ const larder = () =>
 function gear() {
   const m = team(s)[member]
   const slot = (id) => {
-    const worn = m.gear[id]
+    const worn = m.gear[id] ?? m.potions?.[id]
     return (
       '<div class="slot">' +
       (worn
         ? tile(worn, 1, 'unequip', null, false, false, 'Remove', id)
         : '<div class="empty">+</div>') +
-      slotNames[id].replace(/.* e/, 'E') +
+      (slotNames[id] ?? cap(id) + ' potion').replace(/.* e/, 'E') +
       '</div>'
     )
   }
   // Items this member cannot use stay visible, with the missing need below.
-  const kit = held(s).filter((id) => equipment.includes(goods[id].slot))
+  const places = [...equipment, ...potionSlots(m)]
+  const kit = held(s).filter((id) => places.includes(goods[id].slot))
   const usable = join(
     kit.filter((id) => !obstacle(m, id)),
     (id) => tile(id, count(s, id), 'equip', null, false, false, 'Equip'),
@@ -697,9 +713,10 @@ function gear() {
         '</small>',
     ) +
     '<div class="grid worn">' +
-    join(equipment, slot) +
+    join(places, slot) +
     '</div>' +
     title('Backpack') +
+    '<small>Personal potions are used before shared supplies.</small>' +
     (grid(usable) || '<p>Nothing to equip.</p>') +
     (others ? '<small>Can’t use</small>' + grid(others) : '') +
     btn('panel', 'Back to party', 'party')
@@ -707,6 +724,7 @@ function gear() {
 }
 // Short floating notes for what happened to a member this round.
 const notes = {
+  cast: (n, skill) => cap(skill) + ' −' + n + ' ◆',
   hit: (n) => '−' + n,
   crit: (n) => '−' + n + '!',
   dodge: () => 'Dodge',
@@ -731,9 +749,22 @@ function battle() {
       (m.poison ? `<em class="venom">☠ ${m.poison}</em>` : '')
     const events = join(
       f.events.filter((e) => e.i === i),
-      ({ kind, n }) => `<span class="${kind}">${notes[kind](n)}</span>`,
+      ({ kind, n, skill }) =>
+        `<span class="${kind}">${notes[kind](n, skill)}</span>`,
     )
-    return `<div class="${m.hp ? '' : 'dead'}"><b>${classes[m.type].name}${status}</b>${meter(m.hp, health)}${mana ? meter(m.mana, mana, 'mana') : ''}<strong>${events}</strong></div>`
+    const doses = join(Object.entries(m.potions ?? {}), ([slot, id]) =>
+      tile(
+        id,
+        '',
+        'personal',
+        null,
+        !thirsty(m, slot),
+        false,
+        'Use on this recruit',
+        i + '-' + slot,
+      ),
+    )
+    return `<div class="${m.hp ? '' : 'dead'}"><b>${classes[m.type].name}${status}</b>${meter(m.hp, health)}${mana ? meter(m.mana, mana, 'mana') : ''}<div class="doses">${doses}</div><strong>${events}</strong></div>`
   }
   const marks = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
@@ -782,7 +813,8 @@ function report() {
         `<p>Fell to the ${foes[foeFor(dungeon, wave)].name}, ${wave === 3 ? 'the boss' : 'wave ' + (wave + 1) + ' of 4'}.</p>` +
         part('Gear destroyed', gear) +
         part('Supplies lost', belt) +
-        part('Loot left behind', loot) +
+        part('Loot kept', loot) +
+        (gold ? coins(gold) : '') +
         again
 }
 const again = `<div class="tabs">${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Choose dungeon', 'map')}</div>`
@@ -823,7 +855,7 @@ const panels = {
     ) +
     '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Win to keep the loot and repair the gear. Lose and everything they carry is gone.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -979,7 +1011,10 @@ document.addEventListener('click', (e) => {
     if (bag) $('aside').innerHTML = backpack()
     return
   } else if (a === 'use') use(s, n)
-  else if (a === 'guide') {
+  else if (a === 'personal') {
+    const [i, slot] = v.split('-')
+    personal(s, Number(i), slot)
+  } else if (a === 'guide') {
     bag = false
     panel = 'guide'
   } else if (a === 'reset') {

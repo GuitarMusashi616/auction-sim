@@ -1,5 +1,5 @@
 import { add, count, log, rand } from './core.js'
-import { goods, ids, formulas } from './items.js'
+import { goods, ids, formulas, retail } from './items.js'
 export const ranks = ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master']
 export const gates = [1, 50, 100, 150, 200]
 // Items, skills and saves refer to a profession by its index here.
@@ -121,14 +121,15 @@ export function finish(s, now) {
 }
 // Repairs cost a share of an item's value. A blacksmith in the player's own
 // ranks saves more with every rank.
-const wear = 13
+const wear = 0.13
 const smith = jobs.indexOf('Blacksmithing')
 export const discount = (s) =>
   s.skills[smith] ? 10 + 5 * s.skills[smith].rank : 0
 export const repairCost = (s, list = s.broken) =>
   list.reduce(
     (sum, id) =>
-      sum + Math.ceil((goods[id].base * wear * (100 - discount(s))) / 100),
+      sum +
+      Math.ceil((goods[id].base * retail * wear * (100 - discount(s))) / 100),
     0,
   )
 // Repairs one damaged item, or all of them.

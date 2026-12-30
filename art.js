@@ -17,6 +17,11 @@ const shine = path('ffffff', 'M12 10l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z')
 const glory =
   '<path fill="#ffb02e" fill-opacity=".32" stroke="none" d="M24 0L30 15 46 9 36 23 48 34 32 34 24 48 16 34 0 34 12 23 2 9 18 15Z"/>'
 const art = {
+  bottle:
+    path('87b4c9', 'M17 9H31V18Q43 24 39 36L34 43H14L9 36Q5 24 17 18Z') +
+    path('243843', 'M20 13H28V21Q40 26 33 38H15Q8 26 20 21Z') +
+    path(wood, 'M17 4H31L30 11H18Z') +
+    line(ice, 3, 'M15 12H33M14 32Q13 28 18 25'),
   ore:
     path('77879c', 'M3 31L9 17 23 7 38 12 45 31 32 40 14 40Z') +
     path(ice, 'M9 17L23 7 38 12 25 21Z') +
