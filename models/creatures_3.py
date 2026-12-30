@@ -550,25 +550,12 @@ def imp(name):
         0.2: dict(move=(-0.36, 0.14, 0.2), hips=(-8, -26, 20), chest=(-10, -14, 14), head=(6, 30, -24), jaw=(20, 0, 0), arm_l=(-30, -56, 0), arm_r=(-20, 74, 0), **hop(-0.36, 0.3)),
         0.32: dict(move=(-0.38, 0.12, -0.13), hips=(20, 8, 6), chest=(12, 0, 0), head=(-22, 0, 0), arm_l=(20, -16, 0), arm_r=(20, 16, 0), **hop(-0.38, 0)),
     }, rest)
-    fall = topple(rest, 0.27, back=0.3, roll=14, legs=dict(thigh_l=(38, 0, -22), shin_l=(-6, 0, 0), thigh_r=(56, 0, 16), shin_r=(-26, 0, 0)), arms=dict(arm_l=(12, -52, 0), arm_r=(18, 30, 0), fore_l=(-10, 0, 0), fore_r=(-22, 0, 0), claw_l=(-40, 0, 0), claw_r=(-46, 0, 0), jaw=(20, 0, 0)), early=dict(jaw=(36, 0, 0), arm_l=(-70, -40, 0), arm_r=(-60, 50, 0)))
+    fall = topple(rest, 0.27, back=0.3, roll=14, legs=dict(thigh_l=(10, 0, -26), shin_l=(4, 0, 0), thigh_r=(22, 0, 20), shin_r=(-6, 0, 0)), arms=dict(arm_l=(12, -52, 0), arm_r=(18, 30, 0), fore_l=(-10, 0, 0), fore_r=(-22, 0, 0), claw_l=(-40, 0, 0), claw_r=(-46, 0, 0), jaw=(20, 0, 0)), early=dict(jaw=(36, 0, 0), arm_l=(-70, -40, 0), arm_r=(-60, 50, 0)))
     clips = dict(idle=idle, attack=attack, special=special, hurt=hurt, dodge=dodge, fall=fall)
     complete(name, rig, parts, clips, 1.35, closeups=[((0, -0.15, 1.0), 25, 2.2), ((0, 0, 0.7), 70, 3.6), ((0, 0, 0.8), 190, 3.6)])
 
 
 # Pyre witch ----------------------------------------------------------------
-def charred(p, amount, seed=0, scale=16, glow=1.0, color="ff5a12", heat=0.0):
-    """Burned skin or wood: black flakes with embers left in the cracks."""
-    near, second, ident = cells(p.v + noise(p.v, 14, seed)[:, None] * 0.012, scale, seed)
-    crack = 1 - ramp(second - near, 0.015, 0.03 + 0.1 * ramp(noise(p.v, 6, seed + 9, 2), -0.2, 0.4))
-    amount = np.clip(amount, 0, 1)
-    p.push(-0.003 * crack * amount)
-    p.fill("1a1513", 0.8, 0, 0.35, 0.5, 9, mask=amount)
-    p.tint("4a443f", amount * ramp(noise(p.v, 18, seed + 2, 2), 0.1, 0.4) * 0.5)
-    hot = crack * ramp(noise(p.v, 8, seed + 4, 2) + heat, -0.02, 0.32) * ramp(amount, 0.6, 1) * glow
-    p.tint("ff7a22", hot)
-    return p.shine(color, hot * 0.9)
-
-
 def witch(name):
     S = 1.06
     J = human_joints(S)
@@ -854,4 +841,504 @@ def witch(name):
     complete(name, rig, parts, clips, 2.15, closeups=[((0, -0.05, 1.6), 25, 1.7), ((0, 0, 1.3), 40, 4.0), ((0, 0, 1.2), 200, 5.2)])
 
 
-build(3, {3: witch, 4: spider, 0: imp})
+# The Briar King ------------------------------------------------------------
+def rust(p, seed=0, clean=0.35, base="6d6a66"):
+    """Old steel: dark, pitted, with rust that starts in the hollows."""
+    c = p.curve(8)
+    worn = noise(p.v, 9, seed, 3) - 0.35 * c
+    p.fill(base, 0.45, 0.85, 0.7, 0.2, 7)
+    p.fill("5a3423", 0.85, 0.15, 0.3, 0.5, 9, mask=ramp(worn, -clean * 0.5, 0.3))
+    return p.tint("7d4a2a", ramp(noise(p.v, 26, seed + 3, 2), 0.05, 0.4) * ramp(worn, 0.0, 0.3) * 0.7)
+
+
+def gilt(p, seed=0):
+    p.fill("a07a35", 0.38, 0.9, 0.8, 0.15, 6)
+    return p.fill("4a3a22", 0.7, 0.4, 0.3, 0.3, 8, mask=ramp(noise(p.v, 14, seed, 3) - 0.3 * p.curve(8), 0.02, 0.35))
+
+
+def old_bone(p, seed=0, moss=0.5):
+    c = p.curve(6)
+    p.fill("b3a27e", 0.62, 0, 0.5, 0.25, 8)
+    p.tint("7a6444", ramp(noise(p.v, 8, seed, 3), -0.1, 0.35) * 0.7)
+    p.tint("41301f", ramp(-c, 0.15, 1.0) * 0.8)
+    return p.tint(MOSS, ramp(noise(p.v, 6, seed + 5, 2) + 0.3 * p.n[:, 2], 0.2, 0.5) * moss)
+
+
+def brocade(p, u, w, seed=0, color="581618"):
+    """Crimson silk woven with a small rose pattern, faded and dirty."""
+    p.fill(color, 0.72, 0, 0.35, 0.35, 12, 1.0)
+    a, b = u % 1 - 0.5, w % 1 - 0.5
+    a2, b2 = (u + 0.5) % 1 - 0.5, (w + 0.5) % 1 - 0.5
+    for x, y in ((a, b), (a2, b2)):
+        rad, ang = np.hypot(x, y), np.arctan2(y, x)
+        petal = 0.17 + 0.06 * np.cos(5 * ang)
+        ring_ = ramp(-np.abs(rad - petal), -0.03, -0.012) + ramp(-rad, -0.07, -0.045)
+        p.fill("8e6a34", 0.5, 0.35, 0.4, 0.3, 9, mask=np.clip(ring_, 0, 1) * 0.75 * ramp(noise(p.v, 7, seed + 8, 2), -0.35, 0.0))
+    p.tint("3a0f12", ramp(noise(p.v, 4, seed, 3), 0.0, 0.4) * 0.6)
+    return p.tint("4c4028", ramp(noise(p.v, 5, seed + 2, 3), 0.12, 0.4) * 0.55)
+
+
+def king(name):
+    S = 1.5
+    J = {k: A(x, float) * S for k, x in BONY.items()}
+    # The left arm is all briar, longer and heavier than the right.
+    right = {k: flip(J[k]) for k in ("clavicle", "shoulder", "elbow", "wrist", "knuckle")}
+    J.update(shoulder=A([0.33, 0.0, 2.14]), elbow=A([0.6, 0.06, 1.62]), wrist=A([0.74, -0.13, 1.1]), knuckle=A([0.78, -0.2, 0.92]))
+    right["shoulder"] = A([-0.31, -0.01, 2.15])
+    cape = Skirt("cape", "chest", (0, 0.05), 2.12, 0.1, 0.27, 0.55, count=5, start=100, span=160, joints=3, stiff=8, damp=6, sag=3.5, limit=70, depth=(0.9, 1.15))
+    tab = Skirt("tab", "hips", (0, -0.02), 1.52, 0.42, 0.24, 0.36, count=2, start=-14, span=28, joints=3, stiff=12, damp=6, sag=2, limit=60)
+    bones = human_bones(J, right)
+    d = norm(J["knuckle"] - J["wrist"])
+    talons = []
+    for i, (x, y, l) in enumerate(((0.05, -0.12, 0.46), (0.09, -0.02, 0.5), (0.03, 0.09, 0.44), (-0.12, -0.05, 0.36))):
+        a = J["knuckle"] + [x * 0.6, y * 0.6, 0]
+        b = a + A([x * 1.3 + 0.02, y * 1.2 - 0.05, -l * 0.55])
+        talons.append((a, b, b + A([-x * 0.9 - 0.03, -y * 0.3 - 0.05, -l * 0.5])))
+        bones += [(f"root{i}", "hand_l", a, b), (f"nail{i}", f"root{i}", b, talons[-1][2])]
+    kn = right["knuckle"]
+    bones += [("fing_r", "hand_r", kn, kn + (kn - right["wrist"]) * 0.9), ("jaw", "head", A([0, -0.02, 1.6]) * S, A([0, -0.12, 1.545]) * S)]
+    grip = (right["wrist"] * 0.25 + kn * 0.75) + A([0.045, -0.02, -0.03])
+    axis, edge_ = norm([0.1, -0.95, -0.3]), norm([0.05, -0.3, 0.95])
+    limbs = HUMAN_LIMBS + [dict(name="grip_r", upper="arm_r", lower="fore_r", end="hand_r", pole=(-0.6, 0.9, -0.3), space="chest", axis=tuple(axis), edge=tuple(edge_))]
+    rig = Rig(name, bones + cape.bones + tab.bones, limbs, cape.springs + tab.springs)
+    eye_ = np.eye(len(rig.names))
+    parts = []
+
+    # Bones: whatever the briars have not replaced.
+    pieces = skeleton_pieces(S)
+    fold(pieces, "r", (62, 62, 34))
+    bony, groups = [], {}
+    for n, bone, at, bv, bf in pieces:
+        if bone in ("arm_l", "fore_l", "hand_l", "fing_l"):
+            continue
+        side = 1 if bone.endswith("_l") else -1
+        if bone.startswith("clavicle"):
+            bv = bv + (J["shoulder"] if side > 0 else right["shoulder"]) * 0.5 - A(BONY["shoulder"]) * [side, 1, 1] * S * 0.5
+        elif bone in ("arm_r",):
+            bv = bv + right["shoulder"] - flip(BONY["shoulder"]) * S
+        # Thicker than life, so the bones carry at a distance.
+        c = bv.mean(0)
+        if bone.split("_")[0] in ("arm", "fore", "thigh", "shin") and "patella" not in n:
+            ax = norm(bv[np.argmax(bv[:, 2])] - bv[np.argmin(bv[:, 2])])
+            q = bv - c
+            along = np.outer(q @ ax, ax)
+            bv = c + along + (q - along) * 1.3
+        tris = 1500 if "skull" in n else 1100 if "ripcage" in n else 200 if n.startswith("hip") else 150 if bone.split("_")[0] in ("arm", "thigh", "shin", "fore") else 30 if bone in ("waist", "chest", "neck") else 24
+        p = Part(n, bv, bf, tris)
+        if "skull" in n:
+            sizes = sorted(islands(bv, bf), key=len)
+            print("skull pieces", [(len(i), bv[i].mean(0).round(2).tolist()) for i in sizes[-6:]])
+            low_ = np.zeros(len(bv), bool)
+            for i in sizes:
+                if bv[i][:, 2].mean() < 1.583 * S:
+                    low_[i] = True
+            w = np.zeros((len(bv), len(rig.names)))
+            w[:, rig.index["head"]], w[:, rig.index["jaw"]] = ~low_, low_
+            p.skin = w
+            p.detail = 1.5
+            old_bone(p, 3, 0.7)
+            p.tint("6b5535", ramp(noise(p.v, 7, 21, 3) - 0.5 * (p.v[:, 2] / S - 1.68) * 4, -0.1, 0.4) * 0.65)
+            p.tint("3d3020", ramp(-np.abs(noise(p.v, 11, 5, 2)), -0.02, 0.0) * 0.7)
+            for k in (1, -1):
+                p.tint("120c08", spot(p.v, A([0.033 * k, -0.105, 1.668]) * S, 0.03 * S))
+            head_part = p
+            parts.append(p)
+            continue
+        p.skin = eye_[[rig.index[bone]] * len(bv)]
+        bony.append(p)
+    frame_ = merge("bones", bony, reach=0.012)
+    old_bone(frame_, 2, 0.6).wash(1.15, 0.55, 0.3, 0.9)
+    parts.append(frame_)
+    # A dull light far back in the sockets.
+    coals = []
+    for k in (1, -1):
+        c = Clay(A([0.033 * k, -0.075, 1.668]) * S - 0.04, A([0.033 * k, -0.075, 1.668]) * S + 0.04, 0.004)
+        c.ball(A([0.033 * k, -0.075, 1.668]) * S, 0.015)
+        e = Part("eye", *c.mesh(1), 40).fill("ffb04a", 0.4).shine("e07818", np.ones(1))
+        coals.append(e)
+    parts.append(merge("coals", coals, skin="head"))
+
+    # The great arm: canes twisted into muscle.
+    arm_path = [J["shoulder"] + [-0.16, 0.05, 0.06], J["shoulder"] + [0.0, 0.0, 0.05], J["shoulder"] * 0.5 + J["elbow"] * 0.5 + [0.02, 0, 0], J["elbow"], J["elbow"] * 0.55 + J["wrist"] * 0.45, J["wrist"], J["knuckle"]]
+    arm_r = [0.06, 0.105, 0.105, 0.075, 0.118, 0.078, 0.05]
+    canes, extra = [], []
+    for i in range(9):
+        path = helix(arm_path, arm_r, 0.85, i * 2 * math.pi / 9, 15, 0.25, i)
+        th = [0.03, 0.05, 0.05, 0.042, 0.054, 0.04, 0.026] if i % 3 else [0.036, 0.064, 0.062, 0.05, 0.066, 0.046, 0.03]
+        r_ = np.interp(np.linspace(0, 6, 15), range(7), th)
+        q = paint_cane(cord("cane", path, r_, hi=16, lo=6, step=0.016, lostep=0.11, rough=0.2, ridges=5, twist=4, seed=i), i, "4e4a2c", "4a3a2e")
+        canes.append(q)
+        extra += [paint_thorn(t) for t in thorns(path, r_, 5, 0.1, i, 0.12, 0.9, lo=3)]
+    for i in range(3):
+        path = helix(arm_path[1:], A(arm_r[1:]) + 0.06, 1.7, i * 2.1 + 0.6, 26, 0.3, i)
+        canes.append(paint_cane(cord("vine", path, np.linspace(0.026, 0.014, 26), hi=12, lo=5, step=0.014, lostep=0.07, rough=0.2, ridges=4, seed=i + 20), i + 5))
+        extra += [paint_thorn(t) for t in thorns(path, 0.02, 9, 0.075, i + 40, lo=3)]
+    arm_skin = lambda x: rig.skin(x, dict(clavicle_l=0.02, arm_l=0.05, fore_l=0.06, hand_l=0.05), k=0.05)
+    for i, (a, b, t) in enumerate(talons):
+        up_ = J["wrist"] * 0.5 + a * 0.5
+        q = cord("talon", [up_, a, a * 0.5 + b * 0.5 + [0, -0.01, 0.01], b, b * 0.5 + t * 0.5, t], [0.04, 0.05, 0.043, 0.045, 0.03, 0.002], hi=16, lo=7, step=0.012, lostep=0.075, rough=0.22, ridges=5, twist=4, seed=i + 60)
+        paint_cane(q, i + 3, "4a3c2c", "3c2d22").tint("1a120d", ramp(q.along, 0.72, 0.95))
+        q.skin = lambda x, i=i: rig.skin(x, {"hand_l": 0.02, f"root{i}": 0.03, f"nail{i}": 0.02}, k=0.02)
+        parts.append(q)
+        for u, l in ((a * 0.4 + b * 0.6, 0.075), (b, 0.09)):
+            t_ = paint_thorn(thorn("spur", u + [0, 0.02, 0.01], norm(u - J["knuckle"]) * 0.6 + [0, 0.2, 0.5], l, l * 0.26))
+            t_.skin = f"root{i}"
+            parts.append(t_)
+    great = merge("greatarm", canes + extra, reach=0.02)
+    great.skin = arm_skin
+    great.wash(1.2, 0.5, 0)
+    parts.append(great)
+
+    # Briars bind the rest: ribs, hips, legs and the sword arm.
+    bind, spikes, leaves = [], [], []
+    rng = np.random.default_rng(4)
+
+    def vine(path, r0, r1, seed, count, skin, size=0.07, leafy=1, lostep=0.085):
+        n = len(path)
+        q = paint_cane(cord("vine", path, np.linspace(r0, r1, n), hi=12, lo=5, step=0.014, lostep=lostep, rough=0.2, ridges=4, seed=seed), seed)
+        q.skin = skin(q.v)
+        bind.append(q)
+        for t in thorns(path, np.linspace(r0, r1, n), count, size, seed, lo=3):
+            t = paint_thorn(t)
+            t.skin = skin(t.v)
+            spikes.append(t)
+        sp = spline(path, 30)
+        for j in range(leafy):
+            at = sp[int(rng.integers(4, 28))]
+            l = rng.uniform(0.11, 0.16)
+            o = paint_leaf(leaf("leaf", at, rng.normal(size=3) * [1, 1, 0.4], (0, 0, 1), l, l * 0.62, seed=seed + j), seed + j, "5f6b2e", "7d5522")
+            o.skin = skin(o.v)
+            leaves.append(o)
+
+    for s_, side in (("l", 1), ("r", -1)):
+        m = A([side, 1, 1])
+        hip, knee, ank = J["hip"] * m, J["knee"] * m, J["ankle"] * m
+        leg = [hip + [0.02 * side, 0, 0.1], hip, hip * 0.5 + knee * 0.5, knee, knee * 0.6 + ank * 0.4, ank, ank + [0.02 * side, -0.06, -0.05]]
+        for i in range(5):
+            path = helix(leg, [0.09, 0.085, 0.075, 0.06, 0.066, 0.04, 0.05], 0.9 * side, i * 1.257, 16, 0.3, i)
+            vine(path, 0.04, 0.026, i + side * 3 + 10, 6, lambda x, s_=s_: rig.skin(x, {"hips": 0.03, f"thigh_{s_}": 0.05, f"shin_{s_}": 0.05, f"foot_{s_}": 0.0}, k=0.04), 0.06, 1, 0.12)
+    sh, el, wr = right["shoulder"], right["elbow"], right["wrist"]
+    for i in range(3):
+        path = helix([sh + [0.08, 0.02, 0.05], sh, sh * 0.5 + el * 0.5, el, el * 0.5 + wr * 0.5, wr], [0.05, 0.06, 0.055, 0.045, 0.05, 0.035], 1.3, i * 2.1, 18, 0.3, i)
+        vine(path, 0.026, 0.014, i + 31, 7, lambda x: rig.skin(x, dict(clavicle_r=0.02, arm_r=0.04, fore_r=0.04), k=0.035), 0.06, 1)
+    trunk_skin = lambda x: rig.skin(x, dict(hips=0.12, waist=0.1, chest=0.15, neck=0.0), k=0.06)
+    trunk = [A([0, 0.0, 1.42]), A([0, -0.01, 1.62]), A([0, 0.0, 1.84]), A([0, 0.02, 2.02]), A([0, 0.02, 2.2])]
+    for i in range(6):
+        path = helix(trunk, [0.15, 0.1, 0.13, 0.15, 0.07], 0.75 * (1 if i % 2 else -1), i * 1.05 + 0.4, 18, 0.4, i) * [1.12, 0.85, 1] + [0, -0.01, 0]
+        vine(path, 0.036, 0.024, i + 50, 8, trunk_skin, 0.07, 2)
+    briars = merge("briars", bind, reach=0.014)
+    briars.wash(1.2, 0.55, 0.3, 0.8)
+    parts += [briars, merge("spikes", spikes, reach=0.01)]
+
+    # What is left of the coronation coat, over the shoulders and back.
+    HJ = human_joints(S)
+    HJ.update({k: J[k] for k in ("hips", "waist", "chest", "neck", "clavicle", "shoulder", "elbow", "wrist", "hip", "knee", "ankle")})
+    hv, hf = human("GEO-body_male_realistic", HJ, right={k: right[k] for k in ("clavicle", "shoulder", "elbow", "wrist")}, levels=2, thick=dict(chest=1.3, waist=1.45, hips=1.35, arm=1.5, clavicle=1.4, neck=1.3))
+    hp = Part("man", hv, hf)
+    # Cloth does not follow the muscles under it.
+    loose_ = spread(hv, hp.e, 60)
+    hv = hp.v = np.where((hv[:, 2] > 1.4)[:, None], loose_ + normals(loose_, hf) * 0.012, hv)
+    hp._n = None
+    hw = human_skin(rig, hp, 1.5)
+    ang = np.arctan2(hv[:, 0], -hv[:, 1])
+    tear = noise(hv, 5, 3, 3)
+    opening = np.abs(ang + 0.1) - (0.62 - 0.35 * ramp(hv[:, 2], 1.95, 2.2)) + 0.5 * tear
+    r_arm = (hv[:, 0] < 0) * ramp(-hv[:, 2], -1.98, -1.86) * ramp(-hv[:, 0], 0.3, 0.36)
+    field = np.min([opening * 0.2, 2.22 - hv[:, 2] + 0.03 * tear, hv[:, 2] - 1.45 + 0.05 * tear, np.where(hv[:, 0] > 0, 0.36 - hv[:, 0] + 0.08 * tear, 1), np.where(hv[:, 0] < -0.3, hv[:, 2] - 1.86 + 0.16 * tear, 1), 0.13 - (noise(hv, 7, 9, 2) - 0.32)], 0)
+    coat = shell("coat", hv, hf, field, 0.02, 2600, lambda x: 0.006 * noise(x, (12, 12, 4), 5, 2) + 0.003 * noise(x, 30, 7), skin=hw, reach=0.03)
+    brocade(coat, np.arctan2(coat.v[:, 0], -coat.v[:, 1]) * 2.6 + np.where(np.abs(coat.v[:, 0]) > 0.32, coat.v[:, 0] * 7, 0), coat.v[:, 2] * 8, 2)
+    parts.append(coat.wash(1.2, 0.55, 0))
+    hem_ = [e for e in ()]
+
+    # Mantle of moulting ermine, and the cloak under it.
+    solid = [reduced(*capped(*clip(hv, hf, np.minimum(hv[:, 2] - 0.15, 2.3 - hv[:, 2]))[:2]), 5000)]
+
+    def fall_of(u, w):
+        a = np.radians(82 + 196 * u)
+        r0 = 0.3 + 0.36 * w**0.9
+        r0 = r0 * (1 + (0.03 + 0.11 * w) * np.cos(u * 2 * np.pi * 7 + np.sin(u * 9)))
+        lift = 0.14 * (1 - w) ** 6
+        return np.stack([r0 * np.sin(a) * 1.16, 0.06 - r0 * np.cos(a) * 0.95, 2.22 - 2.14 * w + lift * 0], -1)
+
+    cv, cf, cu, cw = sheet(fall_of, 64, 44)
+    cv = drape(cv, cf, np.where(cw < 0.05, 1.0, 0.0), solid, frames_=40, stiff=5, gap=0.03)
+
+    def ragged(u, w):
+        jag = noise(np.stack([u * 7, w * 1.2, 0 * u], -1), 1.6, 4, 4)
+        rip = np.exp(-(((u - 0.31 - 0.03 * np.sin(w * 9)) / 0.02) ** 2)) * ramp(w, 0.62, 0.8) + np.exp(-(((u - 0.72 + 0.03 * np.sin(w * 7)) / 0.018) ** 2)) * ramp(w, 0.5, 0.75)
+        return np.max([w - 0.93 - 0.3 * jag + 0.0, rip - 0.45, noise(np.stack([u * 6, w * 4, 0 * u + 3], -1), 1.7, 8, 2) - 0.5 - 0.4 * (1 - ramp(w, 0.4, 0.8))], 0) * 0.5
+
+    cloak = cloth("cloak", cv, cf, cu, cw, ragged, tris=2000, wrinkle=0.004, seed=3)
+    outer = np.einsum("ij,ij->i", cloak.n, norm(cloak.v - [0, 0.0, 0] - cloak.v * [0, 0, 1]))
+    if outer.mean() < 0:
+        cloak.f = [q[::-1] for q in cloak.f]
+        cloak.low = (cloak.low[0], [q[::-1] for q in cloak.low[1]], None)
+        cloak._n = None
+    cloak.fill("4e1416", 0.85, 0, 0.35, 0.4, 11).tint("34100f", ramp(noise(cloak.v, 3, 5, 3), 0, 0.4) * 0.7)
+    edge = ramp(np.minimum(cloak.u, 1 - cloak.u), 0.025, 0.02)
+    cloak.fill("8a6832", 0.55, 0.4, 0.5, 0.4, 9, mask=edge)
+    cloak.tint("4a4326", ramp(cloak.w + 0.3 * noise(cloak.v, 5, 7, 3), 0.6, 1.0) * 0.85)
+    cloak.times(1 + 0.3 * np.clip(cloak.curve(20), -1, 0.7)).wash(1.15, 0.6, 0.3, 0.8)
+    cloak.skin = lambda x: cape.skin(rig, x, 0.1)
+    parts.append(cloak)
+
+    c = Clay((-0.62, -0.42, 1.8), (0.62, 0.5, 2.5), 0.009)
+    loop = []
+    for i in range(41):
+        a = math.radians(-118 + 236 * i / 40) + math.pi
+        w_ = abs(i / 20 - 1)
+        loop.append((0.3 * math.sin(a) * (1.02 - 0.1 * w_), 0.02 - 0.215 * math.cos(a) * 1.0, 2.215 - 0.1 * w_**3 + 0.05 * (1 - w_)))
+    c.limb(loop, [0.018 + 0.066 * math.sin(math.pi * i / 40) ** 0.6 for i in range(41)], k=0.03)
+    c.limb([(p_[0] * 1.17, p_[1] * 1.2, p_[2] - 0.075) for p_ in loop], [0.012 + 0.06 * math.sin(math.pi * i / 40) ** 0.6 for i in range(41)], k=0.05)
+    fv, ff = c.mesh(1, 1)
+    fur = Part("fur", fv, ff, 1500, reach=0.03)
+    tuft = noise(fur.v + noise(fur.v, 9, 2)[:, None] * 0.03, (24, 24, 9), 3, 3, ridge=True)
+    fur.push(0.022 * tuft + 0.01 * noise(fur.v, 12, 7))
+    fur.fill("a39880", 0.95, 0, 0.45, 0.6, 14).tint("5f5340", ramp(-tuft, -0.25, 0.3) * 0.85).tint("6b5c42", ramp(noise(fur.v, 5, 8, 2), 0.0, 0.4) * 0.6)
+    near, _, ident = cells(fur.v * [1, 1, 0.6], 9, 3)
+    fur.tint("1b1512", (1 - ramp(near, 0.16, 0.26)) * (ident > 0.35))
+    fur.wash(1.2, 0.55, 0)
+    fur.skin = lambda x: rig.skin(x, dict(chest=0.12, neck=0.0, clavicle_l=0.0, clavicle_r=0.0), k=0.06)
+    parts.append(fur)
+
+    # Tabard with the arms of the house, belt and buckle.
+    def front(u, w):
+        x = (u - 0.5) * (0.34 + 0.12 * w)
+        return np.stack([x * (1 + 0.02 * np.sin(w * 9)), -0.235 - 0.06 * w - 0.018 * (0.2 + w) * np.cos(u * 2 * np.pi * 2.5 + 1) + 0.22 * (x**2) / 0.05 * 0.6, 1.53 - 1.1 * w], -1)
+
+    tv, tf, tu, tw = sheet(front, 26, 48)
+    rag = lambda u, w: np.maximum(w - 0.94 - 0.35 * noise(np.stack([u * 3, w, 0 * u], -1), 1.8, 14, 4), noise(np.stack([u * 2, w * 5, 0 * u + 6], -1), 1.6, 18, 2) - 0.52 - 0.3 * (1 - ramp(w, 0.5, 0.9))) * 0.5
+    tabard = cloth("tabard", tv, tf, tu, tw, rag, tris=700, wrinkle=0.004, seed=8)
+    brocade(tabard, tabard.u * 0.0 + 0.25, tabard.w * 0 + 0.25, 5, "5c1618")
+    trim = ramp(-np.minimum(tabard.u, 1 - tabard.u), -0.075, -0.06)
+    inner = ramp(-np.abs(np.minimum(tabard.u, 1 - tabard.u) - 0.11), -0.012, -0.006)
+    # A crowned tower: the arms of Thornkeep.
+    x, y = (tabard.u - 0.5) * 2, (tabard.w - 0.42) * 5.2
+    tower = (np.abs(x) < 0.27 + 0.06 * (y > 0.75)) & (y > -0.55) & (y < 0.95)
+    top_ = (np.abs(x) < 0.38) & (y > -0.95) & (y < -0.5) & ~((y < -0.72) & (np.abs((x * 3.95) % 1 - 0.5) < 0.24))
+    gate_ = (np.abs(x) < 0.11) & (y > 0.4 + 2.2 * x * x) & (y < 0.96)
+    slot = (np.abs(x) < 0.03) & (np.abs(y + 0.1) < 0.14)
+    sign = ((tower | top_) & ~gate_ & ~slot).astype(float)
+    tabard.fill("99763a", 0.5, 0.45, 0.5, 0.4, 9, mask=np.clip(trim + inner + sign * ramp(noise(tabard.v, 11, 3, 3), -0.4, -0.15), 0, 1) * 0.92)
+    tabard.tint("3c3220", ramp(tabard.w + 0.3 * noise(tabard.v, 6, 7, 3), 0.55, 1.0) * 0.8)
+    tabard.times(1 + 0.3 * np.clip(tabard.curve(16), -1, 0.7)).wash(1.12, 0.65, 0.2, 0.8)
+    tabard.skin = lambda x: tab.skin(rig, x, 0.08)
+    parts.append(tabard)
+    rows = []
+    for z, g in ((1.44, 0.0), (1.446, 0.014), (1.5, 0.02), (1.554, 0.014), (1.56, 0.0)):
+        rows.append([(math.sin(a) * (0.232 + g), 0.0 - math.cos(a) * (0.208 + g), z + 0.02 * math.cos(a)) for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)])
+    belt = crisp("belt", *loft(rows, caps=False), divide=0.016, skin="hips", reach=0.02)
+    belt.sharp = None
+    belt.push(0.002 * noise(belt.v, 18, 3, 2)).fill("3d271a", 0.6, 0, 0.6, 0.35, 9).tint("1d120c", ramp(noise(belt.v, 9, 4, 2), 0, 0.35) * 0.6)
+    ba = np.arctan2(belt.v[:, 0], -belt.v[:, 1])
+    studs = np.hypot(((ba * 5) % 1 - 0.5) * 0.045, belt.v[:, 2] - 1.5 - 0.02 * np.cos(ba))
+    belt.push(0.007 * ramp(-studs, -0.013, -0.007))
+    belt.fill("8a6832", 0.4, 0.85, 0.7, 0.2, 6, mask=ramp(-studs, -0.013, -0.01))
+    parts.append(belt)
+    disc = []
+    for k_, (rd, yd) in enumerate(((0.001, -0.262), (0.04, -0.262), (0.05, -0.25), (0.068, -0.252), (0.08, -0.262), (0.092, -0.255), (0.096, -0.23))):
+        disc.append([(rd * math.sin(a), yd, 1.52 + rd * math.cos(a) * 1.0) for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)])
+    buckle = crisp("buckle", *loft(disc[::-1]), divide=0.008, skin="hips")
+    buckle.sharp = None
+    q = buckle.v - [0, 0, 1.52]
+    rad, an = np.hypot(q[:, 0], q[:, 2]), np.arctan2(q[:, 0], q[:, 2])
+    buckle.push(0.006 * ramp(np.cos(5 * an) * 0.012 + 0.03 - rad, 0, 0.008) * (rad < 0.05))
+    parts.append(gilt(buckle, 3))
+
+    # One pauldron and a vambrace of the old harness.
+    plates = []
+    m0 = right["shoulder"] + A([0.0, 0.0, 0.02])
+    out_ = norm([-0.75, 0, 0.62])
+    side_ = A([0, -1.0, 0])
+    upv = np.cross(out_, side_)
+    for i, (off, size, open_) in enumerate(((0.0, 0.165, 1.35), (0.07, 0.152, 1.2), (0.135, 0.138, 1.05))):
+        base = m0 + A([-0.55, 0, -0.83]) * off
+        rows = []
+        for t in np.linspace(0, 1, 7):
+            a = -0.55 + 1.35 * t
+            rr = size * math.cos(a * 0.9) * (1.05 if i == 0 else 1)
+            hh = size * 0.85 * math.sin(a) + 0.02
+            rows.append([base + side_ * rr * math.sin(b) + out_ * (rr * math.cos(b) * 0.92) - upv * 0 + norm([0.62, 0, 0.75]) * hh for b in np.linspace(-open_, open_, 15)])
+        gv, gf = loft(rows, closed=False)
+        o_ = to_object("tmp", gv, gf)
+        mod = o_.modifiers.new("s", "SOLIDIFY")
+        mod.thickness, mod.offset = 0.014, 0
+        gv, gf = arrays(o_)
+        drop(o_)
+        pl = crisp("plate", gv, gf, bevel=0.004, divide=0.016)
+        pl.sharp = None
+        rr_ = np.linalg.norm(pl.v - base, axis=1)
+        rust(pl, i, 0.3).push(0.004 * noise(pl.v, 9, i, 2) - 0.004 * (cells(pl.v, 13, i)[0] < 0.18))
+        plates.append(pl)
+    pa = merge("pauldron", plates, reach=0.02)
+    pa.wash(1.2, 0.55, 0)
+    pa.skin = lambda x: rig.skin(x, dict(clavicle_r=0.05, arm_r=0.08), k=0.05)
+    parts.append(pa)
+    fa = norm(wr - el)
+    for nm, (a0, a1), bone, r0, r1, ax0 in (("vambrace", (el + fa * 0.09, wr - fa * 0.02), "fore_r", 0.082, 0.056, A([-1, 0, 0])), ("greave", (flip(J["knee"]) + [0, 0, -0.06], flip(J["ankle"]) + [0, 0, 0.09]), "shin_r", 0.108, 0.078, A([0, -1, 0]))):
+        dd = norm(A(a1) - a0)
+        s1 = norm(ax0 - dd * (ax0 @ dd))
+        s2 = np.cross(dd, s1)
+        rows = []
+        for t in np.linspace(0, 1, 8):
+            rr = r0 + (r1 - r0) * t + 0.016 * math.sin(t * math.pi) + (0.012 if t in (0, 1) else 0)
+            rows.append([a0 + (A(a1) - a0) * t + rr * (math.cos(b) * s1 * (1.12 if abs(b) < 0.2 else 1) + math.sin(b) * s2) for b in np.linspace(-1.9, 1.9, 13)])
+        gv, gf = loft(rows, closed=False)
+        o_ = to_object("tmp", gv, gf)
+        mod = o_.modifiers.new("s", "SOLIDIFY")
+        mod.thickness, mod.offset = 0.012, 0
+        gv, gf = arrays(o_)
+        drop(o_)
+        pl = crisp(nm, gv, gf, bevel=0.003, divide=0.014, skin=bone, reach=0.015)
+        pl.sharp = None
+        parts.append(rust(pl, 5, 0.3).push(0.003 * noise(pl.v, 10, 3, 2)).wash(1.2, 0.55, 0.2, 0.8))
+
+    # The crown, still on his head, with the briar grown up through it.
+    hc = A([0, -0.028, 1.708]) * S
+    n_ = 40
+    rows = []
+    for ri, z in ((0.0, 0.0), (0.012, 0.0), (0.014, 0.022), (0.008, 0.026), (0.008, 0.055), (0.012, 0.06), (0.01, 0.075), (0.004, None), (-0.004, None), (0.0, 0.07)):
+        row = []
+        for i in range(n_):
+            a = i * 2 * math.pi / n_
+            peak = 0.075 + (0.1 if i % 8 == 0 else 0.055 if i % 8 == 4 else 0.012 if i % 2 == 0 else 0.02) * (0.45 if i == 24 else 1)
+            zz = peak if z is None else z
+            flare = 1 + 0.25 * max(0, zz - 0.04)
+            row.append(hc + A([math.sin(a) * (0.112 + ri) * flare, -math.cos(a) * (0.144 + ri) * flare, zz]))
+        rows.append(row)
+    crown_, crown_f = loft(rows, caps=False)
+    crown_ = (crown_ - hc) @ turn(-7, 5, 0).T + hc
+    cr = crisp("crown", crown_, crown_f, bevel=0.0015, divide=0.009, skin="head", reach=0.01)
+    gilt(cr, 2).push(0.0015 * noise(cr.v, 16, 2, 2))
+    cr.detail = 1.4
+    parts.append(cr.wash(1.2, 0.6, 0))
+    shoots = []
+    antler = [
+        ([(0.05, 0.02, 0.0), (0.12, 0.05, 0.12), (0.22, 0.06, 0.2), (0.3, 0.0, 0.32), (0.29, -0.07, 0.42)], 0.026, 9),
+        ([(0.18, 0.055, 0.17), (0.27, 0.12, 0.2), (0.38, 0.12, 0.27), (0.43, 0.06, 0.36)], 0.019, 6),
+        ([(0.02, 0.06, 0.02), (0.05, 0.13, 0.16), (0.1, 0.18, 0.3), (0.1, 0.13, 0.43)], 0.02, 7),
+    ]
+    for k_ in (1, -1):
+        for i, (pts, r0, cnt) in enumerate(antler):
+            jitter = rng.uniform(-0.03, 0.03, (len(pts), 3)) * np.linspace(0, 1, len(pts))[:, None]
+            path = hc + A(pts) * [k_, 1, 1 if k_ > 0 else 0.88] + jitter
+            vine(path, r0, 0.005, 70 + i + 5 * k_, cnt, lambda x: np.tile(eye_[rig.index["head"]], (len(x), 1)), 0.055, 2, 0.06)
+    for i in range(3):
+        path = helix([hc + [0, 0, 0.02], hc + [0, 0, 0.05]], 0.15, 0.6, i * 2.1, 14, 0.4, i) * [0.88, 1, 1] + [0, 0, 0]
+        vine(path, 0.013, 0.009, 90 + i, 5, lambda x: np.tile(eye_[rig.index["head"]], (len(x), 1)), 0.035, 0, 0.06)
+    shoots = merge("antlers", bind[-9:], reach=0.012)
+    parts.append(shoots.wash(1.2, 0.6, 0))
+    parts.append(merge("points", [t for t in spikes if any(t.v[:, 2] > 2.5)], reach=0.01))
+    foliage = merge("leaves", leaves, cut=True, reach=0.02)
+    parts.append(foliage)
+
+    # The king's sword, notched and rusted, bound to his hand.
+    L, sd = 1.72, np.cross(axis, edge_)
+    rows = []
+    ts = np.concatenate([np.linspace(0, 0.9, 40), [0.94, 0.975, 0.997]])
+    r2 = np.random.default_rng(8)
+    for t in ts:
+        half = 0.066 - 0.018 * t if t <= 0.9 else 0.05 * (1 - t) / 0.1 + 0.001
+        thick_ = 0.0135 - 0.005 * t
+        cen = grip + axis * (0.17 + L * t)
+        n1 = half - (r2.uniform(0.005, 0.014) if r2.random() < 0.13 and 0.08 < t < 0.9 else 0)
+        n2 = half - (r2.uniform(0.005, 0.014) if r2.random() < 0.1 and 0.08 < t < 0.9 else 0)
+        rows.append([cen + edge_ * n1, cen + edge_ * half * 0.34 + sd * thick_, cen - edge_ * half * 0.34 + sd * thick_, cen - edge_ * n2, cen - edge_ * half * 0.34 - sd * thick_, cen + edge_ * half * 0.34 - sd * thick_])
+    bl = crisp("blade", *loft(rows), bevel=0.0012, divide=0.018, reach=0.01)
+    bx = (bl.v - grip) @ edge_
+    rust(bl, 6, 0.55, "8b8a87")
+    bl.fill("a5a39e", 0.32, 0.9, 0.9, 0.12, 6, mask=ramp(np.abs(bx), 0.036, 0.046) * ramp(noise(bl.v, 7, 4, 2), -0.35, 0.05) * 0.85)
+    hilt = [bl]
+    guard = crisp("guard", *loft([[grip + axis * (0.15 + 0.018 * math.cos(b) + 0.05 * abs(t) ** 1.8) + edge_ * t * 0.2 + sd * 0.02 * math.sin(b) * (1.0 - 0.2 * abs(t)) for b in np.linspace(0, 2 * np.pi, 8, endpoint=False)] for t in np.linspace(-1, 1, 11)]), divide=0.012, reach=0.01)
+    hilt.append(gilt(guard, 7))
+    gr = cord("grip", [grip - axis * 0.19, grip, grip + axis * 0.15], [0.02, 0.024, 0.021], hi=16, lo=8, step=0.006, lostep=0.12, rough=0.15, ridges=2, twist=60, seed=2)
+    hilt.append(gr.fill("2c1c14", 0.7, 0, 0.6, 0.4, 9).times(1 - 0.5 * gr.crease))
+    pc = Clay(grip - axis * 0.22 - 0.07, grip - axis * 0.22 + 0.07, 0.005)
+    pc.ball(grip - axis * 0.22, (0.04, 0.034, 0.04))
+    hilt.append(gilt(Part("pommel", *pc.mesh(1), 90), 4))
+    w1 = helix([grip - axis * 0.1, grip + axis * 0.1, grip + axis * 0.3, grip + axis * 0.62], [0.045, 0.05, 0.055, 0.075], 2.3, 0, 30, 0.2, 2)
+    hilt.append(paint_cane(cord("bind", w1, np.linspace(0.017, 0.006, 30), hi=12, lo=5, step=0.012, lostep=0.05, rough=0.2, ridges=4, seed=4), 4))
+    hilt += [paint_thorn(t) for t in thorns(w1, 0.012, 10, 0.05, 4)]
+    sword = merge("sword", hilt, skin="hand_r", reach=0.01)
+    sword.sharp = 38
+    parts.append(sword)
+    for q in [tabard, cloak, foliage, shoots, sword, fur]:
+        q.soft = True
+    for q in parts:
+        if q.name in ("spikes", "points", "spur"):
+            q.soft = True
+
+    clench = lambda a, b=None: {**{f"root{i}": about(np.cross(norm(t[1] - t[0]), norm(A([0.72, -0.2, 0.7]) - t[1])), a) for i, t in enumerate(talons)}, **{f"nail{i}": about(np.cross(norm(t[2] - t[1]), norm(A([0.72, -0.2, 0.9]) - t[2])), a if b is None else b) for i, t in enumerate(talons)}}
+    sw = lambda at, way, edge: {"grip_r": at, "grip_r@": tuple(norm(way)), "grip_r#": tuple(norm(edge))}
+    stance = dict(
+        move=(0, 0.02, -0.05), hips=(4, 0, -10), waist=(5, 0, 0), chest=(8, 0, -4), neck=(6, 0, 6), head=(-8, 0, 10),
+        arm_l=(-16, -6, 0), fore_l=(-26, 0, 0), hand_l=(8, 0, 0), foot_l=(0.05, -0.16, 0), foot_r=(-0.06, 0.12, 0),
+        **sw((-0.06, -0.08, 0.02), (-0.28, -0.75, -0.62), (-0.2, -0.55, 0.8)), **clench(6),
+    )
+    stance["foot_l~"], stance["foot_r~"] = (0, 0, 8), (0, 0, -22)
+
+    def idle(t):
+        w = 2 * math.pi * t / 3
+        pose = {c: A(x, float) for c, x in stance.items()}
+        add = lambda c, x: pose.__setitem__(c, pose.get(c, 0) + A(x, float))
+        b = math.sin(2 * w)
+        add("move", (0.012 * math.sin(w), 0, 0.008 * b))
+        add("waist", (1.0 * math.sin(2 * w - 0.2), 0, 0))
+        add("chest", (2.2 * math.sin(2 * w - 0.5), 1.2 * math.sin(w), 2 * math.sin(w)))
+        add("head", (2.0 * math.sin(2 * w - 1.2), 4 * math.sin(w - 0.8), -5 * math.sin(w - 0.4)))
+        add("jaw", (2 + 2 * math.sin(2 * w - 0.8), 0, 0))
+        add("arm_l", (2.5 * math.sin(2 * w - 1), -2 * math.sin(w), 0))
+        add("fore_l", (4 * math.sin(2 * w - 1.5), 0, 0))
+        add("grip_r", (0, 0, 0.012 * math.sin(2 * w - 0.8)))
+        for i in range(4):
+            u = 7 + 8 * math.sin(2 * w + i * 0.9)
+            for c, x in clench(u).items():
+                if c.endswith(str(i)):
+                    pose[c] = A(x)
+        return pose
+
+    rest = {c: tuple(x) for c, x in idle(0).items()}
+    # A two-beat cleave: the blade goes up over the shoulder and falls across the target.
+    attack = keyed(0.9, {
+        0.18: dict(move=(-0.04, 0.12, -0.07), hips=(0, 0, -26), waist=(-2, 0, -8), chest=(-6, 0, -20), head=(2, 0, 44), arm_l=(-52, -10, 0), fore_l=(-40, 0, 0), **sw((-0.22, -0.02, 0.62), (-0.25, 0.35, 0.9), (0.1, -0.95, 0.3))),
+        0.3: dict(move=(-0.04, 0.13, -0.08), hips=(-2, 0, -28), waist=(-4, 0, -10), chest=(-10, 0, -24), head=(4, 0, 50), arm_l=(-60, -8, 0), **sw((-0.18, 0.02, 0.76), (-0.15, 0.8, 0.55), (0.1, -0.5, 0.85))),
+        0.39: dict(**sw((0.0, -0.42, 0.72), (-0.1, -0.55, 0.85), (0.1, -0.85, -0.5))),
+        0.45: dict(move=(0.03, -0.2, -0.14), hips=(12, 0, 14), waist=(10, 0, 6), chest=(16, 0, 16), neck=(0, 0, 0), head=(-16, 0, -20), arm_l=(20, -22, 0), fore_l=(-34, 0, 0), foot_l=(0.06, -0.38, 0), **sw((0.1, -0.6, 0.5), (-0.1, -0.8, 0.6), (0.1, -0.6, -0.8))),
+        0.54: dict(move=(0.03, -0.22, -0.17), hips=(14, 0, 20), waist=(12, 0, 8), chest=(20, 0, 22), head=(-18, 0, -30), arm_l=(26, -26, 0), foot_l=(0.06, -0.38, 0), **sw((0.24, -0.6, 0.12), (0.35, -0.9, -0.1), (0.3, -0.1, -0.95))),
+        0.72: dict(move=(0, -0.06, -0.06), hips=(7, 0, 0), waist=(6, 0, 0), chest=(10, 0, 4), head=(-10, 0, 0), foot_l=(0.05, -0.2, 0.04), **sw((0.06, -0.28, -0.02), (0.05, -0.75, -0.62), (0.0, -0.55, 0.3))),
+    }, rest)
+    slam = dict(move=(0.0, -0.22, -0.4), hips=(34, 0, -14), waist=(18, 0, -8), chest=(24, 0, -16), neck=(-12, 0, 0), head=(-34, 0, 20), jaw=(20, 0, 0), arm_l=(-66, 6, 0), fore_l=(-8, 0, 0), hand_l=(-10, 0, 0), foot_l=(0.05, -0.36, 0), foot_r=(-0.08, 0.26, 0))
+    special = keyed(1.2, {
+        0.28: dict(move=(0, 0.12, -0.02), hips=(-4, 0, 14), waist=(-6, 0, 6), chest=(-10, 0, 18), neck=(-4, 0, 0), head=(-10, 0, -20), jaw=(10, 0, 0), arm_l=(-120, -26, 0), fore_l=(-50, 0, 0), hand_l=(-20, 0, 0), **clench(-16), **sw((-0.14, 0.12, 0.0), (-0.6, -0.3, -0.75), (-0.5, -0.5, 0.6))),
+        0.48: dict(move=(0, 0.16, 0.02), hips=(-9, 0, 20), waist=(-9, 0, 8), chest=(-18, 0, 24), neck=(-6, 0, 0), head=(-18, 0, -28), jaw=(24, 0, 0), arm_l=(-168, -20, 0), fore_l=(-36, 0, 0), hand_l=(-26, 0, 0), foot_l=(0.05, -0.12, 0.1), **clench(-24), **sw((-0.18, 0.2, 0.0), (-0.75, 0.0, -0.65), (-0.5, -0.5, 0.6))),
+        0.7: dict(**slam, **clench(10), **sw((-0.1, 0.16, 0.16), (-0.72, 0.62, 0.3), (-0.2, -0.5, 0.8))),
+        0.78: {**slam, "move": (0, -0.22, -0.43), "chest": (28, 0, -16), "head": (-30, 0, 20), **clench(20), **sw((-0.1, 0.16, 0.1), (-0.72, 0.66, 0.2), (-0.2, -0.5, 0.8))},
+        0.9: {**slam, "jaw": (12, 0, 0), **clench(34), **sw((-0.1, 0.14, 0.12), (-0.74, 0.55, 0.2), (-0.2, -0.5, 0.8))},
+        1.05: dict(move=(0, -0.08, -0.16), hips=(14, 0, -10), waist=(10, 0, 0), chest=(12, 0, -6), head=(-14, 0, 12), arm_l=(-36, -10, 0), fore_l=(-34, 0, 0), foot_l=(0.05, -0.22, 0.04)),
+    }, rest)
+    hurt = keyed(0.45, {
+        0.1: dict(move=(0.03, 0.12, -0.05), hips=(-6, 0, 4), waist=(-6, 0, 6), chest=(-14, 0, 14), head=(-12, 12, 4), jaw=(18, 0, 0), arm_l=(-34, -26, 0), fore_l=(-44, 0, 0), foot_r=(-0.06, 0.24, 0), **clench(-14)),
+        0.23: dict(move=(0.02, 0.08, -0.09), hips=(8, 0, -6), chest=(14, 0, 0), head=(2, 0, 8), jaw=(4, 0, 0), foot_r=(-0.06, 0.24, 0), **clench(22)),
+    }, rest)
+    dodge = keyed(0.5, {
+        0.08: dict(move=(0.04, 0.0, -0.13), hips=(8, -4, -10)),
+        0.23: dict(move=(-0.3, 0.16, -0.06), hips=(0, -10, 18), waist=(0, -6, 6), chest=(0, -8, 18), head=(-4, 14, -26), arm_l=(-50, 16, 0), fore_l=(-60, 0, 0), foot_l=(-0.16, 0.0, 0.1), foot_r=(-0.36, 0.2, 0.0)),
+        0.34: dict(move=(-0.32, 0.14, -0.13), hips=(8, 4, 4), chest=(12, 0, 6), head=(-8, 0, -8), foot_l=(-0.2, -0.04, 0), foot_r=(-0.36, 0.2, 0)),
+    }, rest)
+    # He goes down on his knees first, then onto his face.
+    prone = dict(thigh_l=(8, 0, -8), shin_l=(4, 0, 0), foot_l=(44, 0, 0), thigh_r=(2, 0, 10), shin_r=(12, 0, 0), foot_r=(50, 0, 0))
+    loose = lambda w: {"foot_l%": (w, 0, 0), "foot_r%": (w, 0, 0), "grip_r%": (w, 0, 0)}
+    kneel = dict(thigh_l=(-58, 0, -8), shin_l=(126, 0, 0), foot_l=(44, 0, 0), thigh_r=(-14, 0, 8), shin_r=(92, 0, 0), foot_r=(44, 0, 0))
+    fall = keyed(1, {
+        0.12: dict(move=(0, 0.1, -0.06), hips=(-6, 0, -4), chest=(-20, 0, 6), neck=(-6, 0, 0), head=(-24, 8, 0), jaw=(26, 0, 0), arm_l=(-40, -30, 0), **loose(1), **clench(-20)),
+        0.36: dict(move=(0, 0.1, -0.66), hips=(12, 0, -8), waist=(12, 0, 0), chest=(20, 0, 0), neck=(16, 0, 0), head=(20, -6, 0), arm_l=(-22, -12, 0), fore_l=(-20, 0, 0), arm_r=(-16, 14, 0), fore_r=(-30, 0, 0), **loose(0), **kneel),
+        0.46: dict(move=(0, 0.04, -0.7), hips=(22, 0, -8), waist=(14, 0, 0), chest=(22, 0, 0), head=(26, -8, 0), **loose(0), **kneel),
+        0.68: dict(move=(0.04, -0.1, -1.18), hips=(84, 0, -8), waist=(2, 0, 0), chest=(0, 0, 0), neck=(-14, 0, 0), head=(-20, 0, 14), arm_l=(-165, -34, 0), fore_l=(-10, 0, 0), arm_r=(-160, 40, 0), fore_r=(-16, 0, 0), hand_r=(0, 0, -84), **prone),
+        0.76: dict(move=(0.04, -0.1, -1.14), hips=(80, 0, -8), waist=(6, 0, 0), chest=(5, 0, 0), neck=(-6, 0, 0), head=(-8, 0, 22), **prone),
+        1: dict(move=(0.04, -0.1, -1.18), hips=(85, 0, -8), waist=(2, 0, 0), chest=(1, 0, 0), neck=(-10, 0, 14), head=(-8, 6, 34), jaw=(10, 0, 0), arm_l=(-166, -34, 0), fore_l=(-4, 0, 0), hand_l=(16, 0, 0), arm_r=(-172, 40, 0), fore_r=(-10, 0, 0), hand_r=(0, 0, -84), **loose(0), **prone, **clench(-26)),
+    }, rest, hold=True)
+    clips = dict(idle=idle, attack=attack, special=special, hurt=hurt, dodge=dodge, fall=fall)
+    complete(name, rig, parts, clips, 2.95, size=1536, width=2.9, closeups=[((0, -0.05, 2.45), 25, 3.0), ((0.05, 0, 1.9), 20, 5.6), ((0.2, 0, 1.9), 120, 6.0)])
+
+
+build(3, {3: witch, 4: spider, 0: imp, 5: king})

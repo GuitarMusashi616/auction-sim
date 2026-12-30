@@ -136,6 +136,18 @@ def tube(path, radius, n=12, flat=1.0, cap=True, turn=0.0):
     return v, f, along, around
 
 
+def tube_uv(row, n):
+    """Texture coordinates in meters for a capped tube, one tuple a face, so that
+    a tube has one seam and not many."""
+    m = len(row)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(row[:, :3], axis=0), axis=1))])
+    w = 2 * math.pi * max(float(row[:, 3].mean()), 0.002) / n
+    out = [((j * w, s[i]), ((j + 1) * w, s[i]), ((j + 1) * w, s[i + 1]), (j * w, s[i + 1])) for i in range(m - 1) for j in range(n)]
+    out += [(((j + 0.5) * w, s[0] - row[0, 3]), ((j + 1) * w, s[0]), (j * w, s[0])) for j in range(n)]
+    out += [(((j + 0.5) * w, s[-1] + row[-1, 3]), (j * w, s[-1]), ((j + 1) * w, s[-1])) for j in range(n)]
+    return out
+
+
 def sheet(fn, nu, nv, wrap=False):
     """Grid mesh from fn(u, v) -> points, u and v from 0 to 1."""
     u, v = np.meshgrid(np.linspace(0, 1, nu, endpoint=not wrap), np.linspace(0, 1, nv), indexing="ij")
@@ -538,7 +550,10 @@ class Part:
         s.soft = False  # soft parts may sink into the floor when the body falls
         s.f = outward(s.v, s.f)
         if low:
-            s.low = (low[0], outward(A(low[0], float), low[1]))
+            faces, uv = outward(A(low[0], float), low[1]), low[2] if len(low) > 2 else None
+            if uv and faces[0] != tuple(low[1][0]):
+                uv = [q and q[::-1] for q in uv]
+            s.low = (low[0], faces, uv)
         s.col = np.full((n, 3), 0.2)
         s.surf = np.tile([0.7, 0.0, 0.4], (n, 1))  # rough, metal, edge light
         s.fin = np.tile([0.3, 7.0, 1.0], (n, 1))  # relief, stroke scale, shade in cavities
@@ -595,7 +610,7 @@ class Part:
         """Painted light: warm from above, cool below, darker toward the floor."""
         z = s.n[:, 2]
         up = ramp(z, -0.7, 0.9)[:, None]
-        tone = A([under * 0.93, under * 0.96, under * 1.1]) * (1 - up) + A([top * 1.03, top, top * 0.94]) * up
+        tone = A([under * 0.96, under * 0.96, under * 1.04]) * (1 - up) + A([top * 1.03, top, top * 0.94]) * up
         low = 1 - feet * (1 - ramp(s.v[:, 2], 0, height))
         s.col = np.clip(s.col * tone * low[:, None], 0, 1)
         return s
@@ -606,7 +621,8 @@ def merge(name, parts, tris=None, **kw):
     v, f = join([(p.v, p.f) for p in parts])
     low = None
     if tris is None:
-        low = join([p.low or reduced(p.v, p.f, p.tris) for p in parts])
+        lows = [p.low or (*reduced(p.v, p.f, p.tris), None) for p in parts]
+        low = join([q[:2] for q in lows]) + (sum((q[2] or [None] * len(q[1]) for q in lows), []),)
     out = Part(name, v, f, tris or sum(p.tris for p in parts), low, **kw)
     for key in ("col", "surf", "fin", "glow"):
         setattr(out, key, np.vstack([getattr(p, key) for p in parts]))
@@ -708,7 +724,34 @@ def grow(maps, valid, steps):
 
 def unwrap(parts, lows):
     """One layout for all parts. Parts with more detail get more room."""
-    paint.unwrap(lows, margin=0.003)
+    # Wide angles keep the pieces few, and every seam costs vertices.
+    for o in lows:
+        while o.data.uv_layers:
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+        o.data.uv_layers.new(name="UVMap")
+    bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)
+    for p, o in zip(parts, lows):
+        given = p.low[2] if p.low else None
+        todo = np.ones(len(o.data.polygons), bool)
+        if given:
+            layer = o.data.uv_layers.active.data
+            for q, uv in zip(o.data.polygons, given):
+                if uv:
+                    todo[q.index] = False
+                    for i, x in zip(q.loop_indices, uv):
+                        layer[i].uv = x
+        o.data.polygons.foreach_set("select", todo)
+        o.data.edges.foreach_set("select", np.zeros(len(o.data.edges), bool))
+        o.data.vertices.foreach_set("select", np.zeros(len(o.data.vertices), bool))
+        o.data.update()
+    paint.select(lows)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_mode(type="FACE")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(80), island_margin=0.003, area_weight=0.6)
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode="OBJECT")
     for p, o in zip(parts, lows):
         layer = o.data.uv_layers.active.data
         uv = np.empty(len(layer) * 2, np.float32)
@@ -737,7 +780,7 @@ def finish(name, parts, rig, size=1024, samples=16, weight=None):
             layer.data.foreach_set("color", np.hstack([value, np.ones((len(value), 1))]).astype(np.float32).ravel())
         hi.data.shade_smooth()
         paint.paint(hi, mat)
-        v, f = p.low if p.low else reduced(p.v, p.f, p.tris)
+        v, f = p.low[:2] if p.low else reduced(p.v, p.f, p.tris)
         lo = to_object(p.name + "_lo", v, f)
         lo.data.shade_smooth()
         if p.sharp:
@@ -946,6 +989,11 @@ class Rig:
                     fixed[b] = g
             if i in fixed:
                 G[i] = fixed[i]
+            if name + "!" in pose:
+                # A chain or a flail hangs in a set direction, whatever holds it.
+                w = pose.get(name + "%", (1, 0, 0))[0]
+                aim = arc(s.tail[i] - s.head[i], pose[name + "!"])
+                G[i] = np.array(quat(G[i]).slerp(quat(aim) if quat(G[i]).dot(quat(aim)) >= 0 else -quat(aim), w).to_matrix())
         return G, P
 
     def _reach(s, l, pose, G, P, i):
@@ -957,6 +1005,9 @@ class Rig:
         M, at = (G[space], P[space] - G[space] @ s.head[space]) if space is not None else (np.eye(3), np.zeros(3))
         goal = M @ (s.head[end] + A(pose.get(name, (0, 0, 0)), float)) + at
         aim = M @ turn(*pose.get(name + "~", (0, 0, 0)))
+        if name + "@" in pose:
+            # A held weapon is aimed by the way it points and the way its edge faces.
+            aim = M @ frame((0, 0, 0), pose[name + "@"], pose[name + "#"]) @ frame((0, 0, 0), l["axis"], l["edge"]).T
         joint = end
         out = {}
         if mid is not None:
@@ -976,14 +1027,14 @@ class Rig:
         knee = a + d * l1 * c + side * l1 * math.sqrt(1 - c * c)
         foot = a + d * dist
 
-        def frame(d, p):
+        def basis(d, p):
             d = norm(d)
             p = norm(p - d * (p @ d))
             return np.stack([d, p, np.cross(d, p)], 1)
 
         r1, r2 = s.head[low] - s.head[up], s.head[joint] - s.head[low]
-        g1 = frame(knee - a, side) @ frame(r1, pole).T
-        g2 = frame(foot - knee, side) @ frame(r2, pole).T
+        g1 = basis(knee - a, side) @ basis(r1, pole).T
+        g2 = basis(foot - knee, side) @ basis(r2, pole).T
         out = {up: g1, low: g2}
         if mid is not None:
             out[mid] = tilt
@@ -1061,8 +1112,15 @@ class Rig:
         for b in s.obj.pose.bones:
             b.rotation_mode = "QUATERNION"
         last = {}
+        still = set()
+        for i, n in enumerate(s.names):
+            p = s.parent[i]
+            if p >= 0 and all(np.abs(G[p].T @ G[i] - np.eye(3)).max() < 1e-3 for G, _ in tracks):
+                still.add(n)
         for f, (G, P) in enumerate(tracks):
             for i, n in enumerate(s.names):
+                if n in still:
+                    continue
                 p = s.parent[i]
                 local = (G[p].T if p >= 0 else np.eye(3)) @ G[i]
                 q = quat(s.rest[i].T @ local @ s.rest[i])
@@ -1193,8 +1251,10 @@ def lowest(rig, track, body):
 
 def settle(rig, tracks, body):
     """Keeps a falling body on top of the floor."""
-    lift = A([max(0, -lowest(rig, t, body)) for t in tracks])
-    lift = np.maximum(lift, np.convolve(np.pad(lift, 2, "edge"), np.ones(5) / 5, "valid"))
+    low = A([lowest(rig, t, body) for t in tracks])
+    down = ramp(np.linspace(0, 1, len(tracks)), 0.45, 0.62)
+    lift = np.where(low < 0, -low, -low * down)
+    lift = np.maximum(-low, np.convolve(np.pad(lift, 2, "edge"), np.ones(5) / 5, "valid"))
     for i, (G, P) in enumerate(tracks):
         P[:, 2] += lift[i]
 
@@ -1350,7 +1410,7 @@ def human(body, joints, right=None, thick=None, levels=2, hands=False, eyes=Fals
     return out, f
 
 
-RADII = dict(hips=0.13, waist=0.12, chest=0.14, neck=0.055, head=0.09, clavicle=0.05, arm=0.045, fore=0.035, hand=0.03, fing=0.02, thigh=0.075, shin=0.05, foot=0.035, toes=0.03)
+RADII = dict(hips=0.13, waist=0.12, chest=0.14, neck=0.055, head=0.09, clavicle=0.05, arm=0.045, fore=0.035, hand=0.03, fing=0.02, fingt=0.02, thigh=0.075, shin=0.05, foot=0.035, toes=0.03)
 
 
 def human_skin(rig, p, scale=1.0, k=0.022, smooth=6, only=None):
@@ -1370,15 +1430,20 @@ def human_joints(scale=1.0, **changes):
     return j
 
 
-def finger_bones(j, right=None):
-    """One bone for the four fingers of each hand."""
+def finger_bones(j, right=None, two=False):
+    """One bone for the four fingers of each hand, or two so they can grip."""
     out = []
     for s, m in (("l", 1), ("r", -1)):
         q = {k: A(v) * [m, 1, 1] for k, v in j.items()}
         if m < 0:
             q.update(right or {})
         d = q["knuckle"] - q["wrist"]
-        out.append((f"fing_{s}", f"hand_{s}", q["knuckle"], q["knuckle"] + d * 0.95 + [0, -0.01, 0]))
+        end = q["knuckle"] + d * 0.95 + [0, -0.01, 0]
+        if two:
+            mid = q["knuckle"] * 0.55 + end * 0.45
+            out += [(f"fing_{s}", f"hand_{s}", q["knuckle"], mid), (f"fingt_{s}", f"fing_{s}", mid, end)]
+        else:
+            out.append((f"fing_{s}", f"hand_{s}", q["knuckle"], end))
     return out
 
 
@@ -1400,6 +1465,16 @@ def curl(rig, side, deg):
     i = rig.index["fing_" + side]
     d = norm(rig.tail[i] - rig.head[i])
     return about(np.cross(d, [-1 if side == "l" else 1, 0, 0]), deg)
+
+
+def fist(rig, side, a, b=None):
+    """Curls both finger joints of a hand."""
+    out = {}
+    for n, deg in ((f"fing_{side}", a), (f"fingt_{side}", a * 1.15 if b is None else b)):
+        i = rig.index[n]
+        d = norm(rig.tail[i] - rig.head[i])
+        out[n] = about(np.cross(d, [-1 if side == "l" else 1, 0, 0]), deg)
+    return out
 
 
 def sleeve(path, r0, r1, drop=0.1, nu=40, nv=18, pleats=7, wave=0.12, flat=1.0):
@@ -1491,6 +1566,164 @@ def hand(clay, wrist, aim, back, size=1.0, curl=(20, 30, 25), spread_by=7, claw=
     return at(0.075, 0, -0.03), knuckles, tips
 
 
+# The CC0 skeleton: joints on the left side and the bone each piece belongs to.
+BONY = dict(
+    hips=(0, 0.0, 1.0), waist=(0, -0.02, 1.1), chest=(0, 0.01, 1.24), neck=(0, 0.0, 1.49), head=(0, -0.01, 1.61), crown=(0, -0.03, 1.76),
+    clavicle=(0.03, -0.04, 1.45), shoulder=(0.183, -0.016, 1.428), elbow=(0.332, 0.011, 1.163), wrist=(0.421, -0.063, 0.931), knuckle=(0.445, -0.095, 0.855),
+    hip=(0.083, -0.025, 0.926), knee=(0.112, -0.007, 0.5), ankle=(0.124, -0.018, 0.073), ball=(0.15, -0.14, 0.018), toe=(0.17, -0.2, 0.01),
+)
+
+
+def bone_of(n):
+    side = "_l" if n.endswith(".L") else "_r" if n.endswith(".R") else ""
+    if "lumbar" in n:
+        return "waist"
+    if "thoracic" in n or "ripcage" in n:
+        return "chest"
+    for key, bone in (("cervical", "neck"), ("skull", "head"), ("clavicle", "clavicle"), ("scapula", "clavicle"), ("humerus", "arm"), ("radius", "fore"), ("ulna", "fore"), ("hand_center", "hand"), ("metacarpal", "hand"), ("thumb", "hand"), ("femur", "thigh"), ("patella", "shin"), ("tibula", "shin"), ("fibula", "shin"), ("metatarsal", "foot"), ("foot_", "foot")):
+        if key in n:
+            return bone + side
+    if any(k in n for k in ("index", "middle.", "ring", "little", "proximal", "distal")):
+        return ("toes" if n.split(".")[-2] in "12345" else "fing") + side
+    return "hips"
+
+
+def skeleton_pieces(scale, levels=1):
+    """The human skeleton as a list of (name, bone, joint, vertices, faces)."""
+    with bpy.data.libraries.load(paint.source(paint.BODIES)) as (found, wanted):
+        wanted.objects = [n for n in found.objects if n.startswith("GEO-skeletion")]
+    got = [o for o in wanted.objects if o]
+    for o in got:
+        bpy.context.scene.collection.objects.link(o)
+        for m in o.modifiers:
+            if m.type == "SUBSURF":
+                m.levels = m.render_levels = levels
+    bpy.context.view_layer.update()
+    out = []
+    for o in got:
+        v, f = arrays(o)
+        if o.name.endswith("ripcage") and np.ptp(v[:, 0]) < 0.2:
+            print("half rib cage")
+        at = A(o.matrix_world.translation)
+        name = o.name.split("skeletion.")[1]
+        out.append([name, bone_of("." + name), (at + [7.411, 0, 0]) * scale, (v + [7.411, 0, 0]) * scale, f])
+    for o in got:
+        bpy.data.objects.remove(o)
+    return out
+
+
+def place(pieces, joints, right=None, thick=1.0, source=None):
+    """Moves skeleton pieces onto other joints, bone by bone."""
+    old = {b[0]: b for b in human_bones(source or BONY)}
+    new = {b[0]: b for b in human_bones(joints, right)}
+    out = []
+    for n, bone, at, v, f in pieces:
+        key = bone.replace("fing", "hand")
+        _, _, h, t = old[key]
+        _, _, nh, nt = new[key]
+        h, t, nh, nt = (A(x, float) for x in (h, t, nh, nt))
+        hint = (0, 0.2, 1) if key.split("_")[0] in ("foot", "toes") else (0, -1, 0.2)
+        q = thick.get(key.split("_")[0], 1) if isinstance(thick, dict) else thick
+        k = np.linalg.norm(nt - nh) / np.linalg.norm(t - h)
+        m = frame(nh, nt, hint) @ np.diag([k, q, q]) @ frame(h, t, hint).T
+        out.append([n, bone, (at - h) @ m.T + nh, (v - h) @ m.T + nh, f])
+    return out
+
+
+def chain(path, size=0.03, wire=0.006, rig=None, bones=None, lo=4, color="4a4643"):
+    """Iron links along a path. Each link follows the nearest of the bones."""
+    path = np.asarray(path, float)
+    length = np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+    n = max(2, int(round(length / (size * 1.28))))
+    s = spline(path, n + 1)
+    t, a, b = frames(s)
+    links = []
+    for i in range(n):
+        c, d = (s[i] + s[i + 1]) / 2, norm(s[i + 1] - s[i])
+        side = a[i] if i % 2 else b[i]
+        side = norm(side - d * (side @ d))
+        pts = [c + d * size * 0.86 * math.cos(q) + side * size * 0.52 * math.sin(q) * (1 + 0.15 * abs(math.cos(q))) for q in np.linspace(0, 2 * math.pi, 9)]
+        p = cord("link", pts, wire, hi=8, lo=lo, step=0.005, lostep=size * 0.62, rough=0.08, seed=i)
+        p.fill(color, 0.5, 0.8, 0.7, 0.25, 7).tint("5a3a28", ramp(noise(p.v, 30, i, 2), 0, 0.4) * 0.6)
+        if rig:
+            w = rig.skin(c[None], bones, k=0.02)
+            p.skin = np.repeat(w, len(p.v), 0)
+        links.append(p)
+    return merge("chain", links, reach=0.008)
+
+
+def fold(pieces, side, angles):
+    """Curls the finger bones of one hand. Angles are for the three joints."""
+    s = ".L" if side == "l" else ".R"
+    at = {p[0]: p for p in pieces}
+    for finger in ("index", "middle", "ring", "little", "thumb"):
+        chain = [at[n] for n in (f"proximal.{finger}{s}", f"middle.{finger}{s}", f"distal.{finger}{s}") if n in at]
+        d = norm(chain[-1][2] - chain[0][2])
+        axis = np.cross(d, [-1 if side == "l" else 1, 0, 0]) if finger != "thumb" else np.cross(d, [-0.3 if side == "l" else 0.3, 0.9, -0.3])
+        total = np.eye(3)
+        at_new = chain[0][2]
+        for i, p in enumerate(chain):
+            k = angles[i] * (0.5 if finger == "thumb" else 1)
+            joint = p[2].copy()
+            if i:
+                at_new = prev_new + total @ (joint - prev)
+            total = turn(*about(axis, k)) @ total
+            p[3] = (p[3] - joint) @ total.T + at_new
+            prev, prev_new = joint, at_new
+
+
+def loft(rows, closed=True, caps=True):
+    """Skin over rows of points, each row a cross-section."""
+    rows = np.asarray(rows, float)
+    m, n = rows.shape[:2]
+    f = []
+    for i in range(m - 1):
+        for j in range(n if closed else n - 1):
+            k = (j + 1) % n
+            f.append((i * n + j, i * n + k, (i + 1) * n + k, (i + 1) * n + j))
+    if caps and closed:
+        f += [tuple(range(n))[::-1], tuple((m - 1) * n + j for j in range(n))]
+    return rows.reshape(-1, 3), f
+
+
+def crisp(name, v, f, bevel=0.0, tris=None, divide=0.0, **kw):
+    """A hard-edged part. The sculpt gets rounded edges and enough points to paint."""
+    import bmesh
+
+    o = to_object("tmp", v, f)
+    low = arrays(o, False)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    if bevel:
+        bmesh.ops.bevel(bm, geom=[e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > 0.35], offset=bevel, segments=2, profile=0.6, affect="EDGES", clamp_overlap=True)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    if divide:
+        for _ in range(9):
+            far = [e for e in bm.edges if e.calc_length() > divide]
+            if not far or len(bm.verts) > 60000:
+                break
+            bmesh.ops.subdivide_edges(bm, edges=far, cuts=1)
+            bmesh.ops.triangulate(bm, faces=[q for q in bm.faces if len(q.verts) > 3])
+    bm.to_mesh(o.data)
+    bm.free()
+    hv, hf = arrays(o, False)
+    drop(o)
+    p = Part(name, hv, hf, low=low if tris is None else reduced(*low, tris), **kw)
+    p.sharp = p.sharp or 38
+    return p
+
+
+def helix(path, radius, turns, phase=0.0, n=16, wobble=0.0, seed=0):
+    """A path that winds around another one. Radius is a number or one per point."""
+    path = np.asarray(path, float)
+    r = np.broadcast_to(np.asarray(radius, float), (len(path),))
+    q = spline(np.hstack([path, r[:, None]]), n)
+    _, a, b = frames(q[:, :3])
+    ang = phase + np.linspace(0, turns * 2 * np.pi, n)
+    ang = ang + wobble * np.sin(np.linspace(0, 9, n) + seed)
+    return q[:, :3] + q[:, 3:4] * (np.cos(ang)[:, None] * a + np.sin(ang)[:, None] * b)
+
+
 # Common pieces -------------------------------------------------------------
 def cord(name, path, radius, hi=14, lo=6, step=0.012, lostep=0.07, rough=0.0, ridges=0, seed=0, twist=0.0, flat=1.0, skin=None, reach=None):
     """Vine, stick, rope or horn along a path. Ridges and twist shape the bark or
@@ -1517,6 +1750,7 @@ def cord(name, path, radius, hi=14, lo=6, step=0.012, lostep=0.07, rough=0.0, ri
     v = centre + (v - centre) * (1 + shift[:, None])
     l = spline(row, few)
     low = tube(l[:, :3], np.maximum(l[:, 3], 0.0008) * (1.04 if lo > 4 else 1.12), lo, flat)[:2]
+    low = (*low, tube_uv(l, max(3, lo)))
     p = Part(name, v, f, low=low, skin=skin, reach=reach or max(0.006, r.max() * 0.6))
     p.along, p.around, p.crease, p.size = along, around, crease, size
     return p
@@ -1742,6 +1976,19 @@ def spot(p, at, size):
     return np.exp(-(np.linalg.norm(p - A(at, float), axis=1) / size) ** 2)
 
 
+def charred(p, amount, seed=0, scale=16, glow=1.0, color="ff5a12", heat=0.0):
+    """Burned skin or wood: black flakes with embers left in the cracks."""
+    near, second, ident = cells(p.v + noise(p.v, 14, seed)[:, None] * 0.012, scale, seed)
+    crack = 1 - ramp(second - near, 0.015, 0.03 + 0.1 * ramp(noise(p.v, 6, seed + 9, 2), -0.2, 0.4))
+    amount = np.clip(amount, 0, 1)
+    p.push(-0.003 * crack * amount)
+    p.fill("1a1513", 0.8, 0, 0.35, 0.5, 9, mask=amount)
+    p.tint("4a443f", amount * ramp(noise(p.v, 18, seed + 2, 2), 0.1, 0.4) * 0.5)
+    hot = crack * ramp(noise(p.v, 8, seed + 4, 2) + heat, -0.02, 0.32) * ramp(amount, 0.6, 1) * glow
+    p.tint("ff7a22", hot)
+    return p.shine(color, hot * 0.9)
+
+
 def topple(stance, hip, back=0.35, side=0.0, roll=0, arms=None, legs=None, early=None):
     """A biped knocked off its feet onto its back. Hip is the height to lose."""
     arms, legs = arms or {}, legs or {}
@@ -1758,6 +2005,22 @@ def topple(stance, hip, back=0.35, side=0.0, roll=0, arms=None, legs=None, early
         1: dict(move=(side, back, -1.0 * hip), hips=(-89, 0, roll), waist=(-1, 0, 0), chest=(-2, 0, 0), neck=(-4, 0, 6), head=(-6, 16, 22), **loose(0), **flat, **arms),
     }
     return keyed(1, keys, stance, hold=True)
+
+
+def crumple(stance, k, hip, extra=None, last=None):
+    """A biped that sinks to its knees and falls on its face. K is its scale."""
+    loose = lambda w: {"foot_l%": (w, 0, 0), "foot_r%": (w, 0, 0), "grip_r%": (w, 0, 0)}
+    kneel = dict(thigh_l=(-58, 0, -8), shin_l=(126, 0, 0), foot_l=(44, 0, 0), thigh_r=(-14, 0, 8), shin_r=(92, 0, 0), foot_r=(44, 0, 0))
+    prone = dict(thigh_l=(8, 0, -8), shin_l=(4, 0, 0), foot_l=(44, 0, 0), thigh_r=(2, 0, 10), shin_r=(12, 0, 0), foot_r=(50, 0, 0))
+    return keyed(1, {
+        0.12: dict(move=(0, 0.07 * k, -0.04 * k), hips=(-6, 0, -4), chest=(-20, 0, 6), neck=(-6, 0, 0), head=(-24, 8, 0), arm_l=(-40, -40, 0), fore_l=(-60, 0, 0), **loose(1)),
+        0.36: dict(move=(0, 0.07 * k, -0.47 * hip), hips=(12, 0, -8), waist=(12, 0, 0), chest=(20, 0, 0), neck=(16, 0, 0), head=(20, -6, 0), arm_l=(-22, -12, 0), fore_l=(-20, 0, 0), arm_r=(-16, 14, 0), fore_r=(-30, 0, 0), **loose(0), **kneel),
+        0.46: dict(move=(0, 0.03 * k, -0.5 * hip), hips=(22, 0, -8), waist=(14, 0, 0), chest=(22, 0, 0), head=(26, -8, 0), **loose(0), **kneel),
+        0.68: dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(84, 0, -8), waist=(2, 0, 0), chest=(0, 0, 0), neck=(-14, 0, 0), head=(-20, 0, 14), arm_l=(-160, -34, 0), fore_l=(-20, 0, 0), arm_r=(-155, 40, 0), fore_r=(-16, 0, 0), hand_r=(0, 0, -70), **prone),
+        0.76: dict(move=(0.03 * k, -0.07 * k, -0.83 * hip), hips=(80, 0, -8), waist=(6, 0, 0), chest=(5, 0, 0), neck=(-6, 0, 0), head=(-8, 0, 22), **prone),
+        1: {**dict(move=(0.03 * k, -0.07 * k, -0.86 * hip), hips=(86, 0, -8), waist=(1, 0, 0), chest=(1, 0, 0), neck=(-10, 0, 14), head=(-8, 6, 34), arm_l=(-170, -36, 0), fore_l=(-24, 0, 0), arm_r=(-172, 40, 0), fore_r=(-10, 0, 0), hand_r=(0, 0, -84), **loose(0), **prone), **(last or {})},
+        **(extra or {}),
+    }, stance, hold=True)
 
 
 # Pictures and files --------------------------------------------------------
@@ -1888,6 +2151,43 @@ def save(name, rig, body):
     bpy.data.libraries.write(os.path.join(paint.OUT, name + ".blend"), keepers, fake_user=True)
 
 
+def lighten(path):
+    """Drops animation channels that only repeat the resting pose."""
+    import json, struct
+
+    data = open(path, "rb").read()
+    n = struct.unpack("<I", data[12:16])[0]
+    doc, blob = json.loads(data[20 : 20 + n]), data[20 + n + 8 :]
+    size = dict(SCALAR=1, VEC3=3, VEC4=4)
+    default = dict(translation=(0, 0, 0), rotation=(0, 0, 0, 1), scale=(1, 1, 1))
+
+    def read(i):
+        a = doc["accessors"][i]
+        view = doc["bufferViews"][a["bufferView"]]
+        at = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+        k = size[a["type"]]
+        return np.frombuffer(blob, np.float32, a["count"] * k, at).reshape(-1, k)
+
+    for anim in doc["animations"]:
+        kept, samplers = [], []
+        for c in anim["channels"]:
+            way = c["target"]["path"]
+            rest = A(doc["nodes"][c["target"]["node"]].get(way, default[way]))
+            value = read(anim["samplers"][c["sampler"]]["output"])
+            off = np.abs(value - rest).max()
+            if way == "rotation":
+                off = min(off, np.abs(value + rest).max())
+            if off > 2e-4:
+                samplers.append(anim["samplers"][c["sampler"]])
+                kept.append({**c, "sampler": len(samplers) - 1})
+        anim["channels"], anim["samplers"] = kept, samplers
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest_ = data[20 + n :]
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest_)) + struct.pack("<I4s", len(text), b"JSON") + text + rest_)
+
+
 def complete(name, rig, parts, clips, height, size=1024, width=None, closeups=(), lift=True):
     body = finish(name, parts, rig, size)
     animate(rig, clips, parts)
@@ -1897,14 +2197,21 @@ def complete(name, rig, parts, clips, height, size=1024, width=None, closeups=()
 
 def build(dungeon, makers):
     """Builds every monster, or the ones listed in FOE, and writes the game file."""
-    only = [int(x) for x in os.environ.get("FOE", "").split() if x]
+    only = [int(x) for x in os.environ.get("FOE", "").split()]
     for kind, make in makers.items():
         if only and kind not in only:
             continue
         paint.reset()
         bpy.context.scene.render.fps = FPS
         _library.clear()
-        make(f"foe{kind}")
+        if os.environ.get("PROFILE"):
+            import cProfile, pstats
+
+            run = cProfile.Profile()
+            run.runcall(make, f"foe{kind}")
+            pstats.Stats(run).sort_stats("tottime").print_stats(22)
+        else:
+            make(f"foe{kind}")
     paint.reset()
     bpy.context.scene.render.fps = FPS
     chosen = []
@@ -1936,4 +2243,5 @@ def build(dungeon, makers):
         export_image_format="AUTO",
         export_yup=True,
     )
+    lighten(path)
     print("published", path, os.path.getsize(path))
