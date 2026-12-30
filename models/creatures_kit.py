@@ -443,6 +443,49 @@ def keep(v, f, mask):
     return v[mask], [tuple(idx[i] for i in q) for q in f if all(mask[i] for i in q)]
 
 
+def clip(v, f, value):
+    """Cuts a mesh along the line where a per-vertex value is 0 and keeps the part
+    above it. Also returns (i, j, t) to carry other per-vertex data across."""
+    tri = A([(q[0], q[i], q[i + 1]) for q in f for i in range(1, len(q) - 1)])
+    value = np.where(np.abs(value) < 1e-9, 1e-9, value)
+    up = value > 0
+    count = up[tri].sum(1)
+    out = [tri[count == 3]]
+    src = [np.stack([np.arange(len(v)), np.arange(len(v)), np.zeros(len(v))], 1)]
+    pairs, faces = {}, []
+
+    def cut(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in pairs:
+            t = value[key[0]] / (value[key[0]] - value[key[1]])
+            pairs[key] = len(v) + len(pairs)
+            src.append(A([[key[0], key[1], t]]))
+        return pairs[key]
+
+    for t in tri[(count == 1) | (count == 2)]:
+        while not (up[t[0]] and not up[t[2]] if up[t].sum() == 2 and up[t[1]] else up[t[0]] and up[t].sum() == 1):
+            t = np.roll(t, 1)
+        a, b, c = (int(x) for x in t)
+        if up[b]:
+            d, e = cut(b, c), cut(c, a)
+            faces += [(a, b, d), (a, d, e)]
+        else:
+            faces.append((a, cut(a, b), cut(c, a)))
+    if faces:
+        out.append(A(faces))
+    tri = np.vstack(out).astype(int)
+    src = np.vstack(src)
+    used, back = np.unique(tri, return_inverse=True)
+    src = src[used]
+    i, j, t = src[:, 0].astype(int), src[:, 1].astype(int), src[:, 2:3]
+    return v[i] * (1 - t) + v[j] * t, [tuple(int(k) for k in q) for q in back.reshape(-1, 3)], (i, j, t)
+
+
+def carry(data, how):
+    i, j, t = how
+    return data[i] * (1 - t) + data[j] * t if data.ndim > 1 else data[i] * (1 - t[:, 0]) + data[j] * t[:, 0]
+
+
 def hull(points, cuts=(), bevel=0.0, rough=0.0, seed=0):
     """Convex shard from points. Returns the crisp mesh and a beveled, divided one."""
     import bmesh
@@ -491,6 +534,7 @@ class Part:
     def __init__(s, name, v, f, tris=1000, low=None, skin=None, cut=False, sharp=None, reach=0.015):
         s.name, s.v, s.f, s.tris, s.low, s.skin, s.cut, s.sharp, s.reach = name, np.asarray(v, float), f, tris, low, skin, cut, sharp, reach
         n = len(s.v)
+        s.detail = 1.0  # share of the texture compared with its area
         s.soft = False  # soft parts may sink into the floor when the body falls
         s.f = outward(s.v, s.f)
         if low:
@@ -561,8 +605,8 @@ def merge(name, parts, tris=None, **kw):
     """One part from several that share a light-mesh budget."""
     v, f = join([(p.v, p.f) for p in parts])
     low = None
-    if all(p.low for p in parts):
-        low = join([p.low for p in parts])
+    if tris is None:
+        low = join([p.low or reduced(p.v, p.f, p.tris) for p in parts])
     out = Part(name, v, f, tris or sum(p.tris for p in parts), low, **kw)
     for key in ("col", "surf", "fin", "glow"):
         setattr(out, key, np.vstack([getattr(p, key) for p in parts]))
@@ -662,6 +706,22 @@ def grow(maps, valid, steps):
     return valid
 
 
+def unwrap(parts, lows):
+    """One layout for all parts. Parts with more detail get more room."""
+    paint.unwrap(lows, margin=0.003)
+    for p, o in zip(parts, lows):
+        layer = o.data.uv_layers.active.data
+        uv = np.empty(len(layer) * 2, np.float32)
+        layer.foreach_get("uv", uv)
+        layer.foreach_set("uv", uv * p.detail)
+    paint.select(lows)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def finish(name, parts, rig, size=1024, samples=16, weight=None):
     """Bakes the parts and returns the skinned game mesh."""
     scene = bpy.context.scene
@@ -684,10 +744,11 @@ def finish(name, parts, rig, size=1024, samples=16, weight=None):
             lo.data.set_sharp_from_angle(angle=math.radians(p.sharp))
         highs.append(hi)
         lows.append(lo)
+        p.light = lo
         for g in p.weights_on(np.asarray(v, float), rig):
             pass
     print(name, "triangles", [(p.name, sum(len(q.vertices) - 2 for q in o.data.polygons)) for p, o in zip(parts, lows)])
-    paint.unwrap(lows, margin=0.003)
+    unwrap(parts, lows)
     images = {}
     glows = any(p.glow.max() > 0 for p in parts)
     blank = bpy.data.materials.new("Blank")
@@ -735,7 +796,7 @@ def finish(name, parts, rig, size=1024, samples=16, weight=None):
     hit = maps["orm"][..., 0] > 0.5
     print("missed", round(float((inside & ~hit & ~cloth).sum() / max(inside.sum(), 1)), 4))
     layers = [m[..., :3].astype(float) for m in maps.values()]
-    grow(layers, hit.copy(), 24)
+    grow(layers, hit.copy(), 72)
     flat = {k: v for k, v in zip(maps, layers)}
     alpha = np.ones(hit.shape)
     alpha[cloth] = hit[cloth]
@@ -747,6 +808,10 @@ def finish(name, parts, rig, size=1024, samples=16, weight=None):
             empty = a[..., :3].sum(-1) < 0.05
             a[empty, :3] = (0.5, 0.5, 1)
         pixels(image, a)
+        # Relief and finish need fewer pixels than color.
+        small = size if k == "color" else 1024 if k == "normal" and size > 1024 else 768 if k == "normal" else 512
+        if small < size:
+            image.scale(small, small)
         image.pack()
     final = bpy.data.materials.new(name)
     final.use_nodes = True
@@ -804,7 +869,7 @@ def _weights_on(p, v, rig):
     np.put_along_axis(w, order[:, 4:], 0, 1)
     w[w < 0.02] = 0
     w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
-    o = bpy.data.objects[p.name + "_lo"]
+    o = p.light
     for b in np.where(w.max(0) > 0)[0]:
         group = o.vertex_groups.new(name=rig.names[b])
         for i in np.where(w[:, b] > 0)[0]:
@@ -1075,7 +1140,7 @@ def mirrored(pose):
     out = {}
     for c, (x, y, z) in pose.items():
         m = c.replace("_l", "_#").replace("_r", "_l").replace("_#", "_r")
-        point = c.endswith("^") or c == "move" or c in ("foot_l", "foot_r", "hand_l", "hand_r")
+        point = c.endswith("^") or c == "move" or c in ("foot_l", "foot_r", "grip_l", "grip_r")
         out[m] = (-x, y, z) if point else (x, -y, -z)
     return out
 
@@ -1231,12 +1296,13 @@ def frame(a, b, hint=(0, -1, 0.2)):
     return np.stack([d, s, np.cross(d, s)], 1)
 
 
-def human(body, joints, right=None, thick=None, levels=2, hands=False):
+def human(body, joints, right=None, thick=None, levels=2, hands=False, eyes=False):
     """A CC0 body reshaped to new joints. Thick scales bones across their length,
     as a number or as (front to back, side to side). Returns mesh arrays."""
-    v, f = grab([body], levels)[0]
-    v = v - [np.mean([v[:, 0].min(), v[:, 0].max()]), 0, 0]
-    v = v * [1, 1, 1.685 / v[:, 2].max()]
+    got = grab([body] + ([body + ".eye.L", body + ".eye.R"] if eyes else []), levels)
+    v, f = got[0]
+    mid, tall = np.mean([v[:, 0].min(), v[:, 0].max()]), 1.685 / v[:, 2].max()
+    v = (v - [mid, 0, 0]) * [1, 1, tall]
     old = human_bones(HUMAN)
     new = {b[0]: b for b in human_bones({**HUMAN, **joints}, right)}
     radii = dict(hips=0.12, waist=0.11, chest=0.13, neck=0.05, head=0.08, clavicle=0.05, arm=0.045, fore=0.035, hand=0.035, thigh=0.07, shin=0.05, foot=0.035, toes=0.03)
@@ -1273,8 +1339,100 @@ def human(body, joints, right=None, thick=None, levels=2, hands=False):
             wr, el = A(HUMAN["wrist"]) * [side, 1, 1], A(HUMAN["elbow"]) * [side, 1, 1]
             reach |= ((v - wr) @ norm(wr - el) > 0.0) & (np.linalg.norm(v - wr, axis=1) < 0.3) & (v[:, 0] * side > 0.25)
         out, f = keep(out, f, ~reach)
+    if eyes:
+        n, _, h, t = next(b for b in old if b[0] == "head")
+        nh, nt = A(new[n][2], float), A(new[n][3], float)
+        q = thick.get(n, 1)
+        q = q if isinstance(q, tuple) else (q, q)
+        m = frame(nh, nt) @ np.diag([np.linalg.norm(nt - nh) / np.linalg.norm(A(t) - A(h)), *q]) @ frame(h, t).T
+        balls = [(((ev - [mid, 0, 0]) * [1, 1, tall] - h) @ m.T + nh, ef) for ev, ef in got[1:]]
+        return out, f, balls
     return out, f
 
+
+RADII = dict(hips=0.13, waist=0.12, chest=0.14, neck=0.055, head=0.09, clavicle=0.05, arm=0.045, fore=0.035, hand=0.03, fing=0.02, thigh=0.075, shin=0.05, foot=0.035, toes=0.03)
+
+
+def human_skin(rig, p, scale=1.0, k=0.022, smooth=6, only=None):
+    """Weights for a body mesh or a tight garment on it."""
+    radii = {n: RADII[n.split("_")[0]] * scale for n in rig.names if n.split("_")[0] in RADII and (not only or n.split("_")[0] in only)}
+    w = np.zeros((len(p.v), len(rig.names)))
+    left = p.v[:, 0] >= 0
+    for side, m in (("_r", left), ("_l", ~left)):
+        if m.any():
+            w[m] = rig.skin(p.v[m], {n: r for n, r in radii.items() if not n.endswith(side)}, k=k * scale)
+    return spread(w, p.e, smooth) if smooth else w
+
+
+def human_joints(scale=1.0, **changes):
+    j = {k: A(v, float) * scale for k, v in HUMAN.items()}
+    j.update({k: A(v, float) for k, v in changes.items()})
+    return j
+
+
+def finger_bones(j, right=None):
+    """One bone for the four fingers of each hand."""
+    out = []
+    for s, m in (("l", 1), ("r", -1)):
+        q = {k: A(v) * [m, 1, 1] for k, v in j.items()}
+        if m < 0:
+            q.update(right or {})
+        d = q["knuckle"] - q["wrist"]
+        out.append((f"fing_{s}", f"hand_{s}", q["knuckle"], q["knuckle"] + d * 0.95 + [0, -0.01, 0]))
+    return out
+
+
+def euler(m):
+    """Angles that turn() takes, from a rotation matrix."""
+    y = math.asin(np.clip(-m[2, 0], -1, 1))
+    return tuple(np.degrees([math.atan2(m[2, 1], m[2, 2]), y, math.atan2(m[1, 0], m[0, 0])]))
+
+
+def about(axis, deg):
+    """Angles for a turn about any axis."""
+    a, t = norm(axis), math.radians(deg)
+    k = A([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+    return euler(np.eye(3) + math.sin(t) * k + (1 - math.cos(t)) * k @ k)
+
+
+def curl(rig, side, deg):
+    """Closes the fingers of a hand toward its palm."""
+    i = rig.index["fing_" + side]
+    d = norm(rig.tail[i] - rig.head[i])
+    return about(np.cross(d, [-1 if side == "l" else 1, 0, 0]), deg)
+
+
+def sleeve(path, r0, r1, drop=0.1, nu=40, nv=18, pleats=7, wave=0.12, flat=1.0):
+    """An open sleeve along the arm that hangs lower at the cuff."""
+    path = spline(path, nv)
+    t, a, b = frames(path)
+
+    def fn(u, v):
+        i = np.round(v * (nv - 1)).astype(int)
+        ang = u * 2 * np.pi
+        r = r0 + (r1 - r0) * v**1.4
+        r = r * (1 + wave * v * np.sin(ang * pleats + 3 * v))
+        way = np.cos(ang)[:, None] * a[i] + flat * np.sin(ang)[:, None] * b[i]
+        p = path[i] + way * r[:, None]
+        hang = np.clip(-way[:, 2], 0, 1) * v**2 * drop
+        return p - np.outer(hang, [0, 0, 1]) - t[i] * (hang * 0.0)[:, None]
+
+    return sheet(fn, nu, nv, wrap=True)
+
+
+def rope(name, path, radius=0.012, lo=5, lostep=0.06, seed=0, closed=False, color="8a7350", skin=None):
+    path = [A(p, float) for p in path]
+    if closed:
+        path = path + [path[0]]
+    p = cord(name, path, radius, hi=12, lo=lo, step=0.006, lostep=lostep, rough=0.22, ridges=3, twist=0.55 / float(np.min(radius)), seed=seed, skin=skin)
+    p.fill(color, 0.9, 0, 0.5, 0.5, 14)
+    return p.times(1 - 0.6 * p.crease)
+
+
+def ring(centre, rx, ry, n=12, tilt=0, wave=0.0, start=0):
+    """Points of an oval loop, for belts and ropes."""
+    m = turn(tilt)
+    return [A(centre) + m @ A([rx * math.sin(start + i * 2 * math.pi / n), -ry * math.cos(start + i * 2 * math.pi / n), wave * math.sin(3 * i * 2 * math.pi / n)]) for i in range(n)]
 
 def capped(v, f):
     """Closes open borders so a mesh can become clay."""
@@ -1486,9 +1644,8 @@ def cloth(name, v, f, u, w, holes=None, tris=800, thick=0.0, divide=2, wrinkle=0
         k = A([1 / (d + 1e-5) ** 2 for _, _, d in near])
         uv[i] = (e[[j for _, j, _ in near]] * k[:, None]).sum(0) / k.sum()
     if holes is not None:
-        fine_keep = holes(uv[:, 0], uv[:, 1]) <= 0
-        fv, ff = keep(fine, ff, fine_keep)
-        uv = uv[fine_keep]
+        fv, ff, how = clip(fine, ff, -holes(uv[:, 0], uv[:, 1]))
+        uv = carry(uv, how)
     else:
         fv = fine
     p = Part(name, fv, ff, low=reduced(v, f, tris), cut=holes is not None, skin=skin, reach=0.014)
@@ -1496,6 +1653,111 @@ def cloth(name, v, f, u, w, holes=None, tris=800, thick=0.0, divide=2, wrinkle=0
     if wrinkle:
         p.push(noise(p.v, 28, seed, 2) * wrinkle + noise(p.v, 9, seed + 3) * wrinkle)
     return p
+
+
+def shell(name, v, f, mask, thickness, tris, relief=None, **kw):
+    """A garment lifted off the body where the mask is above 0."""
+    n = normals(v, f)
+    v = v + n * thickness
+    v, f, how = clip(v, f, np.asarray(mask, float))
+    if isinstance(kw.get("skin"), np.ndarray):
+        kw["skin"] = carry(kw["skin"], how)
+    p = Part(name, v, f, tris, reach=kw.pop("reach", 0.02), **kw)
+    if relief is not None:
+        p.push(relief(p.v))
+    return p
+
+
+def fibers(v, segments, width=0.05):
+    """Coordinates that run along the nearest segment, for bark, sinew and fur.
+    The second result says which segment that is."""
+    best, out, which = np.full(len(v), 9.0), np.zeros((len(v), 3)), np.zeros(len(v), int)
+    offset = 0
+    for i, (a, b) in enumerate(segments):
+        a, b = A(a, float), A(b, float)
+        d = norm(b - a)
+        l = np.linalg.norm(b - a)
+        t = (v - a) @ d
+        rest = v - a - np.clip(t, 0, l)[:, None] * d
+        dist = np.linalg.norm(rest, axis=1)
+        m = frame(a, b)
+        radial = norm(v - a - t[:, None] * d) @ m[:, 1:]
+        q = np.column_stack([radial * width, t + offset])
+        hit = dist < best
+        best = np.where(hit, dist, best)
+        out[hit] = q[hit]
+        which[hit] = i
+        offset += l + 0.37
+    return out, which
+
+
+class Skirt:
+    """Hanging cloth on chains of bones around a center line."""
+
+    def __init__(s, key, parent, centre, top, hem, r0, r1, count=6, start=0, span=360, joints=2, stiff=30, damp=7, sag=0.1, limit=40, depth=(1, 1)):
+        s.key, s.count, s.joints, s.top, s.hem, s.span, s.start = key, count, joints, top, hem, span, start
+        s.centre = A(centre, float)
+        s.angles = [start + span * i / (count if span == 360 else count - 1) for i in range(count)]
+        s.bones, s.springs = [], []
+        for i, a in enumerate(s.angles):
+            d = A([math.sin(math.radians(a)), -math.cos(math.radians(a)) * depth[0], 0])
+            e = A([math.sin(math.radians(a)), -math.cos(math.radians(a)) * depth[1], 0])
+            pts = [A([s.centre[0], s.centre[1], 0]) + (d * r0 * (1 - t) + e * r1 * t) + [0, 0, top + (hem - top) * t] for t in np.linspace(0, 1, joints + 1)]
+            chain = []
+            for j in range(joints):
+                n = f"{key}{i}_{j}"
+                s.bones.append((n, chain[-1] if chain else parent, pts[j], pts[j + 1]))
+                chain.append(n)
+            s.springs.append(dict(bones=chain, stiff=stiff, damp=damp, sag=sag, limit=limit))
+        s.parent = parent
+
+    def skin(s, rig, v, hold=0.12):
+        """Blends between neighboring chains, and into the parent near the top."""
+        w = np.zeros((len(v), len(rig.names)))
+        a = np.degrees(np.arctan2(v[:, 0] - s.centre[0], -(v[:, 1] - s.centre[1])))
+        step = s.span / (s.count if s.span == 360 else s.count - 1)
+        x = (a - s.start) % 360
+        if s.span < 360:
+            x = np.where(x > s.span + (360 - s.span) / 2, 0, np.minimum(x, s.span))
+        x = x / step
+        i = np.floor(x).astype(int)
+        u = x - i
+        u = u * u * (3 - 2 * u)
+        t = np.clip((s.top - v[:, 2]) / (s.top - s.hem), 0, 1) * s.joints
+        free = ramp(t / s.joints, 0, hold)
+        for k, share in ((i, 1 - u), (i + 1, u)):
+            k = k % s.count if s.span == 360 else np.clip(k, 0, s.count - 1)
+            for j in range(s.joints):
+                m = np.clip(1.5 - np.abs(t - j - 0.5) * 1.0, 0, None)
+                m = np.where((t < 0.5) & (j == 0), 1, np.where((t > s.joints - 0.5) & (j == s.joints - 1), 1, np.clip(1 - np.abs(t - j - 0.5), 0, 1)))
+                for c in range(s.count):
+                    hit = k == c
+                    w[hit, rig.index[f"{s.key}{c}_{j}"]] += (share * m * free)[hit]
+        w[:, rig.index[s.parent]] += 1 - free
+        return w
+
+
+def spot(p, at, size):
+    """A soft round mask around a point."""
+    return np.exp(-(np.linalg.norm(p - A(at, float), axis=1) / size) ** 2)
+
+
+def topple(stance, hip, back=0.35, side=0.0, roll=0, arms=None, legs=None, early=None):
+    """A biped knocked off its feet onto its back. Hip is the height to lose."""
+    arms, legs = arms or {}, legs or {}
+    loose = lambda w: {"foot_l%": (w, 0, 0), "foot_r%": (w, 0, 0)}
+    bent = dict(thigh_l=(-62, 0, -8), shin_l=(74, 0, 0), foot_l=(20, 0, 0), thigh_r=(-34, 0, 6), shin_r=(46, 0, 0), foot_r=(24, 0, 0))
+    flat = dict(thigh_l=(-14, 0, -16), shin_l=(30, 0, 0), foot_l=(26, 0, 0), thigh_r=(4, 0, 12), shin_r=(4, 0, 0), foot_r=(30, 0, 0))
+    flat.update(legs)
+    keys = {
+        0.12: dict(move=(0, 0.1, -0.04 * hip), hips=(-12, 0, roll * 0.1), chest=(-18, 0, 8), head=(-22, 6, -10), **loose(1), **(early or {})),
+        0.34: dict(move=(side * 0.4, back * 0.5, -0.4 * hip), hips=(-34, 0, roll * 0.4), waist=(10, 0, 0), chest=(12, 0, 4), neck=(14, 0, 0), head=(20, 0, 0), **loose(0.35), **bent),
+        0.56: dict(move=(side, back, -1.0 * hip), hips=(-84, 0, roll), waist=(4, 0, 0), chest=(8, 0, 0), neck=(20, 0, 0), head=(16, 0, 0), **loose(0), **bent),
+        0.66: dict(move=(side, back, -1.0 * hip), hips=(-90, 0, roll), waist=(-6, 0, 0), chest=(-8, 0, 0), neck=(-14, 0, 0), head=(-14, 0, 0)),
+        0.78: dict(move=(side, back, -0.97 * hip), hips=(-86, 0, roll), waist=(2, 0, 0), chest=(3, 0, 0), neck=(4, 0, 0), head=(2, 10, 8)),
+        1: dict(move=(side, back, -1.0 * hip), hips=(-89, 0, roll), waist=(-1, 0, 0), chest=(-2, 0, 0), neck=(-4, 0, 6), head=(-6, 16, 22), **loose(0), **flat, **arms),
+    }
+    return keyed(1, keys, stance, hold=True)
 
 
 # Pictures and files --------------------------------------------------------
@@ -1667,7 +1929,7 @@ def build(dungeon, makers):
         use_selection=True,
         export_animations=True,
         export_animation_mode="NLA_TRACKS",
-        export_force_sampling=True,
+        export_force_sampling=False,
         export_optimize_animation_size=True,
         export_influence_nb=4,
         export_def_bones=False,
