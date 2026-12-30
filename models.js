@@ -1,0 +1,196 @@
+import * as T from './assets/engine.js'
+// Shared scene primitives. Imported meshes are immutable and shared.
+export const stage = new T.Scene()
+export const library = {}
+const materials = new Map()
+export function put(parent, obj, x = 0, y = 0, z = 0, size = 1) {
+  obj.position.set(x, y, z)
+  obj.scale.setScalar(size)
+  parent.add(obj)
+  return obj
+}
+export function group(x, y, z, scale = 1, root = stage) {
+  return put(root, new T.Group(), x, y, z, scale)
+}
+export function once(key, create) {
+  if (!materials.has(key)) materials.set(key, create())
+  return materials.get(key)
+}
+// Coarse and fine grain are sampled in object space so they follow animated parts.
+function grain() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const ctx = c.getContext('2d'),
+    im = ctx.createImageData(256, 256)
+  for (let i = 0; i < im.data.length; i += 4) {
+    const n = Math.random() * 255
+    im.data.set([n, n, n, 255], i)
+  }
+  ctx.putImageData(im, 0, 0)
+  const map = new T.CanvasTexture(c)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  return map
+}
+const noise = grain()
+// Finish is '' for cloth, 'plate' to dye bare metal and 'mail' for woven rings.
+function surface(dye, wood, finish = '') {
+  return once(dye + wood + finish, () => {
+    const mat = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: wood ? 0.84 : finish ? 0.42 : 0.63,
+      metalness: finish ? 0.25 : 0,
+    })
+    const plain = dye === '947654'
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.grain = { value: noise }
+      shader.uniforms.tint = { value: new T.Color('#' + (dye || 'ffffff')) }
+      shader.vertexShader =
+        'varying vec3 localPoint;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nlocalPoint=position;',
+        )
+      shader.fragmentShader =
+        'varying vec3 localPoint;uniform sampler2D grain;uniform vec3 tint;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+ vec3 c=diffuseColor.rgb;
+ ${dye ? 'if(c.b>c.r*3.3 && c.b>c.g*2.5) c=tint*c.b*2.0;' : ''}
+ ${finish === 'plate' ? 'if(c.b>c.r*1.15 && c.b<c.r*3.)c=tint*c.b*1.9;' : ''}
+ ${finish === 'mail' ? 'if(c.b>c.r*1.1)c*=.62+.55*abs(sin(localPoint.x*82.+1.57*floor(localPoint.y*26.))*sin(localPoint.y*82.));' : ''}
+ ${plain ? 'if(c.r>.23 || c.g>c.r*1.2)c=vec3(.22,.14,.081);' : ''}
+ vec2 st=vec2(localPoint.x+.53*localPoint.z,localPoint.y+.78*localPoint.z);
+ float grit=texture2D(grain,st*1.48).r-.5;
+ float broad=texture2D(grain,st*.046).r-.5;
+ float vein=texture2D(grain,st*.122).r-.5;
+ float fiber=texture2D(grain,st*vec2(.029,.88)+broad*.009+vein*.0025).r-.5;
+ float ring=sin(60.*st.y+6.*broad+1.4*vein);
+ bool timber=c.r>c.b*1.82;
+ if(${wood ? 'true' : 'false'}){
+    c*=timber?vec3(.82,.84,.86)*(1.+ring*.092+fiber*.28+vein*.16):vec3(.74,.75,.8)*(1.+vein*.32);
+ }
+ if(c.r>c.g*1.75 && c.g>c.b*3.3)c*=vec3(.96,.96,1.);
+
+ diffuseColor.rgb=c*(1.+grit*.26+broad*.26+fiber*${wood ? '0.24' : '0.13'});
+ `,
+        )
+    }
+    mat.customProgramCacheKey = () =>
+      String(wood) + Boolean(dye) + plain + finish
+    return mat
+  })
+}
+export function mesh(
+  name,
+  x = 0,
+  y = 0,
+  z = 0,
+  size = 1,
+  root = stage,
+  dye = '',
+  finish = '',
+) {
+  const g = library[name]
+  if (!g) throw Error('Missing model ' + name)
+  const wood = [
+    'GreatHall',
+    'Library',
+    'Cask',
+    'Table',
+    'Counter',
+    'Standard',
+    'Gate',
+  ].includes(name)
+  const mat =
+    name === 'Glass'
+      ? once(
+          'glass',
+          () =>
+            new T.MeshBasicMaterial({ color: 0x6694bb, side: T.DoubleSide }),
+        )
+      : surface(dye, wood, finish)
+  const obj = put(root, new T.Mesh(g, mat), x, y, z, size)
+  obj.name = name
+  obj.receiveShadow = true
+  obj.castShadow = !['GreatHall', 'Glass', 'Gate'].includes(name)
+  return obj
+}
+function radial() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d'),
+    grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  for (const [t, a] of [
+    [0, 1],
+    [0.13, 0.74],
+    [0.37, 0.26],
+    [0.68, 0.07],
+    [1, 0],
+  ])
+    grad.addColorStop(t, 'rgba(255,255,255,' + a + ')')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 128, 128)
+  return new T.CanvasTexture(c)
+}
+const halo = radial()
+export const disk = new T.PlaneGeometry(1, 1)
+export function glow(root, x, y, z, w, h, color, opacity = 0.68) {
+  const m = once(
+    'halo' + color + ':' + opacity,
+    () =>
+      new T.SpriteMaterial({
+        map: halo,
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+  )
+  const s = put(root, new T.Sprite(m), x, y, z)
+  s.scale.set(w, h, 1)
+  return s
+}
+export function shadow(root, x, y, z, w, h) {
+  const m = once(
+    'shade',
+    () =>
+      new T.MeshBasicMaterial({
+        map: halo,
+        color: 0x120909,
+        transparent: true,
+        opacity: 0.87,
+        depthWrite: false,
+      }),
+  )
+  const s = put(root, new T.Mesh(disk, m), x, y, z)
+  s.rotation.x = -Math.PI / 2
+  s.scale.set(w, h, 1)
+}
+// Shared low-poly scenery and equipment parts.
+export function part(root, shape, color, x, y, z, w, h, d) {
+  const geo = once(shape, () =>
+    ({
+      box: () => new T.BoxGeometry(),
+      rock: () => new T.IcosahedronGeometry(1, 0),
+      ball: () => new T.IcosahedronGeometry(1, 2),
+      cone: () => new T.CylinderGeometry(0, 1, 1, 9),
+      tube: () => new T.CylinderGeometry(1, 1, 1, 12),
+      arc: () => new T.TorusGeometry(1, 0.048, 5, 32, 2.5),
+    })[shape](),
+  )
+  const mat = once(
+    'paint' + color,
+    () =>
+      new T.MeshStandardMaterial({ color, flatShading: true, roughness: 0.76 }),
+  )
+  const o = put(root, new T.Mesh(geo, mat), x, y, z)
+  o.scale.set(w, h, d)
+  o.castShadow = o.receiveShadow = true
+  return o
+}
+export const brass = 0xc88a3d,
+  stone = 0x9c99a3,
+  oak = 0x65301d

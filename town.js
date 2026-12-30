@@ -1,6 +1,6 @@
-import { add, count, rand, log } from './core.js'
+import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 import { initMarket, tickMarket, forecast, book } from './market.js'
-import { goods, ids, plans } from './crafts.js'
+import { goods, ids, reagents, starters } from './items.js'
 import { recruit } from './combat.js'
 
 export function coins(n) {
@@ -14,7 +14,13 @@ export function coins(n) {
 }
 export const counters = [
   { bread: 4, water: 4, salve: 2, dew: 2, grain: 2, herb: 1 },
-  { coal: 2, flax: 2, ore: 1, hide: 1 },
+  {
+    coal: 2,
+    flax: 2,
+    ore: 1,
+    hide: 1,
+    ...Object.fromEntries(starters.map((id) => [id, 2])),
+  },
 ]
 export const price = (id) => goods[id].base * 110
 export const payout = (id) => goods[id].base * (id === 'junk' ? 85 : 32)
@@ -47,11 +53,16 @@ export function start(now = Date.now()) {
     cleared: 0,
     listings: [],
     serial: 0,
+    lots: [],
+    receipts: [],
+    refill: {},
+    stock: Object.assign({}, ...counters),
+    updated: now,
+    elapsed: 0,
+    speed: 1,
+    volume: 1,
   }
   initMarket(s)
-  s.stock = Object.assign({}, ...counters)
-  s.lots = []
-  setupClock(s, now)
   for (const id of tradable)
     for (let i = 0; i < capacity(s, id); i++) offerLot(s, id, i)
   recruit(s)
@@ -60,35 +71,51 @@ export function start(now = Date.now()) {
 // Wholesale prices are silver. Retail listings are lots in copper. Bids cover a
 // whole lot, while direct purchases can split one.
 
-export const tradable = ids.filter(
-  (id) => !['junk', 'bread', 'water', 'salve', 'dew'].includes(id),
+// Lots on offer and the thirty-second ticks an empty shelf takes to refill.
+// NPCs never offer common or uncommon equipment and supplies.
+const shelves = Object.fromEntries(
+  ids
+    .filter((id) => id !== 'junk')
+    .map((id) => {
+      const { slot, rarity } = goods[id]
+      if (reagents.includes(id)) return [id, { lots: 1, ticks: 120 }]
+      if (id === 'crystal') return [id, { lots: 4, ticks: 60 }]
+      if (!slot) return [id, { lots: 6, ticks: 20 }]
+      if (rarity === 2) return [id, { lots: 2, ticks: 30 }]
+      return [id, rarity > 2 && { lots: 1, ticks: 60 }]
+    })
+    .filter(([, shelf]) => shelf),
 )
-const rare = (id) => id === 'crystal' || plans[id]?.rank >= 3
+export const tradable = Object.keys(shelves)
 export const capacity = (s, id) =>
-  Math.max(1, Math.round(s.volume * (rare(id) ? 1 : goods[id].slot ? 3 : 6)))
-function setupClock(s, now) {
-  s.updated ??= now
-  s.speed ??= 1
-  s.volume ??= 1
-  s.elapsed ??= 0
-  s.refill ??= {}
-  s.receipts ??= []
+  Math.max(1, Math.round(s.volume * shelves[id].lots))
+// The wholesale market trades materials and a few products. Each product sets
+// the trend for every item of its kind.
+const products = Object.fromEntries(
+  RECIPES.map(({ id }) => [goods[id].kind, id]),
+)
+const wholesale = (id) => (ITEMS[id] ? id : products[goods[id].kind])
+export const trend = (s, id) => s.market.history[wholesale(id)]
+export function worth(s, id) {
+  const trade = wholesale(id)
+  const swing = trade ? s.market.fair[trade] / ITEMS[trade].base : 1
+  return goods[id].base * swing
 }
 function demand(s, id) {
+  const trade = wholesale(id)
+  if (!trade) return 0
   return Math.min(
     9,
-    book(s, id, 'buy').reduce((v, o) => v + o.qty, 0) +
-      (forecast(s).now.items.includes(id) ? 4 : 0),
+    book(s, trade, 'buy').reduce((v, o) => v + o.qty, 0) +
+      (forecast(s).now.items.includes(trade) ? 4 : 0),
   )
 }
 function offerLot(s, id, index) {
   const interest = Math.min(9, demand(s, id) + Math.floor(rand(s) * 3))
-  const unit =
-    book(s, id, 'sell')[0]?.price || s.market.fair[id] || goods[id].base
+  const material = !goods[id].slot && ITEMS[id]
+  const unit = (material && book(s, id, 'sell')[0]?.price) || worth(s, id)
   const qty =
-    goods[id].slot || rare(id) || index % 2 === 0
-      ? 1
-      : 2 + Math.floor(rand(s) * 4)
+    material && id !== 'crystal' && index % 2 ? 2 + Math.floor(rand(s) * 4) : 1
   const value = Math.round(
     unit *
       100 *
@@ -118,8 +145,9 @@ export function setVolume(s, volume) {
   }
 }
 function replenish(s) {
+  const offers = Map.groupBy(s.lots, (l) => l.id)
   for (const id of tradable) {
-    const lots = s.lots.filter((l) => l.id === id)
+    const lots = offers.get(id) || []
     const cap = capacity(s, id)
     const open = lots.filter((l) => !l.bid)
     // Replace occasional NPC purchases at fresh market prices. Never churn escrow.
@@ -135,8 +163,7 @@ function replenish(s) {
       s.refill[id] = 0
       continue
     }
-    // Thirty-second ticks. A depleted book fills in 10, 15 or 30 minutes.
-    const ticks = rare(id) ? 60 : goods[id].slot ? 30 : 20
+    const { ticks } = shelves[id]
     s.refill[id] = (s.refill[id] || 0) + cap
     if (s.refill[id] >= ticks) {
       offerLot(s, id, lots.length)
@@ -147,7 +174,6 @@ function replenish(s) {
     s.stock[id] = Math.min(max, s.stock[id] + 1)
 }
 export function syncMarket(s, now = Date.now()) {
-  setupClock(s, now)
   s.elapsed += Math.max(0, now - s.updated) * s.speed
   s.updated = now
   // Limit work after long absences to one full restock.
@@ -274,10 +300,7 @@ export function advance(s) {
   for (const { id, qty, min, buy } of s.listings.filter(due)) {
     const interest = demand(s, id)
     const offer = Math.floor(
-      (s.market.fair[id] || goods[id].base) *
-        100 *
-        qty *
-        (0.64 + rand(s) * 0.45 + 0.04 * interest),
+      worth(s, id) * 100 * qty * (0.64 + rand(s) * 0.45 + 0.04 * interest),
     )
     const sold = offer >= min
     if (sold) s.gold += Math.min(buy, offer)

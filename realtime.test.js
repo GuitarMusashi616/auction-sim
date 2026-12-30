@@ -8,8 +8,8 @@ import {
   setVolume,
   list,
 } from './town.js'
-import { attack, health, hire, equip, dismiss, equipment } from './combat.js'
-import { ids } from './crafts.js'
+import { stats, hire, equip, dismiss } from './combat.js'
+import { equipment, ids } from './items.js'
 import { picture } from './art.js'
 
 test('every item has its own illustration', () => {
@@ -24,7 +24,7 @@ test('depleted material, gear and rare lots take 10, 15 and 30 minutes to fully 
   s.gold = 1e7
   for (const [id, minutes] of [
     ['grain', 10],
-    ['blade', 15],
+    ['rifle_1', 15],
     ['crystal', 30],
   ]) {
     const lots = () => s.lots.filter((l) => l.id === id)
@@ -61,19 +61,30 @@ test('market settings preserve escrow, settle once, scale restock and survive re
 })
 test('fresh recruits fight barehanded and return every equipped item when dismissed', () => {
   const s = start()
+  s.offers[0].type = 0
   hire(s, 0)
   const m = s.team[0],
-    hp = health(m)
-  assert.ok(equipment.every((slot) => !m[slot]))
-  assert.equal(attack(m), 1)
-  const kit = ['blade', 'mail', 'goggles', 'pack', 'star']
+    { health, attack } = stats(m)
+  assert.deepEqual(m.gear, {})
+  assert.equal(attack, 1)
+  const kit = [
+    'sword_3',
+    'mail_3',
+    'bracers_3',
+    'goggles_3',
+    'pack_3',
+    'ward_3',
+    'ember_3',
+    'sigil_3',
+    'seal_3',
+  ]
   for (const id of kit) {
     s.inv[id] = 1
     equip(s, 0, id)
   }
-  assert.ok(attack(m) > 10)
-  assert.ok(health(m) > hp + 100)
-  assert.ok(equipment.every((slot) => m[slot]))
+  assert.ok(stats(m).attack > 10)
+  assert.ok(stats(m).health > health + 100)
+  assert.ok(equipment.every((slot) => m.gear[slot]))
   dismiss(s, 0)
   assert.ok(kit.every((id) => s.inv[id] === 1))
 })

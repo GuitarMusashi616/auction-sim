@@ -3,11 +3,19 @@ import { display } from './world.js'
 import { count, log } from './core.js'
 import { forecast } from './market.js'
 import {
+  classes,
+  equipment,
   goods,
+  ids,
+  proficient,
+  rarities,
+  slotNames,
+  statNames,
+} from './items.js'
+import {
   held,
   rankFees,
   visiblePlans,
-  migrateSkills,
   ranks,
   jobs,
   stations,
@@ -35,36 +43,31 @@ import {
   purchaseUnits,
   list,
   cancelListing,
+  trend,
+  worth,
 } from './town.js'
 import {
-  heroes,
-  equipment,
   enemies,
   dungeons,
   level,
   recruit,
   hire,
+  obstacle,
   equip,
+  unequip,
   dismiss,
-  attack,
-  health,
+  stats,
   consume,
   enter,
   step,
 } from './combat.js'
 
-const key = 'ember-exchange-v2'
+const key = 'ember-exchange-v3'
 let s
 try {
   s = JSON.parse(localStorage.getItem(key))
 } catch {}
 s ??= start()
-migrateSkills(s)
-for (const m of s.team)
-  if (m.armor && goods[m.armor].slot !== 'armor') {
-    m[goods[m.armor].slot] = m.armor
-    delete m.armor
-  }
 syncMarket(s)
 const $ = (q) => document.querySelector(q)
 const pages = [
@@ -103,6 +106,11 @@ const faces = {
       'Rix Sparkplug',
       'Engineering',
       'Still got all ten fingers? Excellent. Let’s make something loud.',
+    ],
+    [
+      'Grusha Hidebinder',
+      'Leatherworking',
+      'Good leather bends. Bad leather gets you killed.',
     ],
   ],
   masters: [
@@ -152,33 +160,60 @@ const join = (a, fn) => a.map(fn).join('')
 const btn = (a, label, v = '', off = false, cls = '') =>
   `<button data-a="${a}" data-v="${v}" class="${cls}" ${off ? 'disabled' : ''}>${label}</button>`
 const uses = {
-  ore: 'Smelt into weapons, armor and mechanisms.',
-  coal: 'Fuel for smithing and engineering.',
-  flax: 'Weave into garments at the loom.',
-  hide: 'Leather for packs, cloaks and equipment.',
-  grain: 'Staple for meals and potions.',
-  herb: 'Season meals or brew healing draughts.',
-  crystal: 'Rare reagent for masterwork equipment and magic.',
-  junk: 'Trade at a merchant for coins.',
+  ore: 'Smithing and engineering',
+  coal: 'Fuel for the forge',
+  flax: 'Woven into cloth',
+  hide: 'Tanned into leather',
+  grain: 'Meals and potions',
+  herb: 'Meals, potions and enchants',
+  crystal: 'Journeyman gear and above',
+  pearl: 'Journeyman masterworks',
+  scale: 'Expert masterworks',
+  heart: 'Master masterworks',
+  junk: 'Sell to a merchant',
 }
+const supplies = {
+  food: 'party health next fight',
+  health: 'healing when low',
+  mana: 'damage next strike',
+}
+const cap = (t) => t[0].toUpperCase() + t.slice(1)
+const amount = (stat, n) =>
+  n + (['crit', 'dodge'].includes(stat) ? '% ' : ' ') + stat
 const describe = (id) => {
-  const { slot, power } = goods[id]
+  const { slot, power, stats } = goods[id]
+  if (uses[id]) return uses[id]
+  if (power) return '+' + power + ' ' + supplies[slot]
+  return join(
+    Object.entries(stats),
+    ([k, n]) => '+' + amount(k, n) + ' ',
+  ).trim()
+}
+const kindOf = (id) => {
+  const { rarity, slot, type, masterwork } = goods[id]
+  const place = slotNames[slot] || (slot ? 'Supply' : 'Material')
   return (
-    uses[id] ||
-    '+' +
-      power +
-      ' ' +
-      {
-        weapon: 'attack',
-        armor: 'HP · Chest',
-        head: 'HP · Head',
-        back: 'HP · Back',
-        enchant: 'rune damage',
-        food: 'party HP next fight',
-        health: 'healing below 55% HP',
-        mana: 'damage on next strike',
-      }[slot]
+    cap(rarities[rarity]) +
+    (masterwork ? ' masterwork' : '') +
+    ' · ' +
+    (slot === 'weapon' ? cap(type) : place + (type ? ' · ' + cap(type) : ''))
   )
+}
+const users = (id) => {
+  const list = classes.filter((_, hero) => proficient(hero, id))
+  return list.length === classes.length
+    ? 'Fits everyone'
+    : list.map((c) => c.name).join(', ')
+}
+const named = (id) =>
+  `<span class="name r${goods[id].rarity}">${goods[id].name}</span>`
+// Colors item names inside plain messages. Longer names win over their parts.
+const lexicon = ids.toSorted(
+  (a, b) => goods[b].name.length - goods[a].name.length,
+)
+const tint = (text) => {
+  const id = lexicon.find((id) => text.includes(goods[id].name))
+  return id ? text.replace(goods[id].name, named(id)) : text
 }
 const coins = (n, all = false) =>
   '<b class="coins">' +
@@ -202,21 +237,13 @@ function tile(
 ) {
   const label =
     goods[id].name + ' · ' + describe(id) + (hint ? ' · ' + hint : '')
-  return `<button class="tile ${active ? 'active' : ''}" data-item="${id}" aria-label="${label} × ${n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a && !off ? 'data-a="' + a + '" data-v="' + value + '"' : 'aria-disabled="true"'}>${picture(id)}<b class="qty">${n}</b>${cost == null ? '' : coins(cost)}</button>`
+  return `<button class="tile r${goods[id].rarity} ${active ? 'active' : ''}" data-item="${id}" aria-label="${label} × ${n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a && !off ? 'data-a="' + a + '" data-v="' + value + '"' : 'aria-disabled="true"'}>${picture(id)}<b class="qty">${n}</b>${cost == null ? '' : coins(cost)}</button>`
 }
 function stacks(items) {
   const totals = {}
-  for (let entry of items) {
-    if (typeof entry === 'string') {
-      const [n, name] = entry.split(' × ')
-      entry = goods[entry]
-        ? { id: entry, qty: 1 }
-        : {
-            id: Object.keys(goods).find((k) => goods[k].name === name),
-            qty: Number(n),
-          }
-    }
-    if (goods[entry.id]) totals[entry.id] = (totals[entry.id] || 0) + entry.qty
+  for (const entry of items) {
+    const { id = entry, qty = 1 } = entry
+    totals[id] = (totals[id] || 0) + qty
   }
   return grid(join(Object.entries(totals), ([id, n]) => tile(id, n)))
 }
@@ -225,13 +252,13 @@ const row = (a, b = '') =>
 const title = (t) => `<h2>${t}</h2>`
 const action = (a, t, v = '', off = false) =>
   btn(a, (a === 'repair' ? picture('anvil') : '') + t, v, off, 'choice')
-const portrait = (m) =>
+const portrait = ({ type, gear }) =>
   '<canvas class="portrait" data-hero="' +
-  JSON.stringify(m).replaceAll('"', '&quot;') +
+  JSON.stringify({ type, gear }).replaceAll('"', '&quot;') +
   '" width="160" height="160"></canvas>'
 function notify(t) {
   clearTimeout(timer)
-  $('#toast').textContent = t
+  $('#toast').innerHTML = tint(t)
   timer = setTimeout(() => ($('#toast').textContent = ''), 3400)
 }
 function save() {
@@ -290,7 +317,7 @@ function dialogue() {
       rank = skill ? skill.rank + 1 : 0
     const locked = !skill && Object.keys(s.skills).length >= slots(s)
     options = locked
-      ? '<p>Unlock more trades with every four crafts or new dungeon cleared.</p>'
+      ? '<p>Four crafts or a new dungeon unlock another trade.</p>'
       : rank < 5
         ? action(
             'train',
@@ -347,7 +374,7 @@ function cookbook(learn) {
         tile(k, count(s, k) + '/' + n, '', null, false, count(s, k) < n),
       )
       return row(
-        `<div class="formula">${tile(id, 1)} ← ${materials}</div><small class="${locked ? 'red' : color}">${ranks[rank]} · Skill ${level} · ${duration / 1000}s · ${chance}% +1</small>`,
+        `${named(id)}<div class="formula">${tile(id, 1)} ← ${materials}</div><small class="${locked ? 'red' : color}">${ranks[rank]} · Skill ${level} · ${duration / 1000}s · ${chance}% +1</small>`,
         learn
           ? known
             ? 'Known'
@@ -415,8 +442,8 @@ function store() {
 const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
-  const history = s.market.history[id]
-  const unit = coins(Math.round((s.market.fair[id] || goods[id].base) * 100))
+  const history = trend(s, id)
+  const unit = coins(Math.round(worth(s, id) * 100))
   if (!history) return '<small>Guide price · ' + unit + ' each</small>'
   const peak = Math.max(...history)
   const bars = join(
@@ -453,9 +480,16 @@ function tally() {
       ? stock + ' available'
       : 'Buy'
 }
+const shelves = {
+  Weapons: ['weapon'],
+  Armor: ['armor', 'wrist', 'head'],
+  Accessories: ['back', 'trinket', 'weaponRune', 'armorRune', 'wristRune'],
+  Supplies: ['food', 'health', 'mana'],
+}
 function exchange() {
   const { now } = forecast(s)
-  const tabs = ['Materials', 'Equipment', 'Consumables', 'My auctions']
+  const own = 'My auctions'
+  const tabs = ['Materials', ...Object.keys(shelves), own]
   const bar =
     title('Auction House') +
     '<small>' +
@@ -486,22 +520,21 @@ function exchange() {
             ),
           ) +
           (selected
-            ? prices(selected) +
+            ? title(named(selected)) +
+              prices(selected) +
               `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
   }
-  const mine = filter === tabs[3]
-  const category = (id) =>
-    !goods[id].slot ? 0 : equipment.includes(goods[id].slot) ? 1 : 2
-  const lots = s.lots.filter((l) =>
-    mine ? l.bid : tabs.indexOf(filter) === category(l.id),
-  )
+  const mine = filter === own
+  const sold = ({ slot }) =>
+    slot ? shelves[filter]?.includes(slot) : filter === 'Materials'
+  const lots = s.lots.filter((l) => (mine ? l.bid : sold(goods[l.id])))
   const stock = (
     mine
       ? [...new Set(lots.map((l) => l.id))]
-      : tradable.filter((id) => tabs.indexOf(filter) === category(id))
+      : tradable.filter((id) => sold(goods[id]))
   ).sort((a, b) => goods[a].base - goods[b].base || a.localeCompare(b))
   if (!lots.some((l) => l.id === chosen)) chosen = ''
   const listings = mine
@@ -536,7 +569,7 @@ function exchange() {
         ) +
         (!chosen
           ? ''
-          : title(goods[chosen].name) +
+          : title(named(chosen)) +
             prices(chosen) +
             (mine
               ? ''
@@ -554,6 +587,15 @@ function exchange() {
       : '')
   )
 }
+// Attack and health always show. Other stats only once a member has some.
+const profile = (m) => {
+  const total = stats(m)
+  return statNames
+    .filter((k) => total[k] || k === 'attack')
+    .map((k) => amount(k, total[k]))
+    .join(' · ')
+}
+const training = ({ armor, weapons }) => cap([...armor, ...weapons].join(', '))
 function party(hiring) {
   return (
     title(
@@ -562,14 +604,12 @@ function party(hiring) {
     join(hiring ? s.offers : s.team, (m, i) =>
       row(
         portrait(m) +
-          heroes[m.type] +
+          classes[m.type].name +
           ' · Lv ' +
           m.lv +
           '<small>' +
-          health(m) +
-          ' HP · ' +
-          attack(m) +
-          ' attack</small>',
+          (hiring ? training(classes[m.type]) : profile(m)) +
+          '</small>',
         hiring
           ? btn(
               'hire',
@@ -589,41 +629,48 @@ function party(hiring) {
           0,
           !s.team.length,
           'active',
-        )) +
-    '<p>Prepare supplies in your backpack. Fallen recruits leave damaged gear behind.</p>'
+        ))
   )
 }
 function gear() {
   const m = s.team[member]
+  const slot = (id) => {
+    const worn = m.gear[id]
+    return (
+      '<div class="slot">' +
+      (worn
+        ? tile(worn, 1, 'unequip', null, false, false, 'Remove', id)
+        : '<div class="empty">+</div>') +
+      slotNames[id].replace(/.* e/, 'E') +
+      '</div>'
+    )
+  }
+  // Items this member cannot use stay visible, with the missing need below.
+  const kit = held(s).filter((id) => equipment.includes(goods[id].slot))
+  const usable = join(
+    kit.filter((id) => !obstacle(m, id)),
+    (id) => tile(id, count(s, id), 'equip', null, false, false, 'Equip'),
+  )
+  const others = join(
+    kit.filter((id) => obstacle(m, id)),
+    (id) =>
+      `<div class="slot blocked">${tile(id, count(s, id), '', null, true, false, 'Can’t use · ' + obstacle(m, id))}${obstacle(m, id)}</div>`,
+  )
   return (
-    title(heroes[m.type] + ' · Lv ' + m.lv) +
-    row(portrait(m), health(m) + ' HP · ' + attack(m) + ' attack') +
-    grid(
-      join(equipment, (slot) => {
-        const name = {
-          weapon: 'Weapon',
-          head: 'Head',
-          armor: 'Chest',
-          back: 'Back',
-          enchant: 'Rune',
-        }[slot]
-        return (
-          '<div class="slot">' +
-          (m[slot]
-            ? tile(m[slot], 1, 'equip', null, false, false, 'Remove', slot)
-            : '<div class="empty">+</div>') +
-          name +
-          '</div>'
-        )
-      }),
+    title(classes[m.type].name + ' · Lv ' + m.lv) +
+    row(
+      portrait(m) +
+        profile(m) +
+        '<small>Uses ' +
+        training(classes[m.type]).toLowerCase() +
+        '</small>',
     ) +
+    '<div class="grid worn">' +
+    join(equipment, slot) +
+    '</div>' +
     title('Backpack') +
-    (grid(
-      join(
-        held(s).filter((id) => equipment.includes(goods[id].slot)),
-        (id) => tile(id, count(s, id), 'equip', null, false, false, 'Equip'),
-      ),
-    ) || '<p>No equipment.</p>') +
+    (grid(usable) || '<p>Nothing to equip.</p>') +
+    (others ? '<small>Can’t use</small>' + grid(others) : '') +
     btn('panel', 'Back to party', 'party')
   )
 }
@@ -631,8 +678,13 @@ function battle() {
   const f = s.fight
   const bar = (hp, max) =>
     `<progress max="${max}" value="${hp}"></progress> ${hp} HP`
-  return `<div class="arena"><div class="allies">${join(s.team, (m, i) => `<div class="${m.hp ? '' : 'dead'}">${heroes[m.type]}${bar(m.hp, health(m))}${f.hp && f.target === i ? '<strong>−' + f.hit + '</strong>' : ''}</div>`)}</div>
- <div class="foe">${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${!f.hp ? 'Defeated' : f.damage ? '−' + f.damage : ''}</strong></div></div>
+  const ally = (m, i) => {
+    const { health, mana } = stats(m)
+    const hit = f.hp && f.target === i
+    return `<div class="${m.hp ? '' : 'dead'}">${classes[m.type].name}${bar(m.hp, health)}${mana ? ` <span class="mana">${m.mana} MP</span>` : ''}${hit ? '<strong>' + (f.hit ? '−' + f.hit : 'Dodge') + '</strong>' : ''}</div>`
+  }
+  return `<div class="arena"><div class="allies">${join(s.team, ally)}</div>
+ <div class="foe">${f.wave === 3 ? 'Boss' : 'Wave ' + (f.wave + 1)} · ${enemies[f.type - 6]}${bar(f.hp, f.max)}<strong>${!f.hp ? 'Defeated' : f.damage ? '−' + f.damage + (f.crit ? ' crit' : '') : ''}</strong></div></div>
  <div class="dock">${stacks(f.loot)}${f.gold ? coins(f.gold) : 'Battle begins'}</div>`
 }
 const panels = {
@@ -677,7 +729,7 @@ const panels = {
     ) +
     '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Choose two professions. Four crafts or a dungeon clear unlock another. Click food and potions to prepare them. Equip recruits before battle. Repair fallen allies’ gear at Tarn’s counter.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade. Click food and potions to prepare them. Tarn repairs damaged gear.</p>' +
     btn('reset', 'Start over'),
 }
 function render(keep = false) {
@@ -727,7 +779,7 @@ function render(keep = false) {
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
-    ? `<div>${goods[s.cast.id].name}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+    ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true })
   display(scene(), s, panel, npc)
@@ -822,7 +874,7 @@ document.addEventListener('click', (e) => {
   } else if (a === 'wing') wing = n
   else if (a === 'talk') {
     npc = n
-    j = n + wing * 3
+    if (page === 1) j = jobs.indexOf(faces[scene()][n][1])
     panel = 'talk'
   } else if (a === 'panel') panel = v
   else if (a === 'train') msg = train(s, j)
@@ -865,6 +917,7 @@ document.addEventListener('click', (e) => {
     member = n
     panel = 'gear'
   } else if (a === 'equip') equip(s, member, v)
+  else if (a === 'unequip') unequip(s, member, v)
   else if (a === 'dismiss') dismiss(s, n)
   else if (a === 'enter') {
     enter(s)
@@ -922,6 +975,30 @@ render()
 const tip = document.body.appendChild(document.createElement('div'))
 tip.className = 'tip'
 tip.hidden = true
+// Lists stats and users. The gear screen adds the change from the worn item.
+function compare(id) {
+  const { slot, stats } = goods[id]
+  const m = panel === 'gear' && s.team[member]
+  const worn = m && !obstacle(m, id) && m.gear[slot]
+  const old = worn && worn !== id ? goods[worn].stats : null
+  const change = (k) => {
+    const n = (stats[k] || 0) - (old[k] || 0)
+    return n
+      ? ` <b class="${n > 0 ? 'green' : 'red'}">${n > 0 ? '+' : '−'}${Math.abs(n)}</b>`
+      : ''
+  }
+  return (
+    '<div>' +
+    join(
+      statNames.filter((k) => stats[k] || old?.[k]),
+      (k) => `<div>${amount(k, stats[k] || 0)}${old ? change(k) : ''}</div>`,
+    ) +
+    '</div><small>' +
+    users(id) +
+    '</small>' +
+    (worn ? '<small>Equipped ' + named(worn) + '</small>' : '')
+  )
+}
 function inspect(e) {
   const el = e.target.closest('.tile')
   if (!el) {
@@ -930,11 +1007,11 @@ function inspect(e) {
   }
   const { item: id, hint } = el.dataset
   tip.innerHTML =
-    '<b>' +
-    goods[id].name +
-    '</b><small>' +
-    describe(id) +
+    named(id) +
+    '<small>' +
+    kindOf(id) +
     '</small>' +
+    (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
     (hint ? '<small>' + hint + '</small>' : '')
   tip.hidden = false
   const r = el.getBoundingClientRect()
