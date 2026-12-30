@@ -191,6 +191,114 @@ export function part(root, shape, color, x, y, z, w, h, d) {
   o.castShadow = o.receiveShadow = true
   return o
 }
+// Hall models carry a name for the surface, a color and the light that was baked into
+// their vertices. The painted surfaces themselves are shared by every hall.
+const coats = {}
+export function addSurfaces(gltf) {
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return
+    const { map, normalMap, roughnessMap } = o.material
+    coats[o.name] = { map, normalMap, roughnessMap }
+    for (const texture of [map, normalMap, roughnessMap]) {
+      if (!texture) continue
+      texture.wrapS = texture.wrapT = T.RepeatWrapping
+      texture.anisotropy = 8
+      texture.userData.kept = true
+      // Halls store sixteen tiles in the range from 0 to 1.
+      if (o.name !== 'leaves') texture.repeat.setScalar(16)
+    }
+  })
+}
+// Vertex color is the square root of a quarter of the light that arrives. Metal shows
+// it through its reflections instead, so that polished parts darken in corners. The
+// fourth channel is light of whichever color the place gives to accent.
+export const accent = { value: new T.Color(0) }
+function relight(m) {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.accent = accent
+    shader.fragmentShader = ('uniform vec3 accent;\n' + shader.fragmentShader)
+      .replace('#include <color_fragment>', '')
+      .replace(
+        '#include <lights_fragment_maps>',
+        `#include <lights_fragment_maps>
+ vec3 baked=(vColor.rgb*vColor.rgb+accent*vColor.a*vColor.a)*4.;
+ float level=dot(baked,vec3(.3,.5,.2));
+ irradiance=baked*PI;
+ iblIrradiance=vec3(0.);
+ radiance=mix(radiance*min(1.6,level*2.2+.04),baked*1.5,.35);
+ `,
+      )
+  }
+  m.customProgramCacheKey = () => 'baked'
+}
+const paints = new Map()
+function coat(source) {
+  const { surface: name, finish } = source.userData
+  const about = JSON.parse(finish)
+  const { color, rough, metal, side, glow: power, shine, clear, cut } = about
+  if (!paints.has(finish + name)) {
+    const m = new T.MeshStandardMaterial({
+      ...coats[name],
+      color: new T.Color('#' + color),
+      roughness: rough,
+      metalness: metal,
+      vertexColors: true,
+      side: side ? T.DoubleSide : T.FrontSide,
+      shadowSide: T.DoubleSide,
+    })
+    // The painted maps average a third of full brightness.
+    if (coats[name]?.map) m.color.multiplyScalar(2.7)
+    if (coats[name]?.roughnessMap) m.roughness = Math.min(1, rough * 1.35)
+    if (power) {
+      m.emissive.set('#' + (shine || color))
+      m.emissiveIntensity = power
+    }
+    if (cut) {
+      m.alphaTest = 0.45
+      m.alphaToCoverage = true
+    }
+    if (clear) {
+      m.transparent = true
+      m.opacity = clear
+      m.depthWrite = false
+    }
+    m.userData.kept = true
+    relight(m)
+    paints.set(finish + name, m)
+  }
+  return paints.get(finish + name)
+}
+const pieces = new Map()
+// Takes the models of a loaded hall file into use. Returns the names it added.
+export function adopt(gltf) {
+  const names = []
+  for (const root of [...gltf.scene.children]) {
+    root.traverse((o) => {
+      if (!o.isMesh) return
+      const old = o.material
+      if (!old.userData.finish) return
+      o.material = coat(old)
+      for (const value of Object.values(old)) if (value?.isTexture) value.dispose()
+      const { transparent, emissiveIntensity, emissive } = o.material
+      const lit = emissive.getHex() && emissiveIntensity > 1
+      o.castShadow = !transparent && !lit
+      o.receiveShadow = true
+    })
+    pieces.set(root.name, root)
+    names.push(root.name)
+  }
+  return names
+}
+export const forget = (names) => names.forEach((name) => pieces.delete(name))
+// Adds a model from a hall file. Copies share geometry and materials.
+export function piece(name, x = 0, y = 0, z = 0, size = 1, root = stage) {
+  const source = pieces.get(name)
+  if (!source) throw Error('Missing model ' + name)
+  const obj = group(x, y, z, size, root)
+  obj.add(source.clone())
+  obj.markers = JSON.parse(source.userData.markers || '[]')
+  return obj
+}
 export const brass = 0xc88a3d,
   stone = 0x9c99a3,
   oak = 0x65301d

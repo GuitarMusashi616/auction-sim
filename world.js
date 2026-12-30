@@ -4,7 +4,15 @@ import { team } from './party.js'
 import { areas } from './arenas.js'
 import { keep, load, loaded, progress, share, shared, warm } from './load.js'
 import { gnomeHead, unpack } from './geometry.js'
-import { glow, library, put, stage } from './models.js'
+import {
+  addSurfaces,
+  adopt,
+  forget,
+  glow,
+  library,
+  put,
+  stage,
+} from './models.js'
 import {
   createRenderer,
   draw,
@@ -37,7 +45,6 @@ const pick = new T.Raycaster()
 let renderer,
   signature,
   ready = false,
-  key,
   yaw = 0,
   pitch = 0,
   zoom = 1,
@@ -78,13 +85,15 @@ function build() {
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
   stage.environment = surround(atmosphere[room])
   stage.environmentIntensity = 0.5
-  stage.add(new T.HemisphereLight(0xc2c8f4, 0x965136, 0.55))
+  view.fill = new T.HemisphereLight(0xc2c8f4, 0x965136, 0.55)
+  stage.add(view.fill)
   if (room === 'market') {
     stage.background = new T.Color(0xa9def9)
     stage.fog = new T.FogExp2(0xc5e4ed, 0.054)
     stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.1))
   }
-  key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
+  const key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
+  view.key = key
   key.castShadow = true
   Object.assign(key.shadow.camera, {
     left: -5,
@@ -97,8 +106,10 @@ function build() {
   key.shadow.normalBias = 0.025
   key.shadow.bias = -0.0004
   sizeShadows()
-  light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
-  light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  if (!needs[room].length) {
+    light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
+    light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  }
   // Slowly drifting embers catch the light close to the fire or portal.
   if (outside || room === 'home' || room === 'trainers') {
     for (let i = 0; i < 22; i++) {
@@ -164,8 +175,10 @@ function paintCards() {
 // The first generation of models, painted by vertex. Figures and portal still use
 // these. They leave the list together with the last mesh drawn from them.
 const legacy = ['actors', 'halls', 'props', 'decor']
-share(...legacy)
+share(...legacy, 'halls_surfaces')
 const unpacked = new Set()
+// Models that came from each hall file.
+const adopted = new Map()
 // Files a place cannot do without, beyond the shared ones, and files it can: a
 // dungeon whose monsters are not modeled yet shows stand-ins.
 const needed = ({ room, s }) =>
@@ -222,6 +235,12 @@ function sync() {
     library.gnome = gnomeHead(library.gob)
     library.gnomeEyes = library.tinkerEyes
   }
+  for (const name of all) {
+    if (!name.startsWith('halls_') || adopted.has(name)) continue
+    const gltf = loaded(name)
+    if (name === 'halls_surfaces') addSurfaces(gltf)
+    adopted.set(name, name === 'halls_surfaces' ? [] : adopt(gltf))
+  }
   const key = JSON.stringify([
     room,
     room === 'home'
@@ -247,7 +266,10 @@ function sync() {
     })
     build()
     for (const thing of belongings.splice(0, old)) thing.dispose()
-    keep(all)
+    for (const name of keep(all)) {
+      forget(adopted.get(name) || [])
+      adopted.delete(name)
+    }
     if (!signature) begin()
     signature = key
     rest()

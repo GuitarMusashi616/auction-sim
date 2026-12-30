@@ -1,11 +1,23 @@
 // What every scene shares: the current view, per-frame updates and small props.
 import * as T from './assets/engine.js'
-import { disk, glow, group, mesh, once, part, put, shadow, stage, brass } from './models.js'
+import {
+  brass,
+  glow,
+  group,
+  mesh,
+  once,
+  part,
+  piece,
+  put,
+  shadow,
+  stage,
+} from './models.js'
 // Written by world.js and read by the scenes. Turn is when the last round began.
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,
 // bloom, saturation, contrast and vignette, each 1 by default. All three reset when
-// a scene is rebuilt.
+// a scene is rebuilt. Key is the light that casts shadows and fill the even light
+// that people and other models without baked light receive.
 export const view = {
   current: null,
   hover: null,
@@ -14,6 +26,8 @@ export const view = {
   camera: null,
   veil: 0,
   look: {},
+  key: null,
+  fill: null,
 }
 export const pointer = new T.Vector2()
 export const updates = [],
@@ -24,36 +38,172 @@ export const updates = [],
 export const belongings = []
 export const own = (thing) => (belongings.push(thing), thing)
 export const clamp = T.MathUtils.clamp
-export function fire(root, x, y, z, size) {
-  const base = group(x, y, z, size, root)
-  const material = once(
-    'flame',
+// Flames are cards that turn to the camera about the upright axis. Shape narrows a
+// flame to a candle's teardrop, and every one flickers on its own.
+const flicker = { value: 0 }
+const flame = (candle) =>
+  once(
+    'flame' + candle,
     () =>
       new T.ShaderMaterial({
-        uniforms: { clock: { value: 0 } },
+        uniforms: { clock: flicker },
+        defines: candle ? { CANDLE: 1 } : {},
         transparent: true,
-        side: T.DoubleSide,
         depthWrite: false,
-        vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 st;uniform float clock;
+        blending: T.CustomBlending,
+        blendSrc: T.OneFactor,
+        blendDst: T.OneMinusSrcAlphaFactor,
+        vertexShader: `varying vec2 st;varying float seed;void main(){
+ st=uv;
+ vec4 at=modelMatrix*vec4(0.,0.,0.,1.);
+ seed=fract(sin(dot(at.xz,vec2(12.98,78.23)))*437.5)*40.;
+ vec2 size=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));
+ vec3 to=normalize(vec3(cameraPosition.x-at.x,0.,cameraPosition.z-at.z));
+ vec3 side=vec3(to.z,0.,-to.x);
+ at.xyz+=side*position.x*size.x+vec3(0.,position.y*size.y,0.);
+ gl_Position=projectionMatrix*viewMatrix*at;}`,
+        fragmentShader: `varying vec2 st;varying float seed;uniform float clock;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float smoothed(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
+ float tongue(vec2 p){return smoothed(p)*.6+smoothed(p*2.1+7.)*.28+smoothed(p*4.3)*.12;}
  void main(){
- float y=st.y;
- float x=st.x-.5+.09*sin(y*6.-clock*4.)*y+.042*sin(clock*8.+y*13.);
- float v=length(vec2(x*mix(1.86,5.,y),y-.32));
- float f=1.-smoothstep(.25,.62,v);
- vec3 c=mix(vec3(1.,.19,.01),vec3(1.,.89,.42),f*f);
- gl_FragColor=vec4(c,f);
+ float t=clock+seed,x=st.x*2.-1.,y=st.y;
+ #ifdef CANDLE
+ x+=(smoothed(vec2(t*1.7,y*1.3))-.5)*.7*y*y;
+ float w=.5*sqrt(max(0.,y*1.25))*(1.-smoothstep(.1,.97,y));
+ float d=abs(x)/max(w,.001);
+ float f=(1.-smoothstep(.5,1.,d))*smoothstep(.0,.08,y);
+ vec3 c=mix(vec3(1.,.36,.06),vec3(1.,.74,.36),1.-smoothstep(0.,.75,d))*mix(9.,5.,y);
+ c=mix(vec3(.16,.3,1.)*1.1,c,smoothstep(.02,.24,y));
+ f*=mix(.5,1.,smoothstep(.05,.3,y));
+ #else
+ x+=(tongue(vec2(x*1.4+seed,y*1.6-t*1.5))-.5)*.95*y;
+ float n=tongue(vec2(x*2.6+seed,y*2.1-t*2.3));
+ float edge=(1.-abs(x))*1.5-y*.35;
+ float heat=edge+n*1.15-y*1.42-.42;
+ heat*=smoothstep(0.,.09,y);
+ float f=smoothstep(.02,.3,heat);
+ vec3 c=mix(vec3(.75,.055,.004),vec3(1.,.3,.03),smoothstep(.05,.42,heat));
+ c=mix(c,vec3(1.,.7,.28),smoothstep(.38,.95,heat))*mix(1.6,5.5,smoothstep(.1,.9,heat));
+ #endif
+ gl_FragColor=vec4(c*f,f*.72);
+ #include <colorspace_fragment>
  }`,
       }),
   )
-  const flame = put(base, new T.Mesh(disk, material))
-  glow(base, 0, 0, 0.017, 0.45, 0.65, 0xff8724, 0.38)
-  updates.push((t) => {
-    const f = Math.sin(t * 8 + x * 47) + Math.sin(t * 13 + z * 39)
-    material.uniforms.clock.value = t
-    flame.scale.set(0.123, 0.192 + f * 0.026, 1)
-    flame.rotation.z = 0.11 * f
-  })
+const clockwork = (t) => (flicker.value = t)
+function kindle(root, x, y, z, w, h, candle) {
+  if (!updates.includes(clockwork)) updates.push(clockwork)
+  const card = put(root, new T.Mesh(raised, flame(candle)), x, y, z)
+  card.scale.set(w, h, 1)
+  card.userData.airy = true
+  return card
+}
+// A plane that stands on its lower edge.
+const raised = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0)
+// Size 1 is a candle about 20 cm tall. Y is the middle of the flame.
+export function fire(root, x, y, z, size) {
+  kindle(root, x, y - 0.1 * size, z, 0.17 * size, 0.27 * size, false)
+  glow(root, x, y, z + 0.017, 0.5 * size, 0.6 * size, 0xff7a24, 0.16)
+}
+// A shaft of light with dust turning in it. From and to are points, width is across.
+export function beam(from, to, width, color, power = 0.2, dust = 60) {
+  const a = new T.Vector3(...from),
+    b = new T.Vector3(...to)
+  const long = a.distanceTo(b)
+  const shaft = own(
+    new T.ShaderMaterial({
+      uniforms: {
+        clock: flicker,
+        tint: { value: new T.Color(color).multiplyScalar(power) },
+      },
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+      vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 st;uniform vec3 tint;uniform float clock;
+ void main(){
+ float x=st.x*2.-1.;
+ float soft=pow(max(0.,1.-x*x),2.)*smoothstep(0.,.55,st.y)*smoothstep(1.,.9,st.y);
+ float rays=.72+.2*sin(st.x*23.+clock*.21)+.14*sin(st.x*57.-clock*.13);
+ gl_FragColor=vec4(tint*soft*rays,1.);
+ }`,
+    }),
+  )
+  if (!updates.includes(clockwork)) updates.push(clockwork)
+  const way = b.clone().sub(a).normalize()
+  const card = own(new T.PlaneGeometry(1, 1))
+  const mesh = put(stage, new T.Mesh(card, shaft))
+  mesh.position.copy(a).lerp(b, 0.5)
+  mesh.scale.set(width, long, 1)
+  // Upright along the shaft, and as square to the default camera as it allows.
+  const up = way.clone().negate(),
+    out = new T.Vector3(0, 0, 1).addScaledVector(up, -up.z).normalize()
+  mesh.setRotationFromMatrix(
+    new T.Matrix4().makeBasis(new T.Vector3().crossVectors(up, out), up, out),
+  )
+  if (!dust) return
+  const spots = new Float32Array(dust * 3)
+  for (let i = 0; i < dust; i++) {
+    const t = Math.random(),
+      k = Math.random() - 0.5
+    spots[i * 3] = a.x + (b.x - a.x) * t + k * width * 0.7
+    spots[i * 3 + 1] = a.y + (b.y - a.y) * t
+    spots[i * 3 + 2] =
+      a.z + (b.z - a.z) * t + (Math.random() - 0.5) * width * 0.7
+  }
+  const cloud = own(new T.BufferGeometry())
+  cloud.setAttribute('position', new T.BufferAttribute(spots, 3))
+  const speck = own(
+    new T.ShaderMaterial({
+      uniforms: {
+        clock: flicker,
+        tint: { value: new T.Color(color).multiplyScalar(0.5 + power * 2) },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `varying float shine;uniform float clock;void main(){
+ vec3 p=position;float s=dot(position,vec3(31.,17.,23.));
+ p+=.16*vec3(sin(clock*.13+s),sin(clock*.09+s*1.7),cos(clock*.11+s*.7));
+ shine=.35+.65*pow(.5+.5*sin(clock*.5+s*3.),3.);
+ vec4 at=modelViewMatrix*vec4(p,1.);
+ gl_PointSize=max(1.5,projectionMatrix[1][1]*7./-at.z);
+ gl_Position=projectionMatrix*at;}`,
+      fragmentShader: `varying float shine;uniform vec3 tint;void main(){
+ float d=length(gl_PointCoord-.5);
+ gl_FragColor=vec4(tint*shine*smoothstep(.5,.05,d),1.);}`,
+    }),
+  )
+  const motes = put(stage, new T.Points(cloud, speck))
+  motes.frustumCulled = false
+}
+// Builds a model from a hall file with the lights and flames that belong to it.
+export function place(name, x = 0, y = 0, z = 0, size = 1, root = stage) {
+  const base = piece(name, x, y, z, size, root)
+  for (const m of base.markers) {
+    const [u, v, w] = m.at
+    if (m.kind === 'candle') {
+      kindle(base, u, v - 0.026, w, 0.042, 0.088, true)
+      glow(base, u, v + 0.012, w + 0.02, 0.34, 0.34, 0xff8c34, 0.13)
+    } else if (m.kind === 'fire') fire(base, u, v, w, m.size)
+    else if (m.kind === 'halo')
+      glow(base, u, v, w, m.size, m.size, new T.Color('#' + m.color).getHex(), m.power)
+    else if (m.kind === 'beam')
+      beam(m.at, m.to, m.width, '#' + m.color, m.power, m.dust)
+    else if (m.kind === 'sun') {
+      view.key.position.copy(new T.Vector3(u, v, w).setLength(9))
+      view.key.color.set('#' + m.color)
+      view.key.intensity = m.power
+    } else if (m.kind === 'light')
+      light(
+        x + u * size, y + v * size, z + w * size,
+        new T.Color('#' + m.color).getHex(), m.power, m.reach, m.flame,
+      )
+  }
+  return base
 }
 export function light(x, y, z, c, intensity, range, flame = false) {
   const o = put(stage, new T.PointLight(c, intensity, range, 1.65), x, y, z)

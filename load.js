@@ -47,14 +47,15 @@ export function progress(names) {
   }
   return all ? have / all : 1
 }
+// Paints and surfaces marked as kept serve several places.
 function free(object) {
   object.traverse((o) => {
     o.geometry?.dispose()
     o.skeleton?.dispose()
     for (const m of [o.material].flat()) {
       if (!m) continue
-      for (const value of Object.values(m)) if (value?.isTexture) value.dispose()
-      m.dispose()
+      for (const value of Object.values(m)) if (value?.isTexture && !value.userData.kept) value.dispose()
+      if (!m.userData.kept) m.dispose()
     }
   })
 }

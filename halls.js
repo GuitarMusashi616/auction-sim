@@ -10,11 +10,19 @@ import {
   stage,
   stone,
 } from './models.js'
-import { archway, candles, fire, interactive, light, updates } from './scene.js'
+import {
+  archway,
+  candles,
+  fire,
+  interactive,
+  light,
+  place,
+  updates,
+} from './scene.js'
 import { figure } from './figures.js'
 // Files each place loads when the player goes there.
 export const needs = {
-  auction: [],
+  auction: ['halls_auction'],
   trainers: [],
   masters: [],
   home: [],
@@ -409,6 +417,11 @@ function residents(room) {
   })
 }
 export function interior(room, s) {
+  if (needs[room].length) {
+    place({ auction: 'Auction' }[room])
+    if (merchant[room]) residents(room)
+    return
+  }
   const home = room === 'home',
     auction = room === 'auction',
     market = room === 'market'
