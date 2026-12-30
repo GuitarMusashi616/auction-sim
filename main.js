@@ -80,7 +80,7 @@ import {
 import { enter, march, step, manaCost } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
-import { file, names } from './creatures.js'
+import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
 import { migrate } from './saves.js'
 
@@ -781,8 +781,8 @@ function battle() {
     `<div class="allies">${join(parties[dungeon], ally)}</div>
  <div class="foe${f.wave === 3 ? ' boss' : ''}">${
    f.camp
-     ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${foes[next].trait}</small>`
-     : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${foe.trait}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
+     ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${trait(dungeon, next)}</small>`
+     : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
     `<div class="grid">${belt || '<small>No supplies</small>'}</div>
  <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>

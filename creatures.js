@@ -7,6 +7,7 @@ import { loaded } from './load.js'
 import { updates } from './scene.js'
 import { animate } from './actor.js'
 import { figure } from './figures.js'
+import { foes } from './dungeons.js'
 export const names = [
   { 0: 'Cinder imp', 1: 'Magma hound', 2: 'Slag guard', 5: 'Lord of Embers' },
   { 1: 'Dire wolf', 2: 'Bark warden', 3: 'Torch kobold', 5: 'The Old Alpha' },
@@ -15,6 +16,17 @@ export const names = [
   { 4: 'Plague acolyte', 0: 'Ash ghoul', 1: 'Bone hound', 5: 'The Burned Bishop' },
   { 0: 'Glass stalker', 1: 'Storm drake', 2: 'Obsidian golem', 5: 'The Spire Tyrant' },
 ]
+// How the blast of each boss looks. The rules are the same for all of them.
+const blasts = [
+  'Fire blast',
+  'Shattering howl',
+  'Ghost light blast',
+  'Burning briars',
+  'Burning wrath',
+  'Lightning blast',
+]
+export const trait = (dungeon, foe) =>
+  foe === 5 ? blasts[dungeon] : foes[foe].trait
 export const file = (dungeon) => 'creatures/' + dungeon
 // Stand-ins until a dungeon has its own file.
 const old = [

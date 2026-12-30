@@ -32,6 +32,8 @@ const fires = {
   corpse: { hot: 0xe6ffe2, cool: 0x3f9f86, smoke: 0x101816 },
   storm: { hot: 0xeaf2ff, cool: 0x5f86e0, smoke: 0x12141c },
 }
+// The breath of the Old Alpha: cold air and dust instead of fire.
+export const howl = { hot: 0xe9f2f6, cool: 0x7d95a3, smoke: 0x3b342c }
 export const flames = [
   fires.ember,
   fires.ember,

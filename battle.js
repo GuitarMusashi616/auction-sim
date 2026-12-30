@@ -5,7 +5,7 @@ import * as T from './assets/engine.js'
 import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, mesh, oak, part, stone } from './models.js'
-import { areas, arena, flames, grounds, spots } from './arenas.js'
+import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
 import { fire, light, updates, view } from './scene.js'
 import { clips } from './actor.js'
 import { creature } from './creatures.js'
@@ -138,7 +138,7 @@ function cast(show, heroes, foe, dungeon) {
         dodges: new Set(b.foe ? b.dodges.map(([blow]) => blow) : []),
         hits: b.hits.map((at) => at - b.start),
         ground: grounds[dungeon],
-        flame: flames[dungeon],
+        flame: b.kind === 5 && dungeon === 1 ? howl : flames[dungeon],
       },
     }
   })
