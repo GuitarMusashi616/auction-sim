@@ -207,16 +207,29 @@ function parts(gltf) {
 }
 // What make builds from a file stays for as long as the player is in that area,
 // however often the scene is rebuilt. Make returns { still, camp }: the group that
-// is the place, and the list of things around its campfire.
+// is the place, and the list of things around its campfire. Mirror is optional.
 const sets = new Map()
 export function setting(name, make) {
   const file = loaded(name)
   let set = sets.get(name)
-  if (set?.file !== file) sets.set(name, (set = { ...make(parts(file)), file }))
+  if (set?.file !== file) {
+    sets.set(name, (set = { ...make(parts(file)), file }))
+    // The renderer's own shadow material remembers the last texture it saw and would
+    // load it again after it was freed. These are freed together with the set.
+    set.shades = [false, true].map(
+      () => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }),
+    )
+    for (const root of [set.still, ...set.camp])
+      root.traverse((o) => {
+        if (o.castShadow) o.customDepthMaterial = set.shades[+(o.material.alphaTest > 0)]
+      })
+  }
   scene.own?.({
     dispose() {
       if (set.still.parent) return
       if (sets.get(name) === set) sets.delete(name)
+      set.mirror?.dispose()
+      for (const shade of set.shades) shade.dispose()
       for (const root of [set.still, ...set.camp])
         root.traverse((o) => {
           o.geometry?.dispose()
