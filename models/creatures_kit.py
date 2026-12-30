@@ -498,7 +498,7 @@ def carry(data, how):
     return data[i] * (1 - t) + data[j] * t if data.ndim > 1 else data[i] * (1 - t[:, 0]) + data[j] * t[:, 0]
 
 
-def hull(points, cuts=(), bevel=0.0, rough=0.0, seed=0):
+def hull(points, cuts=(), bevel=0.0, fine=None):
     """Convex shard from points. Returns the crisp mesh and a beveled, divided one."""
     import bmesh
 
@@ -528,9 +528,9 @@ def hull(points, cuts=(), bevel=0.0, rough=0.0, seed=0):
         bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2, profile=0.6, affect="EDGES", clamp_overlap=True)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     longest = max((max(p) - min(p)) for p in np.asarray(points).T)
-    for _ in range(5):
-        far = [e for e in bm.edges if e.calc_length() > max(0.012, longest / 26)]
-        if not far or len(bm.verts) > 12000:
+    for _ in range(9):
+        far = [e for e in bm.edges if e.calc_length() > (fine or max(0.01, longest / 48))]
+        if not far or len(bm.verts) > 16000:
             break
         bmesh.ops.subdivide_edges(bm, edges=far, cuts=1, use_grid_fill=False)
         bmesh.ops.triangulate(bm, faces=bm.faces)
@@ -1263,7 +1263,7 @@ def lowest(rig, track, body):
 def settle(rig, tracks, body):
     """Keeps a falling body on top of the floor."""
     low = A([lowest(rig, t, body) for t in tracks])
-    down = ramp(np.linspace(0, 1, len(tracks)), 0.45, 0.62)
+    down = ramp(np.linspace(0, 1, len(tracks)), 0.16, 0.3)
     lift = np.where(low < 0, -low, -low * down)
     lift = np.maximum(-low, np.convolve(np.pad(lift, 2, "edge"), np.ones(5) / 5, "valid"))
     for i, (G, P) in enumerate(tracks):
@@ -2061,7 +2061,11 @@ def glass(p, seed=0, tone="12141a", smoke="3a414d", rim="8f9dab", ripples=1.0):
     thin edges where the light comes through."""
     rng = np.random.default_rng(seed + 1000)
     span = float(np.ptp(p.v, axis=0).max())
-    edge = np.clip(p.curve(2), 0, 1.5)
+    # Measured against the mesh itself, so that flat faces stay clean.
+    grid = np.linalg.norm(p.v[p.e[:, 0]] - p.v[p.e[:, 1]], axis=1)
+    cell = (np.bincount(p.e[:, 0], grid, len(p.v)) + np.bincount(p.e[:, 1], grid, len(p.v))) / np.maximum(np.bincount(p.e.ravel(), minlength=len(p.v)), 1)
+    bend = np.einsum("ij,ij->i", p.v - spread(p.v, p.e, 2), p.n) / np.maximum(cell, 1e-6)
+    edge = np.clip(spread(np.clip(bend, 0, 0.3), p.e, 1) / 0.09, 0, 1.5)
     # Every face of the break takes its own tone, as painted facets do.
     face = noise(p.n * 1.7 + rng.uniform(0, 20, 3), 1.0, seed)
     c = p.v.mean(0) + rng.normal(size=3) * span * 0.4
@@ -2069,19 +2073,19 @@ def glass(p, seed=0, tone="12141a", smoke="3a414d", rim="8f9dab", ripples=1.0):
     calm = 1 - ramp(edge, 0.1, 0.4)
     wave = np.sin(d * rng.uniform(34, 46)) * np.exp(-d * 2.2) * ramp(noise(p.v, 1.5 / span, seed + 1), -0.15, 0.25)
     p.push(ripples * 0.0011 * span**0.5 * wave * calm)
-    p.fill(tone, 0.14, 0, 0.5, 0.0, 5, 0.9)
+    p.fill(tone, 0.14, 0, 0.2, 0.0, 5, 0.9)
     p.tint(smoke, ramp(face, -0.15, 0.4) * 0.8)
     p.tint("4b413d", ramp(-face, 0.12, 0.4) * 0.35)
     # Light gathers toward the thin tip of a face.
     p.tint("5a6675", ramp(p.v[:, 2] - p.v[:, 2].min(), 0.35 * span, 1.0 * span) * ramp(face, 0.0, 0.4) * 0.45)
-    p.tint(rim, ramp(edge, 0.45, 1.0) * 0.8)
+    p.tint(rim, ramp(edge, 0.5, 1.2) * 0.65)
     chips = ramp(edge, 0.4, 0.9) * ramp(noise(p.v, 9 / span, seed + 3, 2), 0.05, 0.3)
     p.surf[:, 0] = np.clip(0.13 + 0.09 * ramp(-face, -0.1, 0.3) + 0.3 * chips, 0.05, 1)
     return p
 
 
-def shard(name, points, bevel=0.004, skin=None, seed=0, cuts=(), paint_=glass, **kw):
-    low, high = hull(points, cuts, bevel)
+def shard(name, points, bevel=0.004, skin=None, seed=0, cuts=(), paint_=glass, fine=None, **kw):
+    low, high = hull(points, cuts, bevel, fine)
     p = Part(name, *high, low=low, skin=skin, sharp=24, reach=max(0.008, bevel * 2.5))
     return paint_(p, seed, **kw)
 

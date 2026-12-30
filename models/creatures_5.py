@@ -231,7 +231,7 @@ def stalker(name):
         0.19: dict(move=(-0.42, 0.18, 0.08), hips=(-4, -24, 22), chest=(-4, -10, 12), head=(0, 26, -24), tail0=(0, 0, -30), foot_l=(-0.4, 0.05, 0.26), foot_r=(-0.42, 0.16, 0.16), **arms((-14, 40, 0), (-20, 0, 0), (0, 0, 0), -24)),
         0.31: dict(move=(-0.44, 0.16, -0.24), hips=(10, 6, 8), chest=(6, 0, 4), foot_l=(-0.42, 0.0, 0), foot_r=(-0.44, 0.16, 0)),
     }, rest)
-    fall = crumple(rest, 1.0, 0.9, lean=42, last={**arms((-30, 48, 0), (20, 0, 0), (0, 0, 0), -10), "tail0": (8, 0, 14), "neck": (6, 0, 14), "head": (16, 10, 14)})
+    fall = crumple(rest, 1.0, 0.9, lean=42, last={**arms((-30, 48, 0), (20, 0, 0), (0, 0, 0), -10), "tail0": (8, 0, 14), "neck": (-26, 0, 14), "head": (-18, 10, 14)})
     for q in parts:
         q.soft = q.name.startswith("glass") and "head" not in q.name
     clips = dict(idle=idle, attack=attack, special=special, hurt=hurt, dodge=dodge, fall=fall)
@@ -263,7 +263,7 @@ def golem(name):
     near, second, ident = cells(p.v, 9, 3)
     p.push(0.016 * ramp(second - near, 0, 0.25) + 0.008 * noise(p.v, 14, 3, 3))
     p.fill("262424", 0.85, 0, 0.5, 0.6, 9).tint("3f3833", ramp(noise(p.v, 6, 3, 3), 0, 0.4) * 0.6)
-    live = ramp(noise(p.v, 3.0, 8, 2), 0.02, 0.22)
+    live = ramp(noise(p.v, 3.0, 8, 2), -0.1, 0.12)
     crack = (1 - ramp(second - near, 0.008, 0.045)) * live
     p.tint("f4f8ff", crack).shine("bcd8ff", crack * 0.95)
     p.tint("8fa6c4", (1 - ramp(second - near, 0.04, 0.16)) * live * 0.4)
@@ -629,6 +629,13 @@ def drake(name):
         parts.append(g)
 
     # Wings, half folded: spars of bone with smoke-colored skin between them.
+    def spar_skin(x, i, s, k):
+        """Bones and skin of a wing finger share this, so they stay together."""
+        w = rig.skin(x, [f"spar{i}_{s}", f"tip{i}_{s}"], k=0.05)
+        free = ramp(np.linalg.norm(x - P["wrist"] * [k, 1, 1], axis=1), 0.02, 0.13)[:, None]
+        root = np.eye(len(rig.names))[rig.index[f"rad_{s}"]]
+        return w * free + root * (1 - free)
+
     for s, k in (("l", 1), ("r", -1)):
         m = A([k, 1, 1])
         curves = []
@@ -639,7 +646,7 @@ def drake(name):
             curves.append(spline(pts, 40))
             c_ = cord("spar", pts, [0.032, 0.025, 0.03, 0.018, 0.005], hi=14, lo=6, step=0.014, lostep=0.13, rough=0.15, seed=i)
             c_.fill("343b45", 0.5, 0, 0.6, 0.25, 9).tint("6a7480", ramp(noise(c_.v, 12, i, 2), 0, 0.4) * 0.5)
-            c_.skin = rig.skin(c_.v, [f"rad_{s}", f"spar{i}_{s}", f"tip{i}_{s}"], k=0.03)
+            c_.skin = spar_skin(c_.v, i, s, k)
             sparts.append(c_)
             nail = crystal(e - norm(e - b) * 0.02, e + norm(e - b) * 0.09, 0.014, 5, seed(), 0.3)
             nail.skin = np.repeat(np.eye(len(rig.names))[[rig.index[f"tip{i}_{s}"]]], len(nail.v), 0)
@@ -647,7 +654,6 @@ def drake(name):
         parts.append(merge("spars_" + s, sparts, reach=0.012))
         flank = spline([P["wrist"] * m, P["elbow"] * m + [0.02 * k, 0.02, -0.06], (0.23 * k, 0.32, 0.98), (0.17 * k, 0.66, 0.9)], 40)
         curves.append(flank)
-        chain = [[f"spar{i}_{s}", f"tip{i}_{s}"] for i in range(3)]
         for i in range(3):
             a, b = curves[i], curves[i + 1]
             # The free edge hangs between the tips in a hollow curve.
@@ -671,8 +677,8 @@ def drake(name):
             wing.tint("241f20", ramp(holes(wing.u, wing.w), -0.04, 0) * 0.8)
 
             def web_skin(x, i=i, s=s, k=k):
-                left = rig.skin(x, chain[i], k=0.05)
-                right_ = rig.skin(x, chain[i + 1], k=0.05) if i < 2 else rig.skin(x, dict([(f"rad_{s}", 0.0), (f"hum_{s}", 0.0), ("chest", 0.12), ("loin", 0.14), ("rump", 0.12)]), k=0.05)
+                left = spar_skin(x, i, s, k)
+                right_ = spar_skin(x, i + 1, s, k) if i < 2 else rig.skin(x, dict([(f"rad_{s}", 0.0), (f"hum_{s}", 0.0), ("chest", 0.12), ("loin", 0.14), ("rump", 0.12)]), k=0.05)
                 da = np.min(np.linalg.norm(x[:, None] - curves[i][None], axis=2), 1)
                 db = np.min(np.linalg.norm(x[:, None] - curves[i + 1][None], axis=2), 1)
                 t = (da / (da + db + 1e-6))[:, None]
@@ -751,12 +757,13 @@ def drake(name):
     limp = {}
     for s, k in (("l", 1), ("r", -1)):
         limp.update({f"hum_{s}": (10 - 24 * k, 14 * k, 0), f"rad_{s}": (20, 0, 0), f"can_{s}": (20, 0, 0), f"fem_{s}": (26 - 10 * k, 10 * k, 0), f"tib_{s}": (-26 + 8 * k, 0, 0), f"met_{s}": (14, 0, 0)})
+    limp.update(hum_l=(0, 0, 44), rad_l=(16, 0, 10))
     fall = keyed(1, {
         0.14: dict(move=(0.03, 0.1, 0.02), loin=(-8, 5, 0), chest=(-14, 0, 6), neck0=(-26, 0, 8), neck1=(-14, 0, 8), neck2=(-10, 0, 0), head=(-20, 0, 0), jaw=(38, 0, 0), forel=(0.02, -0.02, 0.16), **loose(1), **fan(44, tip=24)),
         0.36: dict(move=(0.08, 0.06, -0.34), loin=(6, 20, 2), chest=(8, 0, 0), neck0=(16, 0, 0), neck1=(8, 0, -6), head=(4, 0, 0), jaw=(14, 0, 0), **loose(0.3), **limp, **fan(30, 10, tip=-10)),
-        0.58: dict(move=(0.2, 0.04, -0.8), loin=(0, 66, 4), chest=(-2, 0, 4), neck0=(26, 0, 14), neck1=(14, 0, 14), neck2=(0, 0, 10), head=(-6, 0, 8), jaw=(20, 0, 0), **loose(0), **limp, **fan(24, -20, tip=-20)),
-        0.68: dict(move=(0.2, 0.04, -0.77), loin=(0, 60, 4), neck0=(20, 0, 10), neck1=(10, 0, 8), **limp),
-        1: dict(move=(0.21, 0.04, -0.82), loin=(0, 68, 5), chest=(-2, 0, 5), neck0=(32, 0, 16), neck1=(18, 0, 16), neck2=(-4, 0, 12), head=(-10, 0, 10), jaw=(16, 0, 0), tail0=(4, 0, 10), **loose(0), **limp, **fan(14, -26, tip=-26)),
+        0.58: dict(move=(0.2, 0.04, -0.8), loin=(0, 84, 4), chest=(-2, 0, 4), neck0=(26, 0, 14), neck1=(14, 0, 14), neck2=(0, 0, 10), head=(-6, 0, 8), jaw=(20, 0, 0), **loose(0), **limp, **fan(24, -20, tip=-20)),
+        0.68: dict(move=(0.2, 0.04, -0.77), loin=(0, 78, 4), neck0=(20, 0, 10), neck1=(10, 0, 8), **limp),
+        1: dict(move=(0.21, 0.04, -0.82), loin=(0, 88, 5), chest=(-2, 0, 5), neck0=(24, 0, 10), neck1=(12, 0, 10), neck2=(-4, 0, 8), head=(-10, 0, 8), jaw=(16, 0, 0), tail0=(4, 0, 10), **loose(0), **limp, **fan(14, -26, tip=-26)),
     }, rest, hold=True)
     for q in parts:
         q.soft = q.soft or q.name.startswith(("glass_", "spars_")) and not q.name.endswith("head")
@@ -858,17 +865,20 @@ def tyrant(name):
 
     # The helm is a single face of glass, split from crown to chin.
     H = J["head"]
-    face_ = [H + A([x * k, y, z]) for k in (1, -1) for x, y, z in ((0.135, 0.06, 0.02), (0.15, 0.04, 0.2), (0.115, -0.1, 0.16), (0.1, -0.1, 0.0), (0.05, -0.135, -0.09), (0.1, 0.1, 0.32), (0.06, -0.05, 0.36), (0.12, 0.14, 0.1), (0.08, 0.12, -0.06))]
-    face_ += [H + A(x) for x in ((0, -0.185, 0.17), (0, -0.17, 0.02), (0, -0.09, 0.33), (0, 0.16, 0.28))]
-    helm = shard("helm", face_, 0.006, seed=3)
-    zig = 0.012 * np.sin(helm.v[:, 2] * 60) + 0.02 * noise(helm.v, 13, 4)
-    split = ramp(-np.abs(helm.v[:, 0] - zig), -0.016, -0.006) * (helm.v[:, 1] < H[1] - 0.01)
-    helm.push(-0.012 * split)
+    face_ = [H + A([x * k, y, z]) for k in (1, -1) for x, y, z in ((0.145, 0.08, 0.02), (0.165, 0.03, 0.22), (0.13, -0.11, 0.19), (0.115, -0.09, -0.02), (0.045, -0.15, -0.13), (0.1, 0.12, 0.34), (0.075, -0.06, 0.4), (0.12, 0.14, 0.1), (0.08, 0.12, -0.06))]
+    face_ += [H + A(x) for x in ((0, -0.24, 0.2), (0, -0.2, -0.02), (0, -0.13, 0.42), (0, 0.02, 0.52), (0, 0.17, 0.3))]
+    helm = shard("helm", face_, 0.006, seed=3, fine=0.0065)
+    # Two slanting slots under the brow, and the crack that lets the storm out.
+    q = helm.v - H
+    slot = ramp(-np.abs(q[:, 2] - 0.15 - 0.45 * np.abs(q[:, 0])), -0.017, -0.012) * ramp(np.abs(q[:, 0]), 0.022, 0.03) * (np.abs(q[:, 0]) < 0.105) * (q[:, 1] < -0.02)
+    zig = 0.02 + 0.014 * np.sin(helm.v[:, 2] * 52) + 0.016 * noise(helm.v, 13, 4)
+    split = ramp(-np.abs(helm.v[:, 0] - zig), -0.0075, -0.0035) * (helm.v[:, 1] < H[1] - 0.01) * ramp(helm.v[:, 2] - H[2], 0.12, 0.2)
+    helm.push(-0.008 * split - 0.02 * slot).tint("07080a", slot)
     twig = np.zeros(len(helm.v))
-    for z0, sl, sd_ in ((0.2, 0.5, 1), (0.1, -0.35, -1), (0.27, 0.8, -1), (0.02, 0.3, 1)):
+    for z0, sl, sd_ in ((0.24, 0.9, 1), (0.31, 1.1, -1), (0.36, 0.4, 1)):
         d = helm.v[:, 2] - H[2] - z0 - sl * np.abs(helm.v[:, 0]) - 0.012 * np.sin(helm.v[:, 0] * 130)
         twig = np.maximum(twig, ramp(-np.abs(d), -0.006, -0.0015) * (helm.v[:, 0] * sd_ > 0) * ramp(-np.abs(helm.v[:, 0]), -0.09, -0.02) * (helm.v[:, 1] < H[1] - 0.03))
-    light_ = np.clip(split + twig, 0, 1)
+    light_ = np.clip(split + twig + 0.85 * ramp(slot, 0.55, 1.0) * ramp(-np.abs(np.abs(q[:, 0]) - 0.06), -0.035, -0.01), 0, 1)
     helm.tint("f0f6ff", light_).shine("bcd8ff", light_)
     helm.detail = 1.5
     add("head", helm)
@@ -998,7 +1008,7 @@ def tyrant(name):
         0.18: dict(move=(-0.04, 0.12, -0.07), hips=(0, 0, -22), waist=(-2, 0, -8), chest=(-6, 0, -18), head=(2, 0, 40), arm_l=(-56, -14, 0), fore_l=(-30, 0, 0), **G("l", 6, 8), **st((-0.26, 0.0, 0.5), (-0.4, 0.4, 0.8), (0.1, -0.9, 0.4))),
         0.31: dict(move=(-0.04, 0.13, -0.08), hips=(-2, 0, -26), waist=(-4, 0, -10), chest=(-12, 0, -22), head=(4, 0, 46), arm_l=(-64, -12, 0), **st((-0.2, 0.04, 0.68), (-0.2, 0.85, 0.5), (0.1, -0.5, 0.85))),
         0.39: dict(**st((0.0, -0.42, 0.66), (-0.05, -0.5, 0.85), (0.05, -0.85, -0.5))),
-        0.45: dict(move=(0.03, -0.22, -0.16), hips=(14, 0, 14), waist=(10, 0, 6), chest=(18, 0, 14), neck=(-2, 0, 0), head=(-18, 0, -20), arm_l=(24, -22, 0), fore_l=(-40, 0, 0), foot_l=(0.06, -0.42, 0), **st((0.12, -0.62, 0.34), (0.05, -0.92, 0.4), (0.05, -0.4, -0.9))),
+        0.45: dict(move=(0.03, -0.22, -0.16), hips=(14, 0, 14), waist=(10, 0, 6), chest=(18, 0, 14), neck=(-2, 0, 0), head=(-18, 0, -20), arm_l=(24, -22, 0), fore_l=(-40, 0, 0), foot_l=(0.06, -0.42, 0), **st((0.1, -0.6, 0.52), (-0.05, -0.8, 0.62), (0.05, -0.6, -0.8))),
         0.54: dict(move=(0.03, -0.24, -0.19), hips=(16, 0, 18), waist=(12, 0, 8), chest=(22, 0, 18), head=(-20, 0, -26), arm_l=(28, -24, 0), foot_l=(0.06, -0.42, 0), **st((0.18, -0.58, 0.08), (0.2, -0.95, -0.15), (0.1, -0.1, -1))),
         0.72: dict(move=(0, -0.06, -0.07), hips=(7, 0, 0), waist=(5, 0, 0), chest=(9, 0, 2), head=(-8, 0, 0), foot_l=(0.05, -0.2, 0.04), **st((0.02, -0.3, 0.02), (-0.1, -0.85, -0.3), (0.0, -0.4, 0.6))),
     }, rest)
@@ -1007,9 +1017,9 @@ def tyrant(name):
         0.24: dict(move=(0, 0.08, -0.12), hips=(6, 0, -4), waist=(6, 0, 0), chest=(12, 0, 0), neck=(6, 0, 0), head=(10, 0, 0), arm_l=(-20, -16, -10), fore_l=(-70, 0, -10), **G("l", 60, 60), **st((0.06, -0.3, 0.1), (0.1, -0.35, 1), (0.1, -1, 0))),
         0.5: dict(move=(0, 0.08, 0.05), hips=(-6, 0, 0), waist=(-8, 0, 0), chest=(-16, 0, 0), neck=(-6, 0, 0), head=(-18, 0, 4), arm_l=(-30, -96, 0), fore_l=(-30, 0, 0), foot_l=(0.05, -0.18, 0.08), **G("l", -8, 0), **st((0.1, -0.24, 0.84), (0.05, 0.0, 1), (0.1, -1, 0))),
         0.6: dict(move=(0, 0.08, 0.06), chest=(-18, 0, 0), head=(-20, 0, 4), arm_l=(-30, -104, 0), fore_l=(-20, 0, 0), **st((0.1, -0.22, 0.88), (0.05, 0.05, 1), (0.1, -1, 0))),
-        0.7: dict(move=(0, -0.14, -0.36), hips=(26, 0, -4), waist=(16, 0, 0), chest=(20, 0, -4), neck=(-8, 0, 0), head=(-26, 0, 6), arm_l=(20, -62, 0), fore_l=(-26, 0, 0), **wide, **st((0.18, -0.62, -0.08), (0.06, -0.5, -0.92), (0.05, -0.9, 0.5))),
-        0.78: dict(move=(0, -0.14, -0.38), hips=(27, 0, -4), chest=(22, 0, -4), arm_l=(24, -68, 0), **wide, **st((0.18, -0.62, -0.1), (0.06, -0.52, -0.92), (0.05, -0.9, 0.5))),
-        0.92: dict(move=(0, -0.13, -0.34), hips=(24, 0, -4), waist=(14, 0, 0), chest=(17, 0, -4), head=(-30, 0, 8), arm_l=(14, -56, 0), **wide, **st((0.18, -0.6, -0.08), (0.06, -0.5, -0.92), (0.05, -0.9, 0.5))),
+        0.7: dict(move=(0, -0.14, -0.36), hips=(26, 0, -4), waist=(16, 0, 0), chest=(20, 0, -4), neck=(-8, 0, 0), head=(-26, 0, 6), arm_l=(20, -62, 0), fore_l=(-26, 0, 0), **wide, **st((0.12, -0.5, 0.36), (0.05, -1.0, -0.12), (0.0, 0.1, -1))),
+        0.78: dict(move=(0, -0.14, -0.38), hips=(27, 0, -4), chest=(22, 0, -4), arm_l=(24, -68, 0), **wide, **st((0.12, -0.5, 0.33), (0.05, -1.0, -0.14), (0.0, 0.1, -1))),
+        0.92: dict(move=(0, -0.13, -0.34), hips=(24, 0, -4), waist=(14, 0, 0), chest=(17, 0, -4), head=(-30, 0, 8), arm_l=(14, -56, 0), **wide, **st((0.12, -0.5, 0.34), (0.05, -1.0, -0.1), (0.0, 0.1, -1))),
         1.06: dict(move=(0, -0.04, -0.12), hips=(8, 0, -6), waist=(6, 0, 0), chest=(8, 0, -4), head=(-8, 0, 8), foot_l=(0.06, -0.18, 0.04), foot_r=(-0.07, 0.16, 0), **st((0.04, -0.34, 0.02), (-0.1, -0.8, -0.5), (0.0, -0.6, 0.7))),
     }, rest)
     hurt = keyed(0.45, {

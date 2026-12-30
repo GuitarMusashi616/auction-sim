@@ -1338,7 +1338,7 @@ def king(name):
         1: dict(move=(0.04, -0.1, -1.18), hips=(85, 0, -8), waist=(2, 0, 0), chest=(1, 0, 0), neck=(-10, 0, 14), head=(-8, 6, 34), jaw=(10, 0, 0), arm_l=(-166, -34, 0), fore_l=(-4, 0, 0), hand_l=(16, 0, 0), arm_r=(-172, 40, 0), fore_r=(-10, 0, 0), hand_r=(0, 0, -84), **loose(0), **prone, **clench(-26)),
     }, rest, hold=True)
     clips = dict(idle=idle, attack=attack, special=special, hurt=hurt, dodge=dodge, fall=fall)
-    complete(name, rig, parts, clips, 2.95, size=1536, width=2.9, closeups=[((0, -0.05, 2.45), 25, 3.0), ((0.05, 0, 1.9), 20, 5.6), ((0.2, 0, 1.9), 120, 6.0)])
+    complete(name, rig, parts, clips, 2.95, size=1280, width=2.9, closeups=[((0, -0.05, 2.45), 25, 3.0), ((0.05, 0, 1.9), 20, 5.6), ((0.2, 0, 1.9), 120, 6.0)])
 
 
 build(3, {3: witch, 4: spider, 0: imp, 5: king})
