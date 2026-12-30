@@ -47,6 +47,10 @@ class Piece:
         # that carry it as one solid part.
         self.near, self.stiff, self.soft = None, None, 0.35
         self.rank, self.tag, self.budget = 0, "", None
+        # How far the dense surface may lie from the light one.
+        self.miss = 0.014
+        # Hanging cloth shares both legs, or its middle would cross over itself.
+        self.hangs = False
 
     def look(self, color, rough=0.8, metal=0.0, dye=0.0, edge=0.4, grain=0.4, stroke=0.6, on=None):
         """Paints a material, on the whole piece or where a mask from 0 to 1 says."""
@@ -110,6 +114,12 @@ class Piece:
             paint.select([obj])
             bpy.ops.object.modifier_apply(modifier="Less")
         return obj
+
+    def folds(self, triangles):
+        """Makes the light mesh of a grid from the dense one, which keeps its folds."""
+        self.light, self.light_quads, self.grid_uv = np.arange(len(self.co)), self.quads, self.full_uv
+        self.budget, self.miss = triangles / (2 * len(self.quads)), 0.03
+        return self
 
     def shade(self, k):
         self.tone *= np.asarray(k)[:, None]
@@ -335,6 +345,10 @@ class Tailor:
         across = np.linalg.norm(np.diff(lattice, axis=0), axis=2).sum(0).mean()
         down = np.linalg.norm(np.diff(lattice, axis=1), axis=2).sum(1).mean()
         piece.grid_uv = uv * (across, down)
+        i, j = np.meshgrid(np.arange(nu), np.arange(nv), indexing="ij")
+        i, j = i.ravel(), j.ravel()
+        full = np.stack([np.c_[i, j], np.c_[i + 1, j], np.c_[i + 1, j + 1], np.c_[i, j + 1]], axis=1) / (nu, nv)
+        piece.full_uv = full * (across, down)
         self.outward(piece, free)
         return piece
 
@@ -345,7 +359,7 @@ class Tailor:
         if free:
             if ((piece.co - piece.co.mean(0)) * n).sum() < 0:
                 piece.quads, piece.light_quads = piece.quads[:, ::-1], piece.light_quads[:, ::-1]
-                piece.grid_uv = piece.grid_uv[:, ::-1]
+                piece.grid_uv, piece.full_uv = piece.grid_uv[:, ::-1], piece.full_uv[:, ::-1]
             return piece
         step = max(1, len(n) // 400)
         vote = 0
@@ -356,7 +370,7 @@ class Tailor:
             piece.quads = piece.quads[:, ::-1]
             piece.light_quads = piece.light_quads[:, ::-1]
             if getattr(piece, "grid_uv", None) is not None:
-                piece.grid_uv = piece.grid_uv[:, ::-1]
+                piece.grid_uv, piece.full_uv = piece.grid_uv[:, ::-1], piece.full_uv[:, ::-1]
         return piece
 
     def girth(self, axis, center, side, ids, angles, reach=0.012):
@@ -377,13 +391,14 @@ class Tailor:
             r[i] = (support[k] / c[k]).min()
         return r
 
-    def tube(self, name, line, stems, gap, dense, light, side=(1, 0, 0), start=0.0, wave=None, reach=0.012, close=True, span=(0, 1)):
+    def tube(self, name, line, stems, gap, dense, light, side=(1, 0, 0), start=0.0, wave=None, reach=0.012, close=True, span=(0, 1), below=9, hold=None):
         """A sleeve around a line of centers. Gap(angle, along) is added to the girth
         of the body parts named by stems. Along runs from 0 to 1."""
         line = np.array(line, dtype=float)
         ids = np.where(self.part(*stems) > 0.4)[0]
         if len({s for s in SIDES if any(x.endswith("_" + s) for x in stems)}) == 0 and np.abs(line[:, 0]).min() > 0.02:
             ids = ids[np.sign(self.body[ids, 0]) == np.sign(line[0, 0])]
+        ids = ids[self.body[ids, 2] < below]
         length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
         rows = 48
         t = np.linspace(0, 1, rows)
@@ -395,6 +410,11 @@ class Tailor:
         for i in range(rows):
             sides[i] = unit(np.array(side) - go[i] * np.dot(side, go[i]))
             radius[i] = self.girth(go[i], mid[i], sides[i], ids, angles, reach)
+        if hold:
+            # Beyond this point the outline keeps its size.
+            last = int(hold * rows)
+            radius[last:] = radius[last]
+        radius = np.maximum(radius, 0.004)
         for _ in range(3):
             radius[1:-1] = radius[1:-1] * 0.5 + (radius[:-2] + radius[2:]) * 0.25
 

@@ -93,17 +93,15 @@ class Wardrobe(Tailor):
 
     def boots(self, height, color, cuff=0.0, dye=0.0, wraps=False):
         edge = np.where((self.x < 0.27) | (self.z < 0.4), height - self.z, -1)
+        # The toes go into a cap of their own.
+        edge = np.minimum(edge, np.maximum(self.y + 0.045, self.z - 0.11))
         lift = 0.013 + 0.006 * smoothstep(0.03, 0.02, self.z)
         piece = self.shell("boots", edge, lift, 34)
         rest, co = piece.rest, piece.co
-        self.last(co, rest, lift[piece.source])
-        co[:] = self.relax(co, self.pairs(piece.quads), 30, 0.5, 1 - smoothstep(0.1, 0.07, rest[:, 2]) * smoothstep(0.02, -0.05, rest[:, 1]))
         co[:] = self.relax(co, self.pairs(piece.quads), 6, 0.5, 1 - smoothstep(0.1, 0.07, rest[:, 2]))
         # A flat sole with a heel and a fuller toe.
         co[:, 2] = np.maximum(co[:, 2], 0.0)
         co[:, 2] = np.where(rest[:, 2] < 0.012, 0.0, co[:, 2])
-        toe = smoothstep(-0.07, -0.13, rest[:, 1])
-        co[:, 2] += toe * 0.012 * smoothstep(0.012, 0.03, rest[:, 2])
         piece.look(color, 0.66, 0, dye, 0.65, 0.45, 0.8)
         sole = smoothstep(0.024, 0.019, co[:, 2])
         piece.rise(0.004 * sole)
@@ -119,8 +117,8 @@ class Wardrobe(Tailor):
         self.hem(piece)
         piece.shade(0.62 + 0.38 * smoothstep(0.0, 0.2, rest[:, 2]))
         piece.near = ("thigh", "calf", "foot", "ball")
-        piece.budget = 0.05
-        out = [piece]
+        piece.budget, piece.miss = 0.05, 0.022
+        out = [piece, *(self.toe(s, color, dye) for s in (1, -1))]
         if cuff:
             for s in (1, -1):
                 line = [np.array(self.leg(height + 0.004)) * (s, 1, 1), np.array(self.leg(height - cuff)) * (s, 1, 1)]
@@ -144,22 +142,32 @@ class Wardrobe(Tailor):
                     out.append(c)
         return out
 
-    def last(self, co, rest, lift):
-        """Wraps the front of the foot in its hull, so that no toes show."""
-        import bmesh
+    def toe(self, s, color, dye=0.0):
+        """The front of a boot, drawn around the foot as a whole."""
+        a, b = np.array([0.171, 0.022, 0.036]), np.array([0.219, -0.168, 0.022])
 
-        for s in (1, -1):
-            on = np.where((rest[:, 0] * s > 0) & (rest[:, 2] < 0.085) & (rest[:, 1] < 0.01))[0]
-            bm = bmesh.new()
-            for p in co[on]:
-                bm.verts.new(p)
-            bmesh.ops.convex_hull(bm, input=bm.verts)
-            tree = BVHTree.FromBMesh(bm)
-            k = smoothstep(0.01, -0.05, rest[on, 1])
-            for i, w in zip(on, k):
-                near = tree.find_nearest(Vector(co[i]))[0]
-                co[i] = co[i] * (1 - w) + np.array(near) * w
-            bm.free()
+        def close(p, angle, v, s=s):
+            c = (a + (b - a) * v[:, None]) * (s, 1, 1)
+            k = np.sqrt(np.clip(1 - (np.clip(v - 0.6, 0, 1) / 0.402) ** 2, 0, 1))
+            p = c + (p - c) * k[:, None]
+            # A flat sole and a slightly raised tip.
+            low = 0.009 * smoothstep(0.75, 1, v)
+            p[:, 2] = np.maximum(p[:, 2], low)
+            return p
+
+        cap = self.tube(f"toe{s}", [a * (s, 1, 1), b * (s, 1, 1)], ("foot", "ball"), lambda a, v: 0.0135 + 0.003 * v, (72, 44), (18, 9), reach=0.016, wave=close, below=0.105, hold=0.66)
+        cap.look(color, 0.66, 0, dye, 0.65, 0.45, 0.8)
+        z = cap.co[:, 2]
+        sole = smoothstep(0.024, 0.019, z - 0.006 * smoothstep(0.7, 1, cap.v))
+        cap.rise(0.004 * sole * (z > 0.004))
+        cap.look(DARK, 0.85, 0, 0, 0.8, 0.5, 0.8, on=sole)
+        cap.seam(np.where(z < 0.06, z - 0.022, 1), cap.v * 0.2, 1.0)
+        cap.seam(np.abs(cap.v - 0.3) * 0.2, cap.u * 0.24, 1.0)
+        for y in (0.42, 0.5):
+            cap.rise(-0.0018 * np.exp(-(((cap.v - y) / 0.02) ** 2)) * (z > 0.03))
+        cap.shade(np.full(len(z), 0.8))
+        cap.near, cap.stiff = ("foot", "ball"), None
+        return cap
 
     @staticmethod
     def leg(z):
@@ -315,7 +323,9 @@ class Wardrobe(Tailor):
             rim = np.minimum(rim, np.minimum(p.u, 1 - p.u) * 1.1 * (span[1] - span[0]))
         p.seam(rim, p.u * 1.4)
         p.shade(1 - 0.4 * smoothstep(0.4, 1, p.v))
-        p.near, p.soft = ("pelvis", "thigh", "calf"), 0.9
+        p.near, p.soft, p.hangs = ("pelvis", "thigh", "calf"), 0.9, True
+        if drape or not close:
+            p.folds(light[0] * light[1] * 2)
         return p
 
 
@@ -481,7 +491,9 @@ def bib(w, over, color, half, top, low=0.99, dye=1.0, rough=0.9, metal=0.0, lift
 
     p = w.grid("bib", surface, (40, 60), (8, 8))
     p.co = w.relax(p.co, w.pairs(p.quads), 14, 0.5)
-    p.co[:, 1] -= 0.004
+    far = surface(p.u, p.v)
+    p.co[:, 1] = np.minimum(p.co[:, 1] - 0.004, far[:, 1])
+    p.co = w.relax(p.co, w.pairs(p.quads), 3, 0.5)
     p.look(color, rough, metal, dye, 0.4, 0.35, 0.7).woven(0.6)
     p.seam(np.minimum(np.minimum(p.u, 1 - p.u) * 2 * half, p.v * (top - low)), p.v * 0.4 + p.u * 0.2)
     p.near = ("spine_03", "spine_02", "spine_01", "pelvis")
@@ -502,7 +514,7 @@ def gloves(w, start, color=HIDE, steel=False):
     g.look(color, 0.64, 0, 0, 0.7, 0.45, 0.8)
     w.hem(g)
     g.shade(1 - 0.25 * smoothstep(0.5, 0.66, w.reach[g.source]))
-    g.near, g.budget = ("lowerarm", "hand", "fingers"), 0.13
+    g.near, g.budget = ("lowerarm", "hand", "fingers"), 0.085
     out = [g]
     if steel:
         for s in (1, -1):
@@ -590,7 +602,12 @@ def plate(w):
         g.near, g.stiff = ("calf",), {f"calf_{side}": 1.0}
         out += [t, g]
     b = w.boots(0.19, IRON)
-    b[0].look(STEEL, 0.42, 1, 0.9, 0.9, 0.35, 0.75, on=smoothstep(0.024, 0.027, b[0].co[:, 2]))
+    for part in b[:3]:
+        part.look(STEEL, 0.42, 1, 0.9, 0.9, 0.35, 0.75, on=smoothstep(0.024, 0.027, part.co[:, 2]))
+    for part in b[1:3]:
+        for v in (0.3, 0.46, 0.62):
+            part.rise(0.004 * smoothstep(v - 0.012, v, part.v) * smoothstep(v + 0.15, v, part.v) * (part.co[:, 2] > 0.028))
+            part.seam(np.where(part.co[:, 2] > 0.028, (part.v - v) * 0.2, 1), part.u * 0.24, 0.0)
     rest = b[0].rest
     for y in (-0.105, -0.07, -0.035, 0.0):
         d = rest[:, 1] - y + 0.25 * (rest[:, 2] - 0.06)
@@ -628,16 +645,15 @@ def cloth(w):
     boots = w.boots(0.36, "3f2e22")
     skirt = w.skirt("skirt", 1.005, 0.055, 0.016, 0.15, 13, "9a8f80", 0.045, deep=0.024, light=(44, 9), over=boots)
     r = body.rest
-    turn = np.arctan2(r[:, 0], -r[:, 1])
-    lap = np.where((r[:, 1] < 0.03) & (~w.arm[body.source]), (r[:, 0] * 0.9 + (r[:, 2] - 1.16) * 0.42), 1)
-    body.rise(0.004 * smoothstep(-0.002, 0.002, lap) * (np.abs(lap) < 0.05) * smoothstep(0.05, 0.02, lap))
     trim = "5e4630"
-    body.look(trim, 0.85, 0, 0.0, 0.4, 0.35, 0.6, on=smoothstep(0.019, 0.017, lap) * (lap > 0))
-    body.seam(np.where((lap > -0.004) & (lap < 0.04), lap, 1), r[:, 2], 0.8)
+    bands = [
+        w.strap(f"band{s}", [(s * 0.03, 0.055, 1.436), (s * 0.068, 0.0, 1.426), (s * 0.066, -0.055, 1.395), (s * 0.03, -0.12, 1.29), (-s * 0.035, -0.13, 1.16), (-s * 0.085, -0.115, 1.03)], 0.034, 0.003, trim, 0.0075 + 0.002 * (s > 0), body, ("spine_03", "spine_02", "spine_01", "clavicle", "neck_01"), rough=0.88, light=18)
+        for s in (1, -1)
+    ]
     band = (1 - skirt.v) * 0.95
     skirt.look(trim, 0.85, 0, 0.0, 0.4, 0.35, 0.6, on=smoothstep(0.056, 0.053, band) * smoothstep(0.012, 0.015, band))
     skirt.seam(np.abs(band - 0.034) - 0.02, skirt.u * 1.8, 0.6)
-    out = [body, skirt]
+    out = [body, *bands, skirt]
     for s in (1, -1):
         a = AT["lowerarm_l"] * (s, 1, 1) - w.up * (s, 1, 1) * 0.075
         e = AT["lowerarm_l"] * (s, 1, 1)
@@ -656,6 +672,7 @@ def cloth(w):
         sl.seam(cuff, sl.u * 0.5, 1.0)
         sl.seam(cuff - 0.035, sl.u * 0.5, 0.6)
         sl.near = ("lowerarm", "upperarm")
+        sl.folds(260)
         out.append(sl)
     # A wound sash with hanging ends.
     for i, (z, tilt) in enumerate(((1.022, 0.07), (0.995, -0.05), (0.972, 0.03))):
@@ -701,6 +718,7 @@ def mantle_of(w, color, trim=None, low=0.17, dye=1.0, name="mantle"):
         p.seam(rim - 0.035, p.u * 1.5, 0.6)
     p.seam(rim, p.u * 1.5)
     p.near, p.soft = ("spine_03", "clavicle", "upperarm", "spine_02"), 0.7
+    p.folds(420)
     return p
 
 
@@ -720,37 +738,40 @@ def folk(w):
     tagged("arms", arms)
 
     # Leather apron of the smiths and tanners.
-    def apron(tag, color, rough, low, half, top, metal_dye=1.0):
-        skirt = w.skirt(tag + "skirt", 1.0, low, 0.034, 0.03, 6, color, 0.03, span=(-half, half), deep=0.007, light=(14, 7), rough=rough, frames=26)
-        chest = bib(w, over, color, 0.095, top, 0.98, rough=rough, lift=0.006)
+    def apron(tag, color, rough, low, half, top, gap=0.034, flare=0.03, drape=0.03):
+        skirt = w.skirt(tag + "skirt", 1.0, low, gap, flare, 6, color, drape, span=(-half, half), deep=0.007, light=(14, 7), rough=rough, frames=26)
+        chest = bib(w, over, color, 0.095, top, 0.98, rough=rough, lift=0.011)
         for p in (skirt, chest):
             p.feel[:] = (0.7, 0.5, 0.8) if rough < 0.8 else (0.3, 0.3, 0.6)
             if rough < 0.8:
                 p.stud[:, 2] = 0
         band = w.belt(1.0, 0.03, 0.038, color if rough > 0.8 else DARK, None, name=tag + "band", dye=1.0 if rough > 0.8 else 0)
         straps = [
-            w.strap(f"{tag}strap{s}", [(s * 0.07, -0.13, top - 0.012), (s * 0.075, -0.06, 1.425), (s * 0.07, 0.05, 1.42), (-s * 0.02, 0.1, 1.24), (-s * 0.11, 0.07, 1.02)], 0.026, 0.004, color if rough > 0.8 else DARK, 0.004, over, ("spine_03", "spine_02", "spine_01", "clavicle", "pelvis"), light=12, dye=1.0 if rough > 0.8 else 0)
+            w.strap(f"{tag}strap{s}", [(s * 0.07, -0.13, top - 0.012), (s * 0.075, -0.06, 1.425), (s * 0.07, 0.05, 1.42), (-s * 0.02, 0.1, 1.24), (-s * 0.11, 0.07, 1.02)], 0.026, 0.004, color if rough > 0.8 else DARK, 0.009, over, ("spine_03", "spine_02", "spine_01", "clavicle", "pelvis"), light=12, dye=1.0 if rough > 0.8 else 0)
             for s in (1, -1)
         ]
         # A wide pocket.
-        pocket = w.skirt(tag + "pocket", 0.93, 0.78, 0.041, 0.012, 5, color, 0, span=(-0.075, 0.075), deep=0.003, light=(8, 3), rough=rough)
-        pocket.feel[:] = skirt.feel[0]
-        pocket.stud[:, 2] = skirt.stud[0, 2]
-        tagged(tag, skirt, chest, *band, *straps, pocket)
+        pocket = []
+        if rough < 0.8:
+            pocket = [w.skirt(tag + "pocket", 0.93, 0.78, gap + 0.012, 0.01, 5, color, 0, span=(-0.075, 0.075), deep=0.002, light=(8, 3), rough=rough)]
+            pocket[0].feel[:] = skirt.feel[0]
+            pocket[0].stud[:, 2] = 0
+        tagged(tag, skirt, chest, *band, *straps, *pocket)
 
     apron("hide", "6d4c33", 0.62, 0.5, 0.165, 1.33)
-    apron("linen", "cfc2a8", 0.9, 0.42, 0.19, 1.31)
+    apron("linen", "cfc2a8", 0.9, 0.42, 0.19, 1.31, 0.042, 0.112, 0)
     # A long coat, open in front.
     front = np.where((w.y < 0.03) & ~w.arm, w.x - 0.052 - 0.10 * np.clip(1.16 - w.z, 0, 0.2), 1)
     edge = np.minimum(w.torso(0.97, 0.43, 0.008), front)
-    coat = w.shell("coat", edge, 0.026, 40)
+    coat = w.shell("coat", edge, 0.034, 40)
+    w.swell(coat, 1.0, 0.98, 1.37)
     pin = np.maximum(smoothstep(0.018, 0, coat.edge), smoothstep(0.05, 0.03, coat.rest[:, 2] - 0.97))
     w.drape(coat, pin, 24, 0.04, 0.7, bend=1.0)
     coat.look("7c4238", 0.86, 0, 1, 0.35, 0.3, 0.6)
     trim = smoothstep(0.024, 0.021, np.minimum(coat.edge, 1)) * (coat.rest[:, 2] > 1.02)
     coat.look("3a2a20", 0.8, 0, 0, 0.5, 0.35, 0.6, on=trim)
     w.hem(coat).woven(0.4)
-    tails = w.skirt("tails", 0.995, 0.36, 0.036, 0.075, 9, "7c4238", 0.03, span=(0.09, 0.91), deep=0.014, light=(26, 7), rough=0.86, frames=26)
+    tails = w.skirt("tails", 0.995, 0.36, 0.045, 0.085, 9, "7c4238", 0.03, span=(0.09, 0.91), deep=0.014, light=(26, 7), rough=0.86, frames=26)
     rim = np.minimum((1 - tails.v) * 0.63, np.minimum(tails.u, 1 - tails.u) * 0.95)
     tails.look("3a2a20", 0.8, 0, 0, 0.5, 0.35, 0.6, on=smoothstep(0.024, 0.021, rim))
     # Broad lapels lie over the chest.
@@ -761,11 +782,11 @@ def folk(w):
     cuffs = []
     for s in (1, -1):
         h = AT["lowerarm_l"] + w.low * 0.15
-        cuffs.append(w.tube(f"coatcuff{s}", [(h - w.low * 0.045) * (s, 1, 1), (h + w.low * 0.03) * (s, 1, 1)], ("lowerarm",), lambda a, v: 0.034 - 0.004 * v, (60, 14), (14, 2), reach=0.02))
+        cuffs.append(w.tube(f"coatcuff{s}", [(h - w.low * 0.045) * (s, 1, 1), (h + w.low * 0.03) * (s, 1, 1)], ("lowerarm",), lambda a, v: 0.041 - 0.004 * v, (60, 14), (14, 2), reach=0.02))
         cuffs[-1].look("3a2a20", 0.8, 0, 0, 0.5, 0.35, 0.6).seam(np.minimum(cuffs[-1].v, 1 - cuffs[-1].v) * 0.075, cuffs[-1].u * 0.4)
         cuffs[-1].near = ("lowerarm",)
     vest = w.shell("vest", np.where(w.arm, 0.02 - w.reach, w.torso(0.93, 0.02, 0.004, 0.05)), 0.0195, 50).look("b08d4a", 0.7, 0, 0, 0.4, 0.35, 0.6).woven(0.4)
-    w.swell(vest, 0.8, 0.95, 1.36)
+    w.swell(vest, 0.35, 0.95, 1.36)
     w.hem(vest)
     vest.seam(np.where((vest.rest[:, 1] < 0) & (np.abs(vest.rest[:, 0]) < 0.03), vest.rest[:, 0], 1), vest.rest[:, 2], 0.0)
     buttons = []

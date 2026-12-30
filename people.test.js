@@ -87,15 +87,16 @@ test('every person has a face, clothes for each armor and all sockets', async ()
     }
     if (!wears[who]) continue
     const [best] = wears[who].slice(-1)
+    // Gloves replace the hands, except below robes.
+    const skin = ['head', 'arms', 'eyes', 'hair', 'beard']
+    if (best === 'cloth') skin.push('hands')
     const worn = nodes.filter(
       ({ name = '' }) =>
         name.startsWith(who + '.') &&
-        (['head', 'hands', 'arms', 'eyes', 'hair', 'beard'].includes(
-          name.split('.')[1],
-        ) ||
+        (skin.includes(name.split('.')[1]) ||
           name.startsWith(`${who}.${best}`)),
     )
     const total = worn.reduce((sum, { name }) => sum + triangles(name), 0)
-    assert.ok(total < 21000, `${who} has ${total} triangles`)
+    assert.ok(total < 20000, `${who} has ${total} triangles`)
   }
 })

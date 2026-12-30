@@ -44,8 +44,17 @@ def pack(objs, margin=0.004, weights=None):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(margin=margin, rotate=True, shape_method="CONCAVE")
+    bpy.ops.uv.pack_islands(udim_source="ACTIVE_UDIM", margin=margin, rotate=True, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
+    flat = [np.empty(len(o.data.loops) * 2, np.float32) for o in objs]
+    for o, f in zip(objs, flat):
+        o.data.uv_layers[0].data.foreach_get("uv", f)
+    low, high = min(f.min() for f in flat), max(f.max() for f in flat)
+    if low < 0 or high > 1:
+        # Everything has to lie on the picture.
+        for o, f in zip(objs, flat):
+            o.data.uv_layers[0].data.foreach_set("uv", (f - low) / (high - low))
+    print("packed", round(float(low), 3), round(float(high), 3))
 
 
 def finish_outfit(base, name, pieces, size):
@@ -77,8 +86,8 @@ def finish_outfit(base, name, pieces, size):
     for p in pieces:
         # Pieces that come with a higher rank must not shade the ones below them.
         near = [dense[q.name] for q in pieces if q is not p and q.rank <= p.rank and (q.tag == p.tag or name not in ("folk", "tools"))]
-        jobs.append(([dense[p.name]], light[p.name], [skin, *near]))
-    mat = carry(jobs, "Outfit_" + name, size, 0.014, 6)
+        jobs.append(([dense[p.name]], light[p.name], [skin, *near], p.miss))
+    mat = carry(jobs, "Outfit_" + name, size, None, 6)
     for o in [skin, *dense.values()]:
         bpy.data.objects.remove(o)
     bpy.data.libraries.write(path, set(light.values()), fake_user=True)
@@ -108,6 +117,10 @@ def bind(obj, weights, rig):
 
 
 def region(person, stems):
+    if stems == ("Head",):
+        x, y, z = np.abs(person.rest[:, 0]), person.rest[:, 1], person.rest[:, 2]
+        ear = (x > 0.077) & (z < 1.594) & (z > 1.515) & (y > -0.065) & (y < 0.03)
+        return (person.weights[:, INDEX["Head"]] > 0.8) & ~ear
     if stems is None:
         # Clothes never follow fingers, ears or the face.
         return person.weights[:, [INDEX[b] for b in BONES if b.split("_")[0] in (*FINGERS, "thumb", "hand", "Head")]].sum(1) < 0.4
@@ -122,8 +135,22 @@ def fit(person, piece, light, tint=None):
     bpy.context.scene.collection.objects.link(obj)
     co = coords(obj.data)
     moved, weights = person.follow(co, region(person, piece.near), soft=piece.soft)
+    # Hems hang down to the floor and not through it.
+    floor = 0.014 * person.scale
+    if co[:, 2].min() < 0.12 and not piece.name.startswith(("boots", "toe")):
+        moved[:, 2] = np.where(moved[:, 2] < floor * 2, floor + 0.5 * np.maximum(moved[:, 2], 0), moved[:, 2])
     place(obj.data, moved)
-    if piece.stiff:
+    if piece.hangs and not piece.stiff:
+        x, z = co[:, 0], co[:, 2]
+        left = 0.5 + 0.5 * np.clip(x / 0.2, -1, 1)
+        hip = smoothstep(0.7, 0.97, z)
+        low = (1 - hip) * smoothstep(0.62, 0.25, z) * 0.8
+        weights = np.zeros_like(weights)
+        weights[:, INDEX["pelvis"]] = hip
+        for s, k in (("l", left), ("r", 1 - left)):
+            weights[:, INDEX["thigh_" + s]] = (1 - hip - low) * k
+            weights[:, INDEX["calf_" + s]] = low * k
+    elif piece.stiff:
         weights = np.zeros_like(weights)
         for b, k in piece.stiff.items():
             weights[:, INDEX[b]] = k
@@ -148,7 +175,7 @@ def merge(parts, name, rig):
     return bind(obj, weights, rig)
 
 
-def skin_part(person, keep, name, budget, guard=None):
+def skin_part(person, keep, name, budget):
     """A light mesh of the skin with the UVs of the scan."""
     base = person.base
     n = base.count
@@ -162,14 +189,8 @@ def skin_part(person, keep, name, budget, guard=None):
         m = obj.modifiers.new("Less", "DECIMATE")
         m.ratio = budget
         m.use_symmetry = False
-        if guard is not None:
-            g = obj.vertex_groups.new(name="Guard")
-            for i, k in enumerate(guard[used]):
-                g.add([i], float(k), "REPLACE")
-            m.vertex_group, m.vertex_group_factor, m.invert_vertex_group = "Guard", 6.0, True
         paint.select([obj])
         bpy.ops.object.modifier_apply(modifier="Less")
-        obj.vertex_groups.clear()
     return obj
 
 
@@ -178,12 +199,9 @@ def skin(person, size):
     base, rest = person.base, person.rest
     n = base.count
     high = dense_head(person)
-    # Faces keep their detail, the skull below the hair does not need it.
-    guard = np.clip(smoothstep(-0.055, -0.085, rest[:n, 1]) * (rest[:n, 2] > 1.455) + 0.25 * (rest[:n, 2] < 1.5), 0.1, 1)
-    # The hollow mouth is never seen.
     x, y, z = np.abs(rest[:, 0]), rest[:, 1], rest[:, 2]
     head = head_part(rest)
-    low = skin_part(person, head, person.who + ".head", 0.52, guard)
+    low = skin_part(person, head, person.who + ".head", 0.6)
     arm = person.weights[:, [INDEX[b] for b in BONES if b.split("_")[0] in ("lowerarm", "hand", *FINGERS, "thumb")]].sum(1)
     reach = (np.c_[x, y, z] - AT["lowerarm_l"]) @ unit(AT["hand_l"] - AT["lowerarm_l"])
     # Some leave their upper arms bare. Those are a mesh of their own.

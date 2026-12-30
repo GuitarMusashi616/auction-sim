@@ -150,6 +150,11 @@ class Person:
             k = smoothstep(1.522, 1.505, z - 0.35 * np.clip(x - 0.03, 0, 1)) * smoothstep(1.43, 1.455, z) * (y < -0.03)
             k = np.maximum(k, bell(p, (0.012, -0.15, 1.517), (0.022, 0.03, 0.011)))
             mix(beard[1] * k * (1 - on), linear(beard[0]))
+        # Brows are painted below their hairs.
+        line = np.array([(0.011, 1.594), (0.022, 1.5975), (0.034, 1.5995), (0.046, 1.5965), (0.053, 1.591)])
+        d = np.abs(z - np.interp(x, line[:, 0], line[:, 1])) / 0.0042
+        k = smoothstep(1.0, 0.2, d) * smoothstep(0.007, 0.013, x) * smoothstep(0.057, 0.048, x) * (y < -0.09)
+        mix(0.6 * k, linear(self.spec["hair"]) * 0.55)
         # Skin under the hair, which also stands for cropped hair below a helmet.
         under = linear(self.spec["hair"]) * 0.4
         scalp = smoothstep(-0.003, 0.012, hairline(p)) * (np.abs(p[:, 0]) < 0.0795)

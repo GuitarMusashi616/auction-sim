@@ -53,8 +53,8 @@ const folk = {
 const cloth = {
   mail: ['8e9092', 0.4],
   plate: ['a4a6a6', 0.42],
-  leather: ['6b4a30', 0.9],
-  cloth: ['9a8f80', 0.95],
+  leather: ['6b4a30', 0.72],
+  cloth: ['9a8f80', 0.7],
 }
 const gloved = ['mail', 'plate', 'leather']
 function whoIs([face, outfit, dye, , gear]) {
@@ -211,7 +211,10 @@ export function figure(
           alphaTest: 0.42,
           side: T.DoubleSide,
           vertexColors: true,
+          roughness: 0.72,
+          envMapIntensity: 0.6,
         })
+        mat.normalScale.setScalar(0.6)
         return mat
       })
     } else if (part === 'wear') {

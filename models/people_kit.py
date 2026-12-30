@@ -244,11 +244,11 @@ def carry(jobs, name, size, reach=0.012, samples=12, maps=("color", "orm", "norm
     scene = bpy.context.scene
     scene.cycles.samples = samples
     bake = scene.render.bake
-    bake.use_selected_to_active, bake.cage_extrusion, bake.max_ray_distance = True, reach, reach * 2.5
+    bake.use_selected_to_active, bake.cage_extrusion, bake.max_ray_distance = True, reach or 0, (reach or 0) * 2.5
     bake.margin = max(4, size // 96)
     target = bpy.data.materials.new(name)
     tree = target.node_tree
-    for _, low, _ in jobs:
+    for _, low, *_ in jobs:
         paint.paint(low, target)
     images = {}
     mats = {s.material for high, *_ in jobs for o in high for s in o.material_slots if s.material}
@@ -271,7 +271,9 @@ def carry(jobs, name, size, reach=0.012, samples=12, maps=("color", "orm", "norm
                 e.name = "Emit"
                 t.links.new(label(mat, kind).outputs[0], e.inputs[0])
                 t.links.new(e.outputs[0], label(mat, "out").inputs[0])
-        for i, (high, low, around) in enumerate(jobs):
+        for i, (high, low, around, *far) in enumerate(jobs):
+            if far:
+                bake.cage_extrusion, bake.max_ray_distance = far[0], far[0] * 2.5
             for o in (low, *high, *(around if kind != "normal" else ())):
                 o.hide_render = False
             paint.select([low, *high])

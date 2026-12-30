@@ -81,7 +81,7 @@ class Actor:
             p.hand(s, shaft, lower if ahead is None else ahead)
         return p
 
-    def hold(self, p, at=(-0.2, -0.5, -0.64), shaft=(-0.12, -0.3, 1), amount=1.0):
+    def hold(self, p, at=(-0.34, -0.42, -0.7), shaft=(-0.34, -0.36, 1), amount=1.0):
         """The right arm carries something upright beside the body."""
         q = p.copy()
         self.arm(q, "r", (at[0] - self.spread * 0.006, at[1], at[2]), shaft)
@@ -164,7 +164,7 @@ class Actor:
         return p
 
     def ready_arms(self, p, bob=0.0):
-        self.arm(p, "r", (-0.3 - self.spread * 0.006, -0.42, -0.5 + bob), (0.12, -0.62, 0.8))
+        self.arm(p, "r", (-0.36 - self.spread * 0.006, -0.4, -0.52 + bob), (-0.16, -0.72, 0.74))
         self.arm(p, "l", (0.2 + self.spread * 0.005, -0.5, -0.38 + bob), (0.35, -0.3, 1))
         return p
 
@@ -198,7 +198,7 @@ class Actor:
             return self.hold_bow(p, (0.17, -0.34, -0.82 + 0.006 * math.sin(a)))
         if kind == "free":
             return p
-        return self.hold(p, (-0.2, -0.5, -0.64 + 0.008 * math.sin(a)))
+        return self.hold(p, (-0.34, -0.42, -0.7 + 0.008 * math.sin(a)))
 
     def gait(self, t, name, kind=""):
         p = self.widen(self.sample(name, t))
@@ -209,7 +209,7 @@ class Actor:
             return self.hold_bow(p, (0.2, -0.3, -0.78 + bob), (0.12, -0.6, 1))
         if kind == "free":
             return p
-        out = self.hold(p, (-0.24, -0.4 + 0.06 * math.sin(a / 2), -0.62 + bob), (-0.15, -0.55, 0.9))
+        out = self.hold(p, (-0.34, -0.36 + 0.06 * math.sin(a / 2), -0.68 + bob), (-0.3, -0.5, 0.9))
         return out
 
     def walk(self, t, kind=""):
@@ -225,7 +225,7 @@ class Actor:
             return self.hold_bow(p)
         if kind == "free":
             return p
-        return self.hold(p, (-0.2, -0.52, -0.62 + 0.012 * math.sin(2 * a)))
+        return self.hold(p, (-0.34, -0.44, -0.68 + 0.012 * math.sin(2 * a)))
 
     def rest_(self, t, kind=""):
         a = 2 * math.pi * t

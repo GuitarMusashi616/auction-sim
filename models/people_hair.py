@@ -91,7 +91,7 @@ def hair_material():
     color, normal = strands()
     mat = bpy.data.materials.new("Hair")
     mat.use_nodes = True
-    wire(mat, {"color": image("Hair_color", color), "normal": image("Hair_normal", normal, False)}, alpha=True)
+    wire(mat, {"color": image("Hair_color", color), "normal": image("Hair_normal", normal[::2, ::2], False)}, alpha=True)
     tree = mat.node_tree
     shader = tree.nodes["Principled BSDF"]
     shader.inputs["Roughness"].default_value = 0.62
@@ -276,7 +276,7 @@ def brows(comb, color, width=0.008, thick=9, length=0.017, lift=0.0, wild=0.12):
                 x = (p + go * length * k / 3) * (s, 1, 1)
                 a, n, _, _ = comb.skin.find_nearest(Vector(x))
                 path.append(np.array(a) + np.array(n) * (0.0016 + 0.0012 * k / 3))
-            comb.card(np.array(path), np.tile(np.array(normal), (4, 1)), width * (1.05 - 0.45 * u), FUZZ, lit(color, 0.9), curl=0.1, taper=(0.9, 1, 0.6))
+            comb.card(np.array(path), np.tile(np.array(normal), (4, 1)), width * (0.85 - 0.35 * u), FUZZ, lit(color, 0.9), curl=0.1, taper=(0.9, 1, 0.6))
 
 
 def jawline(comb, count, low=1.445, high=1.52, wide=0.068, lip=True):
@@ -347,7 +347,7 @@ def elf(comb, beard, color):
         s = 1 if p[0] > part else -1
         # Over the crown to the back, so that the ears stay free.
         if p[1] < 0.012:
-            return (s * (0.75 if p[2] > 1.64 and p[1] < -0.05 else 0.12), 1, -0.45 if p[2] > 1.61 else 0.1)
+            return (s * (0.3 if p[2] > 1.62 and p[1] < -0.05 else 0.1), 1, -0.3 if p[2] > 1.61 else 0.1)
         return (s * 0.04, 0.05, -1)
 
     for p, n in comb.roots(100, lambda p: hairline(p, 0.0) > 0, edge=30):
@@ -382,7 +382,7 @@ def smith(comb, beard, color, bald=0.0):
         return (q[0] * 2.0 if q[2] > 1.44 else -q[0] * 3.5, -0.42 if q[2] > 1.42 else -0.12, -1)
 
     # A broad beard down to the chest that narrows into two bound tails.
-    for p, n in jawline(beard, 125, 1.446, 1.55):
+    for p, n in jawline(beard, 100, 1.446, 1.55):
         side = abs(p[0]) / 0.07
         length = (0.21 - 0.12 * side) * (0.85 + 0.3 * beard.rng.random())
         path, out = beard.run((p, n), down, length, 7, 0.008 + 0.01 * (1 - side), 0.02, fall=0.15, hold=0.4, body=0.018, loose=0.035)

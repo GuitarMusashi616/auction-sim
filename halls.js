@@ -384,11 +384,16 @@ function residents(room) {
   const gap = [0, 0, 2.18, 1.69, 1.5][list.length]
   list.forEach((def, i) => {
     const x = (i - (list.length - 1) / 2) * gap
-    // Goblins need a step to look over the counter.
-    const y = room === 'auction' ? 0.36 : 0
-    const { rig, height } = figure(def, { x, y, phase: 1.93 * i })
+    // Goblins stand on a step to look over the counter.
+    const small = room === 'auction'
+    const { rig, height } = figure(def, {
+      x,
+      y: small ? 0.42 : 0,
+      size: small ? 1.12 : 1,
+      phase: 1.93 * i,
+    })
     rig.rotation.y = -x * 0.155
-    interactive(rig, '[data-a="talk"][data-v="' + i + '"]', height + 0.16)
+    interactive(rig, '[data-a="talk"][data-v="' + i + '"]', height / rig.scale.y + 0.16)
   })
 }
 export function interior(room, s) {

@@ -14,20 +14,20 @@ WEARS = dict(
 )
 ROLLS = ("roll1", "roll-1")
 SHIRT = ("shirt", *ROLLS)
-BOOTS = ("boots", "wrap10", "wrap11", "wrap12", "wrap-10", "wrap-11", "wrap-12")
-ROBE = ("bodice", "skirt", "sleeve1", "sleeve-1", "sash0", "sash1", "sash2", "tail0", "tail1", "boots")
+BOOTS = ("boots", "toe1", "toe-1", "wrap10", "wrap11", "wrap12", "wrap-10", "wrap-11", "wrap-12")
+ROBE = ("bodice", "skirt", "sleeve1", "sleeve-1", "sash0", "sash1", "sash2", "band1", "band-1", "tail0", "tail1", "boots", "toe1", "toe-1")
 # What the townsfolk wear: outfit, pieces or tags, and the dye.
 FOLK = dict(
-    grizz=[("plain", ("trousers", *BOOTS), "4a3b30"), ("plain", ROLLS, "cfc3ab"), ("folk", ("arms",), "cfc3ab"), ("folk", ("vest",), "b08d4a"), ("folk", ("coat",), "a32625"), ("folk", ("earrings",), "ffffff")],
+    grizz=[("plain", ("trousers", *BOOTS), "4a3b30"), ("folk", ("vest",), "b08d4a"), ("folk", ("coat",), "a32625"), ("folk", ("earrings",), "ffffff")],
     vexa=[("cloth", ROBE, "156058"), ("folk", ("glasses", "quill", "earrings"), "ffffff")],
-    pippa=[("plain", SHIRT, "a8695a"), ("cloth", ("skirt", "boots"), "6d5140"), ("folk", ("linen",), "e7d7bd"), ("folk", ("scarf",), "ffffff")],
+    pippa=[("plain", SHIRT, "a8695a"), ("cloth", ("skirt", "boots", "toe1", "toe-1"), "6d5140"), ("folk", ("linen",), "e7d7bd"), ("folk", ("scarf",), "ffffff")],
     brom=[("plain", ("trousers", "belt", "buckle", *BOOTS), "4b3c30"), ("plain", SHIRT, "8c7f6c"), ("folk", ("hide",), "4b576c")],
-    rix=[("plain", ("trousers", *BOOTS), "4b3c30"), ("plain", ROLLS, "b9a582"), ("folk", ("arms",), "b9a582"), ("folk", ("vest",), "5b4a3a"), ("folk", ("coat",), "80622c"), ("folk", ("goggles", "tools"), "ffffff")],
+    rix=[("plain", ("trousers", *BOOTS), "4b3c30"), ("folk", ("vest",), "5b4a3a"), ("folk", ("coat",), "80622c"), ("folk", ("goggles", "tools"), "ffffff")],
     grusha=[("plain", ("trousers", *BOOTS), "4b3c30"), ("plain", SHIRT, "5d4a44"), ("folk", ("hide",), "7d4c2a"), ("folk", ("tools", "earrings"), "ffffff")],
     lira=[("cloth", ROBE, "873155"), ("folk", ("tape", "earrings"), "ffffff")],
     rue=[("cloth", ROBE, "6a5a5e"), ("folk", ("linen",), "477457"), ("folk", ("shawl",), "7d7566")],
     oryn=[("cloth", (*ROBE, "stole", "mantle", "cowl"), "624292"), ("folk", ("earrings",), "ffffff")],
-    ivy=[("plain", ROLLS, "d9ccb0"), ("folk", ("arms",), "d9ccb0"), ("folk", ("vest",), "4d6b3c"), ("cloth", ("skirt", "boots"), "3c763e"), ("folk", ("satchel",), "ffffff"), ("plain", ("belt", "buckle"), "ffffff")],
+    ivy=[("plain", ROLLS, "d9ccb0"), ("folk", ("arms",), "d9ccb0"), ("folk", ("vest",), "4d6b3c"), ("cloth", ("skirt", "boots", "toe1", "toe-1"), "3c763e"), ("folk", ("satchel",), "ffffff"), ("plain", ("belt", "buckle"), "ffffff")],
     tarn=[("plate", ("*",), "793330")],
 )
 
@@ -37,6 +37,8 @@ def dressed(who, baked):
     for outfit, names, dye in FOLK[who]:
         pieces, _ = baked[outfit]
         tint = linear(dye)
+        # Dyes of cloth are never quite pure.
+        tint = tint + (tint @ (0.3, 0.59, 0.11) - tint) * (0.0 if dye == "ffffff" else 0.22)
         for p, o in pieces.values():
             hit = p.name in names or (outfit == "folk" and p.tag in names) or (names == ("*",) and p.rank < 4)
             if hit and not (p.tag == "sleeve" and PEOPLE[who].get("bare")):
@@ -96,7 +98,7 @@ def animate(reel, actor, who):
     for name, kind in clips_of(who):
         times, spots, turns = actor.clip(name, kind)
         reel.add(who, name + (f".{kind}" if kind else ""), times[-1], spots, turns, moving + (left if name in ("cast", "raise") else []))
-    for name, curl, thumb in (("grip", (74, 82, 48), (38, 22, 26, 34)), ("loose", (22, 30, 18), (14, 4, 10, 10))):
+    for name, curl, thumb in (("grip", (74, 82, 48), (38, 22, 26, 34)), ("loose", (32, 40, 26), (24, 14, 14, 16))):
         p = actor.fingers(curl, thumb)
         reel.add(who, name, 0, None, {b: np.array([p.local[b]]) for b in hands}, hands)
 
