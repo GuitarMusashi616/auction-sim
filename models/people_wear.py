@@ -352,7 +352,7 @@ def plain(w):
 
 def leather(w):
     legs = w.trousers("3d3228", 0.34, 0.9, tight=True)
-    under = w.sleeves(0.43, 0.009, "6e6250", 0.09)
+    under = w.sleeves(0.43, 0.009, "6e6250", 0.09, 0.004)
     # A jerkin of thick hide that closes to one side.
     edge = np.where(w.arm, 0.028 - w.reach, np.minimum(np.minimum(w.z - 0.805 - 0.03 * np.cos(w.round / 0.15 * 2), w.collar - 0.006), np.where(w.z > 1.46, -0.1, 1)))
     edge = np.where((w.z < 1) & (w.x > 0.27), -1, edge)
@@ -549,7 +549,7 @@ def gloves(w, start, color=HIDE, steel=False):
 
 def plate(w):
     legs = w.trousers("35302b", 0.4, 0.95, tight=True)
-    pad = w.sleeves(0.44, 0.01, "4d4438", 0.05)
+    pad = w.sleeves(0.44, 0.01, "4d4438", 0.05, 0.004)
     pad.rise(0.0025 * np.abs(np.sin(w.wrap[pad.source] / 0.05 * 7)) * w.arm[pad.source])
     # Breastplate: a smooth shell with a keel, a waist and a rolled neck.
     edge = np.where(w.arm, 0.012 - w.reach, np.minimum(np.minimum(w.z - 1.035, w.collar - 0.012), np.where(w.z > 1.455, -0.1, 1)))
@@ -641,9 +641,10 @@ def plate(w):
 
 def cloth(w):
     waist = lambda rest, piece: smoothstep(0.04, 0.02, rest[:, 2] - 0.975) * 1.0
-    body = w.top("bodice", 0.97, 0.24, 0.002, 0.014, "9a8f80", vee=0.02, drape=0.05, hold=waist)
-    boots = w.boots(0.36, "3f2e22")
-    skirt = w.skirt("skirt", 1.005, 0.055, 0.016, 0.15, 13, "9a8f80", 0.045, deep=0.024, light=(44, 9), over=boots)
+    body = w.top("bodice", 0.97, 0.24, 0.002, 0.014, "9a8f80", vee=0.02, drape=0.02, hold=waist)
+    w.swell(body, 0.75, 0.98, 1.36)
+    boots = w.boots(0.17, "3f2e22")
+    skirt = w.skirt("skirt", 1.005, 0.055, 0.016, 0.17, 13, "9a8f80", 0.045, deep=0.024, light=(44, 9), over=boots)
     r = body.rest
     trim = "5e4630"
     bands = [

@@ -8,23 +8,20 @@
 import * as T from './assets/engine.js'
 import { goods } from './items.js'
 import { group, mesh, once, shadow, stage } from './models.js'
-import { load, loaded } from './load.js'
+import { loaded, prepare, share } from './load.js'
 import { animate, clips } from './actor.js'
 import { clamp, pointer, updates, view } from './scene.js'
-import * as wardrobe from './wardrobe.js'
+import { dress } from './wardrobe.js'
 const file = 'people'
+// Every scene waits for this file.
+share(file)
 let reel
-export async function loadPeople() {
+prepare(file, async () => {
   const url = new URL('./assets/people_clips.bin', import.meta.url)
-  const [packed] = await Promise.all([
-    fetch(url).then((r) => {
-      if (!r.ok) throw Error('Missing clips')
-      const open = new DecompressionStream('gzip')
-      return new Response(r.body.pipeThrough(open)).arrayBuffer()
-    }),
-    load(file),
-  ])
-  const bytes = new Uint8Array(packed),
+  const response = await fetch(url)
+  if (!response.ok) throw Error('Missing clips')
+  const unzipped = response.body.pipeThrough(new DecompressionStream('gzip'))
+  const bytes = new Uint8Array(await new Response(unzipped).arrayBuffer()),
     end = bytes.indexOf(10)
   const text = new TextDecoder().decode(bytes.subarray(0, end))
   const { sets, clips } = JSON.parse(text)
@@ -33,7 +30,7 @@ export async function loadPeople() {
   const numbers = new Int16Array(half)
   for (let i = 0; i < half; i++) numbers[i] = data[i] | (data[i + half] << 8)
   reel = { sets, clips, numbers }
-}
+})
 // Townsfolk by the face and outfit of the list in halls.js. Two share both, so the
 // dye decides between them.
 const folk = {
@@ -245,6 +242,37 @@ export function figure(
   const holds = !tool ? 'free' : ['bow', 'gun'].includes(type) ? type : ''
   const set = clipsFor(who, holds)
   const motion = animate(body, set.list, 'idle', phase)
+  // Drops the part of a mesh that lies above some height in the head socket.
+  function trim(part, height) {
+    const { bones: list, boneInverses } = part.skeleton
+    const place = sockets.head
+    place.updateMatrix()
+    const local = place.matrix
+      .clone()
+      .invert()
+      .multiply(boneInverses[list.findIndex((b) => b === bones.Head)])
+      .multiply(part.bindMatrix)
+    const { elements: e } = local
+    const cut = new T.Vector4(e[1], e[5], e[9], e[13] - height)
+    const mat = part.material.clone()
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.cut = { value: cut }
+      shader.vertexShader =
+        'uniform vec4 cut;varying float above;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nabove=dot(vec4(position,1.),cut);',
+        )
+      shader.fragmentShader =
+        'varying float above;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          'if(above>0.)discard;\n#include <map_fragment>',
+        )
+    }
+    mat.customProgramCacheKey = () => 'trimmed'
+    part.material = mat
+  }
   const person = {
     rig,
     who,
@@ -253,10 +281,14 @@ export function figure(
     parts,
     bones,
     ...motion,
-    // Hoods and helmets cover the hair. The beard and the brows always stay.
-    hideHair(hidden = true) {
-      if (parts.hair) parts.hair.visible = !hidden
+    // Hoods and helmets cover the hair. A number keeps what lies below that height
+    // in the space of the head socket, as a cap does.
+    hideHair(above = true) {
+      if (above === true) parts.hair.visible = false
+      else trim(parts.hair, above)
     },
+    // The same for beard and brows, which stay unless a visor covers them.
+    hideBeard: (above) => trim(parts.beard, above),
   }
   // Both hands close for a two-handed cleave and around a rifle.
   let playing = 'idle'
@@ -351,11 +383,16 @@ export function figure(
   live(phase)
   last = null
   updates.push(live)
-  if (gear && wardrobe.dress) wardrobe.dress(person, gear)
-  else if (gear && tool) {
-    const prop = wardrobe.weapon(holds === 'bow' ? sockets.hand_l : sockets.hand_r, gear)
-    prop.position.set(0, 0, 0)
-  } else if (tool) {
+  // Bows are held in the left hand and drawn with the right one.
+  person.grasp = holds === 'bow' ? sockets.hand_l : sockets.hand_r
+  const arms = gear && dress(person, gear)
+  // Whoever sits holds a staff higher, so that its foot stays above the ground.
+  if (arms && type === 'staff')
+    updates.push(() => {
+      const high = motion.current() === 'rest' ? 0.5 : 0
+      arms.position.y += (high - arms.position.y) * 0.1
+    })
+  if (!gear && tool) {
     const model = scene.getObjectByName('tool' + tool) || scene.getObjectByName('tool.' + tool)
     if (model) {
       const prop = model.clone()

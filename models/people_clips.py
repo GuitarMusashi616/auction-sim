@@ -234,7 +234,7 @@ class Actor:
         thick = self.seat()
         p.hip = np.array([0, 0.12, thick])
         p.turn("pelvis", (X, -16))
-        p.lean(34 + 1.4 * breath, 0, -3)
+        p.lean(23 + 1.4 * breath, 0, -3)
         _, spots = p.world()
         leg = np.linalg.norm(self.rest.offset["calf_l"]) + np.linalg.norm(self.rest.offset["foot_l"])
         floor = self.rest.offset["pelvis"][2] * 0 + self.ankle()
@@ -245,7 +245,7 @@ class Actor:
             foot = spin(Z, yaw) @ spin(Y, roll) @ self.flat(s)
             p.face("foot_" + s, foot)
             p.local["ball_" + s] = self.stand.local["ball_" + s]
-        p = self.look(p, 13 + 2 * breath, 5 * math.sin(a), 0.8)
+        p = self.look(p, 8 + 2 * breath, 5 * math.sin(a), 0.8)
         turns, spots = p.world()
         knee_r, knee_l = spots["calf_r"], spots["calf_l"]
         hand = self.palm()

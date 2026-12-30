@@ -31,7 +31,7 @@ export function eat(s, i) {
 const pools = { health: 'hp', mana: 'mana' }
 const share = (m, slot) => m[pools[slot]] / stats(m)[slot]
 // Each member can take one health and one mana potion per wave.
-const thirsty = (m, slot) =>
+export const thirsty = (m, slot) =>
   m.hp > 0 && !m.drunk.includes(slot) && share(m, slot) < 1
 export function drink(s, i, m) {
   const id = s.belt[i],
@@ -41,14 +41,26 @@ export function drink(s, i, m) {
     .filter((m) => thirsty(m, slot))
     .sort((a, b) => share(a, slot) - share(b, slot))[0]
   if (!m || !thirsty(m, slot)) return
+  s.belt.splice(i, 1)
+  return restore(m, slot, power)
+}
+function restore(m, slot, power) {
   const pool = pools[slot]
+  const before = m[pool]
   m[pool] = Math.min(stats(m)[slot], m[pool] + power)
   m.drunk.push(slot)
-  s.belt.splice(i, 1)
-  return { m, slot, power }
+  return { m, slot, power: m[pool] - before }
 }
-// Takes the first potion of a kind on the belt.
+export function personal(s, i, slot) {
+  const m = team(s)[i],
+    id = m?.potions?.[slot]
+  if (!s.fight || !id || !thirsty(m, slot)) return
+  delete m.potions[slot]
+  return restore(m, slot, goods[id].power)
+}
+// Personal doses take priority over shared stock.
 export const sip = (s, m, slot) =>
+  personal(s, team(s).indexOf(m), slot) ??
   drink(
     s,
     s.belt.findIndex((id) => goods[id].slot === slot),

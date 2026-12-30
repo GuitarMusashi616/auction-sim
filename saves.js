@@ -1,7 +1,8 @@
 import { add } from './core.js'
 import { goods, ids } from './items.js'
 import { dungeons, level } from './dungeons.js'
-import { post } from './party.js'
+import { post, hireCost } from './party.js'
+import { refreshShops } from './town.js'
 
 // What prepared supplies restored before runs had a belt.
 const plain = { bread: 4, water: 3, salve: 9, dew: 7 }
@@ -11,6 +12,13 @@ const oldPower = (id) =>
 // Early v3 saves had one party, one set of offers and prepared supplies. A fight
 // in progress is called off, everyone survives and nothing is lost.
 export function migrate(s) {
+  if (!Object.hasOwn(s.stock, 'bottle')) {
+    refreshShops(s)
+    if (s.parties)
+      for (const [d, offers] of s.offers.entries()) {
+        for (const m of offers) m.cost = hireCost(d, m.tier)
+      }
+  }
   if (s.parties) return s
   const { team = [], food, boost = {}, ...rest } = s
   s = {

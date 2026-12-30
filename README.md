@@ -9,7 +9,7 @@ A single-player fantasy trading and crafting game with five destinations with re
 - Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 5. Right-click or press Escape to clear a selection or step back. Select a character or station by clicking the model or its name.
 
 - Click a character to talk. Start with two professions. The Forge Hall teaches Cooking, Blacksmithing, Engineering and Leatherworking. The Arcane Hall teaches Tailoring, Alchemy and Enchanting. Any two of the seven professions can be your starting pair.
-- You start with 25 silver. Buy the stew recipe from Pippa and visit Ivy for grain and wild herb. Click the workshop cauldron to cook. Only learned recipes appear at stations.
+- You start with 1 gold (100 silver). Buy the stew recipe from Pippa and get grain and wild herb at the auction house. Ivy sells empty bottles for Alchemy in Market Square. Each potion takes one bottle. Click the workshop cauldron to cook. Only learned recipes appear at stations.
 - Each rank offers four to eight paid recipes. Two are available immediately and the rest unlock over the next 30 skill points. Starred masterworks cost the most and are the strongest. From Journeyman they need a rare reagent, but you can always train without them. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
 - Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
 - Every four completed crafts or new dungeon tier unlocks a profession slot, up to six, using the higher of those two totals.
@@ -20,15 +20,17 @@ A single-player fantasy trading and crafting game with five destinations with re
 
 ## Dungeons
 
-Dungeons are a dangerous source of materials, not an income. Expect to lose unless the whole party wears good gear.
+Every kill earns coins and materials. In Cinder Chasm, three champions cost 9 silver and the opening imp pays 48 silver. Use the drops to practice your professions and outfit the next party.
 
 1. **Choose** a dungeon. The list shows mercenary levels and the recommended gear. A victory unlocks the next one.
 2. **Recruit** up to three mercenaries for one run. The top offer is the cheapest and lowest level, the bottom one the most expensive and highest. Each dungeon keeps its own offers and party. Three rerolls get more expensive each time and come back after a victory there. Dismissing returns gear but not the fee.
 3. **Equip** them. Each class uses its own armor and weapon types. Weapon, chest and wrist each take an enchant while filled. Tarn sells common starter gear for every class.
-4. **Pack** up to eight meals and potions.
+4. **Pack** up to eight shared meals and potions. Use Party → Equip to reserve one health potion per recruit and one mana potion per caster.
 5. **Fight** three waves and a boss. Fallen members stay down for the rest of the run.
 
-There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click one to give it to whoever needs it most, or let members drink when they run low. Each member can drink one of each kind per wave.
+Entering leads through the portal. Click or press a key to skip the walk. In a round, each hero attacks in turn and then the enemy strikes. The speed button plays rounds up to three times faster. If your system asks for reduced motion, the camera stays still and flashes are left out.
+
+There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click a potion under a recruit to use their own dose, or click a shared potion to help whoever needs it most. Auto potions draw from personal slots first. Potions refill missing points up to the current maximum. Each member can drink one of each kind per wave.
 
 | Class | Skill |
 | --- | --- |
@@ -43,11 +45,11 @@ Paladins, shamans, rangers and mages spend mana on their skill and hit weakly wi
 
 **Victory** brings home coins, materials, leftover supplies and all worn gear. That gear is damaged and must be repaired at Tarn’s counter or your forge before you can use or sell it. Repairs cost a share of the item’s value, and blacksmiths pay 10% to 30% less. Bosses drop crystals and the rare reagents that cost far more at auction. Dropped gear is mostly common.
 
-**Defeat** destroys the gear, enchants, supplies and loot the party carried. Coins and everything in your backpack are safe, and caravan work always pays for a new start. Reloading the page resumes a run where it was.
+**Defeat** destroys worn gear, enchants and supplies. You keep all coins and loot from defeated enemies, and caravan work always pays for a new start. Reloading the page resumes a run where it was.
 
 ## Economy and saves
 
-Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
+Wholesale NPCs gather, produce and trade in silver. Each wholesale silver maps to a retail reference price of 10 copper before demand, discounts and markups. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
 
 Menu sliders control transaction speed and the target number of lots. At 1× the market ticks every 30 seconds and bids and listings settle after two ticks. Empty shelves refill gradually over 10 minutes for materials, 15 for rare goods, 30 for crystals, epic and legendary goods, and two hours for reagents, which sell at more than twice their value. Higher volume adds supply gradually. The game processes up to 30 simulated minutes on return.
 
@@ -55,15 +57,15 @@ The campaign uses the browser key `ember-exchange-v3`. Saves from before the dun
 
 ## Graphics
 
+`combat.js` works out a whole round at once and lists what happened. `playback.js` turns that list into a timeline, `battle.js` stages it, `moves.js` holds the attacks and `effects.js` the particles and light.
+
 The checked-in game runs directly from the repository. Blender and npm are only needed when changing the models or rebuilding the graphics bundle. Run `npm ci` and `npm run build` to bundle Three.js and Meshopt into `assets/engine.js`. License notices are in [THIRD-PARTY.txt](assets/THIRD-PARTY.txt).
 
-The [Blender sources](models/) generate four mesh libraries. Use a fresh background Blender 5.3 process for each script. They clear the current scene. Copy the Python sources into an empty working directory and run the following there, with Blender on your path.
+The [Blender sources](models/) need Blender 5.3 and Node. `tools/blender.sh models/<name>.py` runs one in a fresh background Blender, compresses the result and copies it into `assets/`.
 
-```sh
-for kit in actors halls props decor; do
-  blender --background --factory-startup --python-exit-code 1 --python "$kit.py"
-  npx --yes @gltf-transform/cli@4.5.1 meshopt "$kit.glb" "$kit.compressed.glb"
-done
-```
+- `halls_surfaces.py` paints the tiling surfaces that every hall shares. It reads CC0 scans from Poly Haven, 1K JPG, named like `dark_wood_diff_1k.jpg`, in the folder `textures` under `EMBERFALL_SOURCES`. The list is at the top of the script.
+- `halls_auction.py`, `halls_guild.py`, `halls_workshop.py`, `halls_market.py`, `halls_gate.py` and `halls_stations.py` build the places. `halls_kit.py` and `halls_pieces.py` hold the shapes they are made of. Cycles bakes the light into the vertices, so a graphics card helps.
+- `actors.py` and `props.py` are the first generation of characters and weapons.
+- `gear.py` models weapons and everything worn: `tools/blender.sh models/gear.py 1536`. [icons.py](models/icons.py) renders the same models into the sheets in `assets/icons`. Its first lines explain how to refresh the list of items.
 
-Each script outputs an editable Blender file and a GLB. Copy the compressed files into `assets/` under the original kit names, for example `actors.glb`. The scripts also work through Blender MCP's execute_blender_code tool when the working directory contains the five Python files. Use the Color attribute to see vertex paint in Blender. The web renderer assembles and animates the parts at runtime.
+The browser places the models, adds flames, lamps, sky and people, and draws the picture in `renderer.js`. The menu has a graphics setting. Automatic starts at the highest level and lowers itself when frames are slow. The choice is stored apart from the save, under `ember-exchange-graphics`.

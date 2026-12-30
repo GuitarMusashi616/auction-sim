@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classes, formulas, goods, reagents, cost } from './items.js'
+import { classes, formulas, retail, cost } from './items.js'
 import { dungeons } from './dungeons.js'
 import { rerollCost } from './party.js'
-import { repairCost } from './crafts.js'
+import { start, startingGold, price, quoteUnits } from './town.js'
 import { kits, plain, sample } from './simulate.js'
 
 // Seeded, so a failure always means that a rule or number changed.
@@ -64,40 +64,36 @@ test('waves take a few rounds and the boss somewhat longer', () => {
     }
   }
 })
-test('a run costs more coins than it returns and materials close most of the gap', () => {
+test('a first kill funds another recommended party even after a wipe', () => {
   const recipes = Object.fromEntries(formulas.map((f) => [f.id, f.inputs]))
+  const market = start(0)
   for (const [d, { high }] of results.entries()) {
-    const { hire, name, coins } = dungeons[d]
-    const mean = (fn) => high.runs.reduce((n, r) => n + fn(r), 0) / runs
-    const craft = (list) =>
-      list.reduce((n, id) => n + cost(recipes[id]), 0) * 100
-    const supplies = mean(
-      (r) =>
-        craft(r.used.filter((id) => goods[id].power)) -
-        (r.won ? craft(r.belt) : 0),
-    )
-    const repairs = mean((r) => (r.won ? repairCost(r.s, r.gear) : 0))
-    const losses = mean((r) => (r.won ? 0 : craft(r.gear)))
-    const spent = 3 * hire + supplies + repairs + losses
-    const earned = mean((r) => (r.won ? r.gold : 0))
-    assert.ok(3 * hire + supplies + repairs > earned * 1.5, name)
-    // A win covers its repairs, with a little left over for a recipe.
-    const wins = high.runs.filter((r) => r.won)
-    const bill = wins.reduce((n, r) => n + repairCost(r.s, r.gear), 0)
-    const left = coins - bill / wins.length
-    assert.ok(left > -0.1 * coins && left < 0.35 * coins, name + ': ' + left)
-    // Reagents count at their usual auction price.
-    const loot = mean((r) =>
-      r.won
-        ? r.loot.reduce(
-            (n, { id, qty }) =>
-              n + qty * goods[id].base * (reagents.includes(id) ? 270 : 90),
+    const { hire, name } = dungeons[d]
+    for (const run of high.runs) {
+      assert.equal(run.s.gold, run.gold)
+      if (!run.won && !run.wave) {
+        assert.equal(run.gold, 0)
+        continue
+      }
+      const needs = {}
+      for (const id of run.used)
+        for (const [k, n] of Object.entries(recipes[id]))
+          needs[k] = (needs[k] || 0) + n
+      // Check actual opening buyouts, then reference prices for later ranks.
+      const inputs = d
+        ? cost(needs) * retail
+        : Object.entries(needs).reduce(
+            (total, [id, n]) =>
+              total +
+              (id === 'bottle'
+                ? price(id) * n
+                : quoteUnits(market, id, n).total),
             0,
           )
-        : 0,
-    )
-    const closed = loot / (spent - earned)
-    assert.ok(closed > 0.5 && closed < 1.1, name + ': ' + closed)
+      const bill = 3 * hire + inputs
+      if (!d) assert.ok(startingGold >= 2 * bill)
+      assert.ok(run.gold > bill, name + ' ' + run.gold + ' vs ' + bill)
+    }
   }
 })
 test('rerolls stay cheap in early dungeons and get expensive in late ones', () => {

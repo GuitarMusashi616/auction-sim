@@ -1,5 +1,6 @@
 import { picture } from './art.js'
 import { display } from './world.js'
+import { choices, graphics, setGraphics } from './renderer.js'
 import { count, log } from './core.js'
 import { forecast } from './market.js'
 import {
@@ -9,6 +10,7 @@ import {
   ids,
   proficient,
   rarities,
+  retail,
   slotNames,
   statNames,
 } from './items.js'
@@ -61,11 +63,25 @@ import {
   obstacle,
   equip,
   unequip,
+  potionSlots,
   dismiss,
   stats,
 } from './party.js'
-import { beltSize, cheers, edible, pack, unpack, use } from './supplies.js'
-import { enter, march, step } from './combat.js'
+import {
+  beltSize,
+  cheers,
+  edible,
+  pack,
+  unpack,
+  use,
+  personal,
+  thirsty,
+} from './supplies.js'
+import { enter, march, step, manaCost } from './combat.js'
+import { advance, clock, live, over, perform, wait } from './playback.js'
+import { areas } from './arenas.js'
+import { file, names } from './creatures.js'
+import { load } from './load.js'
 import { migrate } from './saves.js'
 
 const key = 'ember-exchange-v3'
@@ -140,7 +156,7 @@ const faces = {
     [
       'Ivy Fernleaf',
       'Provisions & remedies',
-      'Fresh bread, spring water and a few herbs from my garden.',
+      'Fresh bread, spring water and empty bottles for your potions.',
     ],
     [
       'Tarn Stonehide',
@@ -162,10 +178,22 @@ let page = s.fight || s.report ? 4 : 0,
   bidding = false,
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
+// The rules finish a round before the screen shows it. This is the state on
+// screen: during a round being played back, on the way through the portal, and
+// while the party that made it home stands behind the report.
+let guests = null
+function seen() {
+  const { show, trip } = live
+  if (trip) return trip.s || s
+  if (!show) return (panel === 'report' && guests) || s
+  const parties = s.parties.with(s.dungeon, show.party)
+  return { ...s, fight: show.fight, parties }
+}
 const join = (a, fn) => a.map(fn).join('')
 const btn = (a, label, v = '', off = false, cls = '') =>
   `<button data-a="${a}" data-v="${v}" class="${cls}" ${off ? 'disabled' : ''}>${label}</button>`
 const uses = {
+  bottle: 'Alchemy · Sold by Ivy in Market Square',
   ore: 'Smithing and engineering',
   coal: 'Fuel for the forge',
   flax: 'Woven into cloth',
@@ -187,7 +215,7 @@ const describe = (id) => {
   if (uses[id]) return uses[id]
   if (power)
     return (
-      '+' +
+      'Restores up to ' +
       power +
       ' ' +
       supplies[slot] +
@@ -306,15 +334,15 @@ function world() {
     ? people() + sub
     : page === 2
       ? workshop()
-      : s.fight
-        ? '<div class="arena"></div><div class="dock run"></div>'
+      : seen().fight
+        ? '<div class="arena"></div><div class="dock run"></div><div class="floats" aria-hidden="true"></div>'
         : `<div class="dock">${btn('panel', dungeons[s.dungeon].name, 'map')}${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Party ' + team(s).length + '/3', 'party')}${btn('panel', 'Supplies ' + s.belt.length + '/' + beltSize, 'pack')}${entry()}</div>`
   return `<div class="world ${scene()}">${content}</div>`
 }
 // The gear warning always sits beside the Enter button.
 const entry = () =>
   btn('enter', 'Enter', 0, !team(s).length, 'active') +
-  '<small class="risk">Defeat destroys all gear and supplies</small>'
+  '<small class="risk">Keep loot and coins. Defeat costs gear and supplies.</small>'
 function dialogue() {
   const [name, role, text] = faces[scene()][npc]
   let options
@@ -375,14 +403,14 @@ const repairs = () =>
   )
 const damaged = (a) => {
   const list = Object.entries(Object.groupBy(s.broken, (id) => id))
-  return grid(
+  return `<div class="damaged">${grid(
     join(list, ([id, { length }]) => {
       const cost = repairCost(s, [id])
       return a
         ? tile(id, length, a, cost, s.gold < cost, false, 'Repair one')
         : tile(id, length)
     }),
-  )
+  )}</div>`
 }
 const workbench = () =>
   title('Repairs') +
@@ -459,7 +487,7 @@ const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
-  const unit = coins(Math.round(worth(s, id) * 100))
+  const unit = coins(Math.round(worth(s, id) * retail))
   if (!history) return '<small>Guide price · ' + unit + ' each</small>'
   const peak = Math.max(...history)
   const bars = join(
@@ -538,7 +566,7 @@ function exchange() {
           (selected
             ? title(named(selected)) +
               prices(selected) +
-              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', goods[selected].base * 75)}${field('buy', 'Buyout', goods[selected].base * 120)}${btn('list', 'List lot')}`
+              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', Math.round(goods[selected].base * retail * 0.75))}${field('buy', 'Buyout', Math.round(goods[selected].base * retail * 1.2))}${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
@@ -631,7 +659,10 @@ function recruits() {
       const { role } = classes[m.type]
       return card(
         m,
-        role + '<br>' + training(classes[m.type]),
+        role +
+          (stats(m).mana ? ' · ' + manaCost(m) + ' mana per cast' : '') +
+          '<br>' +
+          training(classes[m.type]),
         btn('hire', 'Hire ' + coins(m.cost), i, full || s.gold < m.cost),
       )
     }) +
@@ -641,7 +672,7 @@ function recruits() {
 // Packing before a run. Clicking moves one unit between backpack and belt.
 const larder = () =>
   title('Supplies · ' + s.belt.length + '/' + beltSize) +
-  '<small>Meals at camp. Potions any time.</small><div class="grid belt">' +
+  '<small>Shared belt · Eat at camp. Reserve potions under Party → Equip.</small><div class="grid belt">' +
   join(Array.from({ length: beltSize }), (_, i) =>
     s.belt[i]
       ? tile(s.belt[i], '', 'unpack', null, false, false, 'Unpack', i)
@@ -666,18 +697,19 @@ const larder = () =>
 function gear() {
   const m = team(s)[member]
   const slot = (id) => {
-    const worn = m.gear[id]
+    const worn = m.gear[id] ?? m.potions?.[id]
     return (
       '<div class="slot">' +
       (worn
         ? tile(worn, 1, 'unequip', null, false, false, 'Remove', id)
         : '<div class="empty">+</div>') +
-      slotNames[id].replace(/.* e/, 'E') +
+      (slotNames[id] ?? cap(id) + ' potion').replace(/.* e/, 'E') +
       '</div>'
     )
   }
   // Items this member cannot use stay visible, with the missing need below.
-  const kit = held(s).filter((id) => equipment.includes(goods[id].slot))
+  const places = [...equipment, ...potionSlots(m)]
+  const kit = held(s).filter((id) => places.includes(goods[id].slot))
   const usable = join(
     kit.filter((id) => !obstacle(m, id)),
     (id) => tile(id, count(s, id), 'equip', null, false, false, 'Equip'),
@@ -697,69 +729,106 @@ function gear() {
         '</small>',
     ) +
     '<div class="grid worn">' +
-    join(equipment, slot) +
+    join(places, slot) +
     '</div>' +
     title('Backpack') +
+    '<small>Personal potions are used before shared supplies.</small>' +
     (grid(usable) || '<p>Nothing to equip.</p>') +
     (others ? '<small>Can’t use</small>' + grid(others) : '') +
     btn('panel', 'Back to party', 'party')
   )
 }
-// Short floating notes for what happened to a member this round.
-const notes = {
-  hit: (n) => '−' + n,
-  crit: (n) => '−' + n + '!',
-  dodge: () => 'Dodge',
-  poison: (n) => '☠ −' + n,
-  heal: (n) => '+' + n,
-  shield: (n) => '◈ ' + n,
-  health: (n) => '✚ ' + n,
-  mana: (n) => '◆ ' + n,
-}
-const meter = (n, max, kind = '') =>
-  `<div class="meter ${kind}"><i style="width:${(100 * n) / max}%"></i><span>${n} / ${max}</span></div>`
+// Bars and marks are filled in by gauges, so that they move instead of jumping.
+const meter = (kind = '') =>
+  `<div class="meter ${kind}"><s></s><i></i><span></span></div>`
 // How far this enemy strays from the average of its kind.
-const mood = (vigor) => (vigor > 1.2 ? 'Fierce ' : vigor < 0.8 ? 'Frail ' : '')
-const lower = (t) => t.toLowerCase()
+const mood = (vigor) => (vigor > 1.2 ? 'Fierce' : vigor < 0.8 ? 'Frail' : '')
+const the = (name) =>
+  'the ' + (/^(The|Lord) /.test(name) ? name.replace('The ', '') : name.toLowerCase())
 function battle() {
-  const f = s.fight,
+  const { fight: f, dungeon, parties } = seen(),
     foe = foes[f.foe]
   const ally = (m, i) => {
-    const { health, mana } = stats(m)
-    const status =
-      (m.shield ? `<em class="shield">◈ ${m.shield}</em>` : '') +
-      (m.poison ? `<em class="venom">☠ ${m.poison}</em>` : '')
-    const events = join(
-      f.events.filter((e) => e.i === i),
-      ({ kind, n }) => `<span class="${kind}">${notes[kind](n)}</span>`,
+    const doses = join(Object.entries(m.potions ?? {}), ([slot, id]) =>
+      tile(
+        id,
+        '',
+        'personal',
+        null,
+        !s.fight || !thirsty(team(s)[i], slot),
+        false,
+        'Use on this recruit',
+        i + '-' + slot,
+      ),
     )
-    return `<div class="${m.hp ? '' : 'dead'}"><b>${classes[m.type].name}${status}</b>${meter(m.hp, health)}${mana ? meter(m.mana, mana, 'mana') : ''}<strong>${events}</strong></div>`
+    return `<div class="ally">${portrait(m)}<div><b>${classes[m.type].name}</b>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses">${doses}</div>`}</div><p class="marks"></p></div>`
   }
-  const marks = join([1, 2, 3, '☠'], (n, i) => {
+  const steps = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
     return `<i class="${i === f.wave && !f.camp ? 'now' : state}">${n}</i>`
   })
-  const steps = `<div class="steps">${marks}</div>`
-  const feel = mood(f.vigor)
-  const enemy = feel ? feel + foe.name.replace(/^./, lower) : foe.name
-  const belt = join(s.belt, (id, i) => {
+  // After a defeat the supplies are gone, but they stay in sight until the end.
+  const packed = s.fight ? s.belt : s.report?.belt || []
+  const belt = join(packed, (id, i) => {
     const meal = goods[id].slot === 'food'
     const off = meal && (!f.camp || f.fed)
     const hint = !off ? 'Use' : f.camp ? 'Already fed' : 'Camp only'
     return tile(id, '', 'use', null, off, false, hint, i)
   })
-  const next = f.camp && foes[foeFor(s.dungeon, f.wave + 1)]
+  const next = f.camp && foeFor(dungeon, f.wave + 1)
+  const feel = mood(f.vigor)
   return [
-    `<div class="allies">${join(team(s), ally)}</div>
- <div class="foe">${
+    `<div class="allies">${join(parties[dungeon], ally)}</div>
+ <div class="foe${f.wave === 3 ? ' boss' : ''}">${
    f.camp
-     ? `<div><b>Camp</b>${steps}</div><small>Next: ${next.name} · ${next.trait}</small>`
-     : `<b>${enemy}${f.poison ? `<em class="venom">☠ ${f.poison}</em>` : ''}</b><div><small>${foe.trait}</small>${steps}</div>${meter(f.hp, f.max, 'enemy')}<strong>${!f.hp ? 'Defeated' : f.damage ? '−' + f.damage + (f.crit ? '!' : '') : ''}</strong>`
+     ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${foes[next].trait}</small>`
+     : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${foe.trait}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
     `<div class="grid">${belt || '<small>No supplies</small>'}</div>
  <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
+}
+const marks = ({ shield, poison }) =>
+  (shield > 0 ? `<em class="shield">${shield}</em>` : '') +
+  (poison > 0 ? `<em class="venom">${poison}</em>` : '')
+function fill(el, n, max) {
+  const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
+  // The pale bar behind follows more slowly and shows what was just lost.
+  for (const bar of el.querySelectorAll('i, s'))
+    if (bar.style.width !== width) bar.style.width = width
+  el.classList.toggle('low', n / max < 0.3)
+  draw(el.querySelector('span'), n + ' / ' + max)
+}
+// Brings the health panels up to what the screen has shown so far.
+function gauges() {
+  const { fight: f, dungeon, parties } = seen(),
+    { show } = live
+  if (!f) return
+  const t = show?.clock.t
+  const turn = show?.beats.find((b) => t >= b.start && t < b.start + b.time)
+  document.querySelectorAll('.ally').forEach((el, i) => {
+    const m = parties[dungeon][i],
+      max = stats(m)
+    // Potions given by hand already count in the rules, but not in the playback.
+    const extra = (kind) =>
+      live.gifts.reduce(
+        (n, g) => n + (show && g.show === show && g.i === i && g.kind === kind && g.n),
+        0,
+      )
+    const [life, mana] = el.querySelectorAll('.meter')
+    fill(life, m.hp && Math.min(max.health, m.hp + extra('health')), max.health)
+    if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
+    draw(el.querySelector('.marks'), m.hp ? marks(m) : '')
+    el.classList.toggle('dead', !m.hp)
+    el.classList.toggle('acting', turn?.by === i)
+  })
+  const foe = $('.foe')
+  if (f.camp || !foe) return
+  fill(foe.querySelector('.enemy'), f.hp, f.max)
+  draw(foe.querySelector('.marks'), f.hp ? marks(f) : '')
+  foe.classList.toggle('dead', !f.hp)
+  foe.classList.toggle('acting', !!turn?.foe)
 }
 function report() {
   const { won, dungeon, wave, loot, gold, gear, belt, fallen } = s.report
@@ -779,10 +848,11 @@ function report() {
         part('Supplies returned', belt) +
         again
     : title('Party lost · ' + dungeons[dungeon].name) +
-        `<p>Fell to the ${foes[foeFor(dungeon, wave)].name}, ${wave === 3 ? 'the boss' : 'wave ' + (wave + 1) + ' of 4'}.</p>` +
+        `<p>Fell to ${the(names[dungeon][foeFor(dungeon, wave)])}, ${wave === 3 ? 'the boss' : 'wave ' + (wave + 1) + ' of 4'}.</p>` +
         part('Gear destroyed', gear) +
         part('Supplies lost', belt) +
-        part('Loot left behind', loot) +
+        part('Loot kept', loot) +
+        (gold ? coins(gold) : '') +
         again
 }
 const again = `<div class="tabs">${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Choose dungeon', 'map')}</div>`
@@ -822,8 +892,23 @@ const panels = {
         `<label class="slider">${name} <output>${s[id]}×</output><input id="${id}" type="range" min="0.5" max="${id === 'speed' ? 4 : 3}" step="0.5" value="${s[id]}"></label>`,
     ) +
     '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
+    title('Graphics') +
+    '<div class="tabs">' +
+    join(choices, (id) =>
+      btn(
+        'graphics',
+        { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High' }[id],
+        id,
+        false,
+        graphics.choice === id ? 'active' : '',
+      ),
+    ) +
+    '</div>' +
+    (graphics.choice === 'auto'
+      ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
+      : '') +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Win to keep the loot and repair the gear. Lose and everything they carry is gone.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -839,7 +924,7 @@ function heading() {
     '<div class="brand">' +
       picture(['bank', 'castle', 'anvil', 'stall', 'portal'][page]) +
       '<div><small>Emberfall</small><h1>' +
-      (s.fight ? dungeons[s.dungeon].name : pages[page]) +
+      (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
       wallet() +
       btn('guide', 'Menu') +
@@ -848,7 +933,7 @@ function heading() {
   $('.bag').setAttribute('aria-label', 'Backpack')
 }
 function render(keep = false) {
-  if (panel !== 'report') s.report = null
+  if (panel !== 'report' && !live.show && !live.trip) s.report = guests = null
   if (panel === 'gear' && !team(s)[member]) panel = 'party'
   const { id, dataset, classList } = document.activeElement || {}
   // Tiles would reopen their tooltip on focus.
@@ -874,16 +959,19 @@ function render(keep = false) {
         'page',
         '<kbd>' + (i + 1) + '</kbd>' + p,
         i,
-        s.fight,
+        !!(s.fight || live.show || live.trip),
         page === i ? 'active' : '',
       ),
     ),
   )
   draw($('main'), world())
-  if (s.fight) {
+  document.body.classList.toggle('travelling', !!live.trip)
+  document.body.classList.toggle('fighting', !!seen().fight)
+  if (seen().fight) {
     const [arena, dock] = battle()
     draw($('.arena'), arena)
     draw($('.run'), dock)
+    gauges()
   }
   $('#overlay').innerHTML = panel
     ? `<div class="shade" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
@@ -906,7 +994,7 @@ function render(keep = false) {
     ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused) $(focused)?.focus({ preventScroll: true })
-  display(scene(), s, panel, npc)
+  display(scene(), seen(), panel, npc)
   save()
 }
 const number = (id) => Number($('#' + id).value)
@@ -978,7 +1066,11 @@ document.addEventListener('click', (e) => {
     $('aside').hidden = !bag
     if (bag) $('aside').innerHTML = backpack()
     return
-  } else if (a === 'use') use(s, n)
+  } else if (a === 'use') hand(() => use(s, n))
+  else if (a === 'personal') {
+    const [i, slot] = v.split('-')
+    hand(() => personal(s, Number(i), slot))
+  } else if (a === 'graphics') setGraphics(v)
   else if (a === 'guide') {
     bag = false
     panel = 'guide'
@@ -1036,9 +1128,15 @@ document.addEventListener('click', (e) => {
   else if (a === 'reroll') reroll(s)
   else if (a === 'pack') pack(s, v)
   else if (a === 'unpack') unpack(s, n)
-  else if (a === 'march') march(s)
+  else if (a === 'march') {
+    march(s)
+    pause(1000)
+  }
   else if (a === 'manual') s.manual = !s.manual
-  else if (a === 'haste') s.haste = (s.haste % 3) + 1
+  else if (a === 'haste') {
+    s.haste = (s.haste % 3) + 1
+    live.show?.clock.pace(s.haste)
+  }
   else if (a === 'gear') {
     member = n
     panel = 'gear'
@@ -1049,6 +1147,7 @@ document.addEventListener('click', (e) => {
     enter(s)
     panel = ''
     bag = false
+    if (s.fight) depart()
   }
   if (msg) {
     notify(msg)
@@ -1084,6 +1183,28 @@ setInterval(() => {
     render(true)
   } else $('#progress progress').value = Date.now() - s.cast.start
 }, 70)
+// Supplies used by hand take effect at once, in the middle of a round as well.
+function hand(give) {
+  const pools = { health: 'hp', mana: 'mana' }
+  const levels = () => team(s).map(({ hp, mana }) => ({ hp, mana }))
+  const before = levels()
+  give()
+  const at = performance.now() / 1000
+  live.gifts = live.gifts.filter(
+    (g) => at - g.at < 1.5 || (g.show && g.show === live.show),
+  )
+  levels().forEach((m, i) => {
+    for (const [kind, pool] of Object.entries(pools))
+      if (m[pool] > before[i][pool])
+        live.gifts.push({
+          i,
+          kind,
+          n: m[pool] - before[i][pool],
+          show: live.show,
+          at,
+        })
+  })
+}
 // Rounds wait while a button is held, because a redraw would swallow the click.
 let pressing = false
 document.addEventListener(
@@ -1092,17 +1213,103 @@ document.addEventListener(
 )
 for (const name of ['pointerup', 'pointercancel'])
   document.addEventListener(name, () => setTimeout(() => (pressing = false)))
-function round() {
-  setTimeout(round, 900 / s.haste)
-  if (!s.fight || s.fight.camp || pressing) return
-  step(s)
-  if (!s.fight) {
-    trail.length = 0
-    panel = 'report'
+let quiet = 0
+const pause = (ms) => (quiet = performance.now() + ms)
+// Models load for a while after opening the page. Without 3D the fight goes on.
+const loading = () =>
+  performance.now() < 20000 && !document.body.matches('.ready, .fallback')
+// One look at the clock. Rounds run on timers instead of frames, because hidden
+// tabs draw no frames.
+function pulse() {
+  const { show, trip } = live
+  if (trip) return walk(trip)
+  if (show) {
+    advance(show)
+    gauges()
+    if (!over(show) || pressing) return
+    advance(show, show.time)
+    live.show = null
+    if (!s.fight) return conclude()
   }
+  if (!s.fight || s.fight.camp || pressing || loading()) return
+  if (!show && performance.now() < quiet) return
+  round()
+}
+function round() {
+  const { fight } = s,
+    party = team(s)
+  const before = structuredClone({ fight, party })
+  step(s)
+  if (fight.turn > before.fight.turn) {
+    live.show = perform(before, { fight, party })
+    live.show.clock.pace(s.haste)
+  } else if (s.fight) pause(0)
+  else return depart({ ...s, fight, parties: s.parties.with(s.dungeon, party) })
   render(true)
 }
-setTimeout(round, 900)
+function conclude() {
+  trail.length = 0
+  panel = 'report'
+  render(true)
+}
+// Seconds for both halves of a walk through the portal.
+const legs = { enter: [2.6, 2.3], home: [1.3, 2.1] }
+// Sends the party into the dungeon, or home from the one in party's state.
+function depart(from) {
+  trail.length = 0
+  const kind = from ? 'home' : 'enter'
+  if (!document.body.classList.contains('ready')) return from && conclude()
+  live.trip = {
+    kind,
+    leg: 0,
+    time: legs[kind][0],
+    clock: clock(),
+    s: from || { ...s, fight: null },
+    loaded: !!from,
+  }
+  if (from) return render(true)
+  const { trip } = live
+  Promise.allSettled(
+    [...areas[s.dungeon].needs, file(s.dungeon)].map(load),
+  ).then(() => (trip.loaded = true))
+}
+function walk(trip) {
+  const { clock: c, kind, leg, time, loaded, skipped } = trip
+  // The veil stays closed until the place is there, but not forever.
+  if (c.t < time || (!loaded && !skipped && c.t < time + 15)) return
+  const home = kind === 'home'
+  if (leg === 0) {
+    const s2 = home ? { ...trip.s, fight: null } : null
+    if (!skipped) {
+      Object.assign(trip, { leg: 1, time: legs[kind][1], clock: clock(), s: s2 })
+      return render(true)
+    }
+    trip.s = s2
+  }
+  live.trip = null
+  if (home) {
+    guests = trip.s
+    return conclude()
+  }
+  pause(250)
+  render(true)
+}
+function skip(e) {
+  const { trip } = live
+  if (!trip || e.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key))
+    return
+  trip.skipped = true
+  trip.clock.skip(trip.time)
+}
+for (const name of ['pointerdown', 'keydown'])
+  document.addEventListener(name, skip, true)
+function loop() {
+  pulse()
+  const { show } = live
+  setTimeout(loop, show ? Math.min(100, Math.max(8, 1000 * wait(show))) : 60)
+}
+pause(900)
+loop()
 render()
 
 const tip = document.body.appendChild(document.createElement('div'))

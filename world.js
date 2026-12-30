@@ -2,17 +2,45 @@
 import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { areas } from './arenas.js'
-import { load, loaded } from './load.js'
+import { keep, load, loaded, progress, share, shared, warm } from './load.js'
 import { gnomeHead, unpack } from './geometry.js'
-import { glow, library, put, stage } from './models.js'
-import { clamp, labels, light, pointer, targets, updates, view } from './scene.js'
-import { figure, loadPeople } from './figures.js'
-import { interior } from './halls.js'
+import {
+  addSurfaces,
+  adopt,
+  forget,
+  glow,
+  library,
+  put,
+  stage,
+} from './models.js'
+import {
+  createRenderer,
+  draw,
+  onLevel,
+  pace,
+  resize,
+  rest,
+  shadowSize,
+  surround,
+} from './renderer.js'
+import {
+  belongings,
+  clamp,
+  labels,
+  light,
+  pointer,
+  targets,
+  updates,
+  view,
+} from './scene.js'
+import { file } from './creatures.js'
+import { figure } from './figures.js'
+import { interior, needs } from './halls.js'
 import { fight } from './battle.js'
 import { portalHall } from './portal.js'
 import { outfitFor } from './wardrobe.js'
 const canvas = document.querySelector('#viewport')
-const camera = new T.PerspectiveCamera(36, 1, 0.25, 55)
+const camera = new T.PerspectiveCamera(36, 1, 0.25, 140)
 const pick = new T.Raycaster()
 let renderer,
   signature,
@@ -24,6 +52,25 @@ let renderer,
   lastTurn
 const status = document.querySelector('#loading')
 const veil = document.querySelector('#veil')
+// The lighting that metal and glass reflect in each place.
+const atmosphere = {
+  auction: 'hall',
+  home: 'hall',
+  trainers: 'forge',
+  masters: 'arcane',
+  market: 'day',
+  portal: 'night',
+}
+// Scenes may add their own lights. Every caster follows the graphics setting.
+function sizeShadows() {
+  const size = shadowSize()
+  stage.traverse((o) => {
+    if (!o.castShadow || !o.isLight || o.shadow.mapSize.x === size) return
+    o.shadow.mapSize.set(size, size)
+    o.shadow.map?.dispose()
+    o.shadow.map = null
+  })
+}
 function build() {
   const { room, s } = view.current
   stage.clear()
@@ -32,16 +79,21 @@ function build() {
   zoom = 1
   view.hover = view.camera = null
   view.veil = 0
+  view.look = {}
   const outside = room === 'portal'
   stage.background = new T.Color(outside ? 0x111a37 : 0x2c1917)
   stage.fog = new T.FogExp2(outside ? 0x1d2041 : 0x361e22, 0.045)
-  stage.add(new T.HemisphereLight(0xc2c8f4, 0x965136, 0.79))
+  stage.environment = surround(atmosphere[room])
+  stage.environmentIntensity = 0.5
+  view.fill = new T.HemisphereLight(0xc2c8f4, 0x965136, needs[room].length ? 1 : 0.55)
+  stage.add(view.fill)
   if (room === 'market') {
     stage.background = new T.Color(0xa9def9)
     stage.fog = new T.FogExp2(0xc5e4ed, 0.054)
-    stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.49))
+    stage.add(new T.HemisphereLight(0xeaffff, 0xb5a061, 1.1))
   }
   const key = put(stage, new T.DirectionalLight(0xffe0b5, 1.69), -4.7, 5, 3)
+  view.key = key
   key.castShadow = true
   Object.assign(key.shadow.camera, {
     left: -5,
@@ -51,11 +103,13 @@ function build() {
     near: 0.1,
     far: 16,
   })
-  key.shadow.mapSize.set(1024, 1024)
-  key.shadow.normalBias = 0.012
+  key.shadow.normalBias = 0.025
   key.shadow.bias = -0.0004
-  light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
-  light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  sizeShadows()
+  if (!needs[room].length) {
+    light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
+    light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
+  }
   // Slowly drifting embers catch the light close to the fire or portal.
   if (outside || room === 'home' || room === 'trainers') {
     for (let i = 0; i < 22; i++) {
@@ -91,6 +145,8 @@ function paintCards() {
       const card = new T.Scene(),
         cam = new T.PerspectiveCamera(32, 1, 0.05, 7)
       card.background = new T.Color(0x282223)
+      card.environment = surround('hall')
+      card.environmentIntensity = 0.6
       card.add(new T.HemisphereLight(0xffebd4, 0x987565, 1.85))
       put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
       put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
@@ -102,14 +158,15 @@ function paintCards() {
       const k = height / 1.85
       cam.position.set(0, 1.43 * k, 3.64 * k)
       cam.lookAt(0, 1.02 * k, 0)
-      const size = 160 / renderer.getPixelRatio()
+      // Drawn at twice the size, because the canvas itself has no antialiasing.
+      const size = 320 / renderer.getPixelRatio()
       renderer.setViewport(0, 0, size, size)
       renderer.render(card, cam)
       const copy = document.createElement('canvas')
       copy.width = copy.height = 160
-      copy
-        .getContext('2d')
-        .drawImage(canvas, 0, canvas.height - 160, 160, 160, 0, 0, 160, 160)
+      const pen = copy.getContext('2d')
+      pen.imageSmoothingQuality = 'high'
+      pen.drawImage(canvas, 0, canvas.height - 320, 320, 320, 0, 0, 160, 160)
       if (portraits.size >= 64) portraits.clear()
       portraits.set(id, copy)
       renderer.setViewport(0, 0, innerWidth, innerHeight)
@@ -117,23 +174,77 @@ function paintCards() {
     el.getContext('2d').drawImage(portraits.get(id), 0, 0)
   }
 }
-// Model files the current scene uses beyond the shared ones.
+// The first generation of models, painted by vertex. Figures, creatures and camps
+// still use these. A file leaves the list with the last mesh drawn from it.
+const legacy = ['actors', 'props']
+share(...legacy, 'halls_surfaces')
+const unpacked = new Set()
+// Models that came from each hall file.
+const adopted = new Map()
+// Files a place cannot do without, beyond the shared ones, and files it can: a
+// dungeon whose monsters are not modeled yet shows stand-ins.
 const needed = ({ room, s }) =>
-  room === 'portal' && s.fight ? areas[s.dungeon].needs : []
-function sync() {
-  if (!ready) return
-  const { room, s, panel, npc } = view.current
-  const missing = needed(view.current).filter((name) => !loaded(name))
-  if (missing.length) {
-    status.textContent = 'Travelling…'
+  room === 'portal' && s.fight && areas[s.dungeon].needs.length
+    ? areas[s.dungeon].needs
+    : needs[room]
+const wanted = ({ room, s }) =>
+  room === 'portal' && s.fight ? [file(s.dungeon)] : []
+const absent = new Set()
+const bar = document.createElement('progress')
+let announce
+// Shows how far loading has come. Quick loads pass without a message.
+function wait(names) {
+  document.body.classList.remove('ready')
+  const first = !signature
+  const tell = () => {
+    status.textContent = first ? 'Entering Emberfall…' : 'Travelling…'
+    bar.value = progress(names)
+    status.append(bar)
     status.hidden = false
-    Promise.all(missing.map(load)).then(sync, (error) => {
+  }
+  clearInterval(announce)
+  if (first) tell()
+  announce = setInterval(tell, first ? 60 : 180)
+}
+function sync() {
+  if (!ready || !view.current) return
+  const { room, s, panel, npc } = view.current
+  const must = [...shared, ...needed(view.current)],
+    may = wanted(view.current)
+  const all = [...must, ...may.filter((name) => !absent.has(name))]
+  if (all.some((name) => !loaded(name))) {
+    wait(all)
+    Promise.all(
+      all.map((name) =>
+        load(name).catch((error) => {
+          if (must.includes(name)) throw error
+          absent.add(name)
+        }),
+      ),
+    ).then(sync, (error) => {
+      clearInterval(announce)
       console.error(error)
       status.textContent = 'This place did not load. Reload to try again.'
+      status.hidden = false
     })
     return
   }
+  clearInterval(announce)
   status.hidden = true
+  for (const name of legacy) {
+    if (unpacked.has(name)) continue
+    unpacked.add(name)
+    unpack(loaded(name), library)
+    if (name !== 'actors') continue
+    library.gnome = gnomeHead(library.gob)
+    library.gnomeEyes = library.tinkerEyes
+  }
+  for (const name of all) {
+    if (!name.startsWith('halls_') || adopted.has(name)) continue
+    const gltf = loaded(name)
+    if (name === 'halls_surfaces') addSurfaces(gltf)
+    adopted.set(name, name === 'halls_surfaces' ? [] : adopt(gltf))
+  }
   const key = JSON.stringify([
     room,
     room === 'home'
@@ -153,11 +264,19 @@ function sync() {
       : null,
   ])
   if (key !== signature) {
+    const old = belongings.length
     stage.traverse((o) => {
-      if (o.isLight) o.dispose()
+      if (o.isLight || o.isInstancedMesh) o.dispose()
     })
     build()
+    for (const thing of belongings.splice(0, old)) thing.dispose()
+    for (const name of keep(all)) {
+      forget(adopted.get(name) || [])
+      adopted.delete(name)
+    }
+    if (!signature) begin()
     signature = key
+    rest()
   }
   if (lastTurn !== s.fight?.turn) {
     view.turn = performance.now() / 1000
@@ -167,6 +286,12 @@ function sync() {
   for (const l of labels) l.el = document.querySelector(l.selector)
   paintCards()
   document.body.classList.add('ready')
+}
+// Runs once, when the first place is on screen.
+function begin() {
+  renderer.setAnimationLoop(frame)
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
+  idle(() => warm(Object.values(needs).flat()))
 }
 export function display(room, s, panel, npc) {
   view.current = { room, s, panel, npc }
@@ -215,31 +340,15 @@ canvas.addEventListener('dblclick', () => {
   yaw = pitch = 0
   zoom = 1
 })
-let resolution = 1,
-  slowFrames = 0
-function resize() {
-  renderer.setPixelRatio(
-    Math.min(
-      1.5,
-      devicePixelRatio,
-      Math.sqrt(3000000 / (innerWidth * innerHeight)),
-    ) * resolution,
-  )
+function fit() {
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight, false)
+  resize()
 }
 let target = new T.Vector3(0, 1.37, 0)
 let previous = 0
 function frame(ms) {
-  // Keep the interface sharp even when a slow GPU needs a smaller render target.
-  if (ms - previous > 50 && !document.hidden) slowFrames++
-  else slowFrames = Math.max(0, slowFrames - 1)
-  if (slowFrames >= 18 && resolution > 0.61) {
-    resolution *= 0.77
-    slowFrames = 0
-    resize()
-  }
+  pace(ms, ms - previous)
   const alpha = 1 - Math.exp(-Math.min(120, ms - previous) * 0.006)
   previous = ms
   const t = ms * 0.001
@@ -270,8 +379,14 @@ function frame(ms) {
     zoom *
     Math.max(1, 1.61 / camera.aspect)
   const a = yaw + pointer.x * 0.032
+  // Scenes that direct the camera add this to their own view.
+  view.orbit = { yaw: a, pitch, zoom }
   const high =
-    (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6)
+    Math.min(
+      (counter ? 1.704 : home ? 3.17 : 2.186) + pitch * Math.min(radius, 6),
+      // The camera stays under the beams of the workshop.
+      home ? 3.8 : 9,
+    )
   const center = view.focus ? view.focus.position.x + 0.716 : 0
   camera.position.lerp(
     new T.Vector3(
@@ -307,34 +422,16 @@ function frame(ms) {
       Math.round((clamp((1 - p.y) * 50, 13, 82) * innerHeight) / 100) + 'px'
     el.classList.toggle('lit', rig === view.hover)
   }
-  renderer.render(stage, camera)
+  draw(stage, camera, view.look)
 }
 async function start() {
-  renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-  })
-
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFSoftShadowMap
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.09
-  resize()
-  addEventListener('resize', resize)
-  await Promise.all([
-    loadPeople(),
-    ...['actors', 'halls', 'props', 'decor'].map(async (id) =>
-      unpack(await load(id), library),
-    ),
-  ])
-  library.gnome = gnomeHead(library.gob)
-  library.gnomeEyes = library.tinkerEyes
+  renderer = createRenderer(canvas)
+  fit()
+  addEventListener('resize', fit)
+  onLevel(sizeShadows)
   camera.position.set(0, 2, 5)
   ready = true
   sync()
-  renderer.setAnimationLoop(frame)
-  status.hidden = true
 }
 start().catch((error) => {
   console.error(error)

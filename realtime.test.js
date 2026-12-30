@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import {
   start,
   syncMarket,
@@ -13,11 +14,16 @@ import { equipment, ids } from './items.js'
 import { picture } from './art.js'
 
 test('every item has its own illustration', () => {
-  const images = ids.map(picture)
-  assert.ok(
-    images.every((svg) => !svg.includes('undefined') && svg.includes('<path')),
-  )
-  assert.equal(new Set(images).size, ids.length)
+  const places = 'bank castle anvil stall portal bag bottle'.split(' ')
+  const all = [...new Set([...ids, ...places])]
+  const images = all.map(picture)
+  // Every picture is a place of its own in a file that exists.
+  for (const html of images) {
+    const [, file] = html.match(/url\((assets\/icons\/\d+\.webp)\);--at:[\d.]+% [\d.]+%"/)
+    assert.ok(existsSync(new URL(file, import.meta.url)), file)
+  }
+  assert.equal(new Set(images).size, all.length)
+  assert.throws(() => picture('nothing'))
 })
 test('depleted material, gear and rare lots take 10, 15 and 30 minutes to fully recover', () => {
   const s = start(0)
