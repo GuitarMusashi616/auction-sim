@@ -16,7 +16,16 @@ import {
   team,
   unequip,
 } from './party.js'
-import { beltSize, cheers, drink, eat, pack, unpack, use } from './supplies.js'
+import {
+  beltSize,
+  cheers,
+  drink,
+  eat,
+  pack,
+  unpack,
+  use,
+  personal,
+} from './supplies.js'
 import { enter, manaCost, march, step } from './combat.js'
 import { findGear, odds } from './loot.js'
 import { repair, repairCost } from './crafts.js'
@@ -243,7 +252,7 @@ test('poison levels off instead of growing without end', () => {
   assert.ok(seen[1] > seen[0])
   assert.ok(Math.max(...seen) < seen[0] * 2.2)
 })
-test('a wipe destroys gear, supplies and loot, and nothing else', () => {
+test('a wipe keeps every kill reward but destroys gear and supplies', () => {
   const s = crew([0, 5], ['stew_0', 'draught_0'], ['sword_0', 'dagger_0'])
   add(s, 'ore', 3)
   const inv = reload(s.inv),
@@ -254,8 +263,10 @@ test('a wipe destroys gear, supplies and loot, and nothing else', () => {
   assert.ok(found)
   assert.deepEqual(s.inv, inv)
   lose(s)
+  for (const { id, qty } of s.report.loot) add({ inv }, id, qty)
   assert.deepEqual(s.inv, inv)
-  assert.equal(s.gold, gold)
+  assert.ok(s.report.gold > 0)
+  assert.equal(s.gold, gold + s.report.gold)
   assert.deepEqual([s.broken, s.belt, s.parties[0]], [[], [], []])
   assert.equal(s.cleared, 0)
   assert.equal(s.report.won, false)
@@ -435,10 +446,11 @@ test('random play conserves every coin and item', () => {
           for (const id of before) change(id, -1)
           if (s.fight) check()
         }
-        if (s.report?.won) {
+        if (s.report) {
           purse += s.report.gold
           for (const { id, qty } of s.report.loot) change(id, qty)
-        } else if (s.report)
+        }
+        if (s.report && !s.report.won)
           for (const id of [...s.report.gear, ...s.report.belt]) change(id, -1)
         s.report = null
       }
@@ -503,4 +515,77 @@ test('a phase 2 save keeps its party, gear and supplies when the rules change', 
 test('every enemy has a trait and every class a role', () => {
   assert.ok(foes.every((f) => f.name && f.trait))
   assert.ok(classes.every((c) => c.role && c.skill))
+})
+
+test('personal doses follow the recruit, restore only missing points and leave shared stock alone', () => {
+  const s = crew([0, 4], ['salve', 'dew'])
+  const [warrior, mage] = team(s)
+  const max = stats(mage)
+  for (const id of ['dew', 'salve', 'draught_0']) add(s, id, 1)
+  equip(s, 0, 'dew')
+  assert.equal(count(s, 'dew'), 1)
+  equip(s, 1, 'dew')
+  equip(s, 1, 'salve')
+  equip(s, 1, 'draught_0')
+  assert.equal(count(s, 'salve'), 1)
+  assert.deepEqual(stats(mage), max)
+  enter(s)
+  personal(s, 1, 'health')
+  assert.equal(mage.potions.health, 'draught_0')
+  mage.hp -= 2
+  warrior.hp = 1
+  assert.equal(personal(s, 1, 'health').power, 2)
+  assert.equal(mage.hp, max.health)
+  assert.equal(warrior.hp, 1)
+  s.manual = true
+  mage.mana = 0
+  warrior.hp = stats(warrior).health
+  s.fight.attack = 0
+  step(s)
+  assert.equal(mage.mana, 0)
+  s.manual = false
+  step(s)
+  assert.equal(mage.mana, goods.dew.power - manaCost(mage))
+  assert.ok(s.fight.events.some((e) => e.i === 1 && e.skill === 'burst'))
+  assert.deepEqual(mage.potions, {})
+  assert.deepEqual(s.belt, ['salve', 'dew'])
+  assert.deepEqual(stats(mage), max)
+})
+
+test('unused personal potions return on dismissal or victory and are lost on defeat', () => {
+  for (const end of [dismiss, win, lose]) {
+    const s = crew([4])
+    add(s, 'dew', 1)
+    equip(s, 0, 'dew')
+    if (end !== dismiss) enter(s)
+    const copy = reload(s)
+    copy.manual = true
+    end(copy, 0)
+    assert.equal(count(copy, 'dew'), Number(end !== lose))
+    assert.ok(!copy.broken.includes('dew'))
+    if (copy.report) assert.deepEqual(copy.report.belt, ['dew'])
+  }
+})
+
+test('old shops refresh once while preserving active bids and existing hires', () => {
+  const s = start(0)
+  hire(s, 0)
+  const party = reload(team(s))
+  const lot = s.lots[0]
+  lot.bid = lot.min
+  lot.due = s.day + 2
+  s.gold -= lot.bid
+  const before = reload(lot)
+  s.stock = { herb: 1 }
+  s.offers[0][2].cost = 1600
+  migrate(s)
+  assert.deepEqual(team(s), party)
+  assert.deepEqual(
+    s.lots.find((l) => l.key === lot.key),
+    before,
+  )
+  assert.equal(s.offers[0][2].cost, dungeons[0].hire)
+  assert.ok(s.stock.bottle && !s.stock.herb)
+  const saved = reload(s)
+  assert.deepEqual(migrate(saved), reload(s))
 })
