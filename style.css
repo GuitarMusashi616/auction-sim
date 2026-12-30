@@ -82,8 +82,7 @@ svg {
   margin-right: 8px;
 }
 header,
-nav,
-footer {
+nav {
   position: fixed;
   z-index: 6;
   display: flex;
@@ -206,15 +205,6 @@ kbd {
   border: 1px solid #776346;
   padding: 0 4px;
   border-radius: 2px;
-}
-footer {
-  bottom: 4px;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 10px system-ui;
-  color: #f6e5cbb0;
-  white-space: nowrap;
-  pointer-events: none;
 }
 main {
   position: absolute;
@@ -410,6 +400,13 @@ blockquote {
   align-items: center;
   gap: 5px;
 }
+.order.buy {
+  align-items: flex-end;
+  margin-top: 12px;
+}
+.buy button {
+  margin-bottom: 5px;
+}
 input {
   display: block;
   width: 90px;
@@ -542,8 +539,7 @@ progress {
   .brand {
     width: 100%;
   }
-  .brand small,
-  footer {
+  .brand small {
     display: none;
   }
   nav {

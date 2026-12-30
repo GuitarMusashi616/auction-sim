@@ -4,7 +4,7 @@ import { unpack } from './geometry.js'
 import * as T from './assets/engine.js'
 const canvas = document.querySelector('#viewport')
 const stage = new T.Scene(),
-  camera = new T.PerspectiveCamera(36, 1, 0.04, 55)
+  camera = new T.PerspectiveCamera(36, 1, 0.25, 55)
 const library = {},
   materials = new Map(),
   updates = [],
@@ -306,12 +306,13 @@ function archway(x, y, z, r, color, width) {
       z,
       width,
       r * 0.148,
-      0.3,
+      i === 10 ? 0.35 : 0.3,
     ).rotation.z = a
   }
 }
 // The same elliptical profile defines the ceiling and the ribs on each pair
-// of capitals. Each section spans the chord between consecutive points.
+// of capitals. Each section spans the chord between consecutive points. The
+// lengths differ so that no two overlapping blocks end on the same plane.
 function vaultedRoof() {
   const spring = 3.12,
     span = 3.75,
@@ -341,14 +342,15 @@ function vaultedRoof() {
       block.rotation.z = angle
       block.translateY(offset)
     }
-    course(i % 2 ? 0x535571 : 0x5c5d79, -1.48, 0.18, 8.25, -0.11)
+    if (i % 2) course(0x535571, -1.48, 0.18, 8.29, -0.11)
+    else course(0x5c5d79, -1.48, 0.18, 8.33, -0.11)
     for (const z of [-4.1, -1.6, 1.1]) {
       course(stone, z, 0.22, 0.31, 0.085)
       course(brass, z, 0.042, 0.095, 0.21)
     }
   }
   for (const k of [-1, 1]) {
-    part(stage, 'box', stone, span * k, spring, -1.48, 0.61, 0.18, 8.25)
+    part(stage, 'box', stone, span * k, spring + 0.04, -1.48, 0.61, 0.12, 8.37)
     part(
       stage,
       'box',
@@ -358,7 +360,7 @@ function vaultedRoof() {
       -1.48,
       0.64,
       0.055,
-      8.25,
+      8.41,
     )
     part(stage, 'box', 0x4c4958, k * 5.53, 3.29, -1.48, 3.46, 0.2, 8.25)
   }
@@ -391,15 +393,15 @@ function castle(mystic) {
       ])
         part(stage, 'tube', c, x, y, z, r, h, r)
     }
-    mesh('Standard', k * 1.68, -0.51, -3.93, 0.88)
-    mesh('Standard', k * 3.73, -0.89, -1.22, 1)
+    mesh('Standard', k * 1.68, -0.61, -3.75, 0.88)
+    mesh('Standard', k * 3.73, -0.85, -1.02, 0.94)
     mesh('Lancet', k * 3.49, -0.35, -5.1, 1.49)
     mesh('Glass', k * 3.49, -0.35, -5.1, 1.49)
     mesh('Altar', k * 2.86, 0, -1.87, 0.96)
     fire(stage, k * 2.86, 0.97, -1.87, 3)
     light(k * 2.86, 1.38, -1.87, 0xff8a3b, 4, 4, true)
     light(k * 3.27, 3.12, -4.53, accent, 7, 7)
-    archway(k * 3.42, 3.09, -4.35, 1.74, stone, 0.33)
+    archway(k * 3.42, 3.09, -4.4, 1.74, stone, 0.33)
     mesh('Lantern', k * 2.51, 3.19, -0.63, 1.2)
     glow(stage, k * 2.51, 3.17, -0.59, 1.55, 1.55, 0xffb545)
   }
@@ -590,7 +592,7 @@ function booth() {
   for (const y of [0.33, 0.67, 1.02])
     part(stage, 'box', oak, 0, y, -1.25, 4.23, 0.32, 0.11)
 }
-const faces = ['orc', 'troll', 'elf', 'smith', 'sage', 'cook']
+const faces = ['orc', 'troll', 'elf', 'smith', 'sage', 'tinker']
 function outfitFor(m) {
   const model = (id) => goods[id]?.model || id
   m = {
@@ -728,7 +730,8 @@ function weapon(arm, id) {
 }
 function actor(def, x, y, z, size, phase, root = stage) {
   const [face, outfit, dye, tool, member] = def
-  const rig = group(x, y, z, size, root)
+  // Gnomes stand shorter than the rest of the party.
+  const rig = group(x, y, z, member?.type === 5 ? size * 0.84 : size, root)
   shadow(rig, 0, 0.013, 0, 1.8, 1.1)
   if (!outfit) {
     const beast = mesh(face, 0, 0, 0, 1, rig)

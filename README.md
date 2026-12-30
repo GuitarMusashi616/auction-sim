@@ -8,18 +8,19 @@ A single-player fantasy trading and crafting game with five destinations with re
 
 - Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 5. Right-click or press Escape to clear a selection or step back. Select a character or station by clicking the model or its name.
 
-- Click a character to talk. Start with two professions. Pippa teaches cooking and Brom teaches blacksmithing. The second wing offers Tailoring, Alchemy and Enchanting. Any two of the six professions can be your starting pair.
-- Buy the stew recipe from Pippa and visit Ivy for grain and wild herb. Click the workshop cauldron to cook. Only learned recipes appear at stations.
+- Click a character to talk. Start with two professions. The Forge Hall teaches Cooking, Blacksmithing and Engineering. The Arcane Hall teaches Tailoring, Alchemy and Enchanting. Any two of the six professions can be your starting pair.
+- You start with 25 silver. Buy the stew recipe from Pippa and visit Ivy for grain and wild herb. Click the workshop cauldron to cook. Only learned recipes appear at stations.
 - Each rank offers four paid recipes. Two are available immediately and two unlock after 15 and 30 more skill points. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
 - Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
 - Every four completed crafts or new dungeon tier unlocks a profession slot, using the higher of those two totals.
 - Press B to open your backpack. Prepare one meal and two potions before combat. Food buffs the entire party. Health potions trigger when someone falls below 55% health. Mana adds damage to the next attack.
 - A party holds three mercenaries. Recruits start unarmed. Select Equip to fill weapon, head, chest, back and rune slots. Fallen mercenaries leave damaged gear. Repair it at Tarn’s counter or at your forge. Each fight awards loot immediately, even if the party later falls.
 - Hover or focus an item for details. Click its tile to buy or sell one at a merchant. Caravan work at the counter pays eight silver once per market tick.
+- Auction tiles show the price of one unit. Choose an item, set a quantity and buy. The order fills from the cheapest units first and splits lots when needed. You can also bid on whole lots.
 
 ## Economy and saves
 
-Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Buyouts are immediate. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
+Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
 
 Menu sliders control transaction speed and the target number of lots. At 1× the market ticks every 30 seconds and bids and listings settle after two ticks. Empty material, standard equipment or consumable, and rare item markets refill gradually over 10, 15 and 30 minutes respectively. Higher volume adds supply gradually. The game processes up to 30 simulated minutes on return.
 
