@@ -110,7 +110,7 @@ def mat(kind, color, shade=None, light=None, glow=None, pattern=None, size=1.0, 
     edge = nd.math("MULTIPLY", nd.math("MULTIPLY", edge, nd.ramp(strokes, 0.25, 0.55)), nd.ramp(cavity, 0.35, 0.8))
     height = strokes
     tone = nd.mix(nd.ramp(strokes, 0.34, 0.68), (*dark, 1), (*base, 1))
-    tone = nd.mix(0.4, (*base, 1), tone)
+    tone = nd.mix(0.6, (*base, 1), tone)
     tone = nd.mix(nd.math("MULTIPLY", nd.ramp(broad, 0.42, 0.7), 0.35), tone, (*bright, 1))
     if pattern:
         uv = nd.add("UVMap")
@@ -132,9 +132,9 @@ def mat(kind, color, shade=None, light=None, glow=None, pattern=None, size=1.0, 
                 v = nd.math("ADD", v, u)
             a, b = (nd.math("ADD", nd.math("MULTIPLY", nd.math("SINE", nd.math("MULTIPLY", x, TAU)), 0.5), 0.5) for x in (u, v))
             relief = nd.math("MAXIMUM", a, b) if pattern == "weave" else b
-        deep = {"mail": 0.95, "grid": 0.75}.get(pattern, 0.35)
+        deep = {"mail": 0.95, "grid": 0.75}.get(pattern, 0.2)
         tone = nd.mix(nd.math("MULTIPLY", nd.math("SUBTRACT", 1.0, relief), deep), tone, (*(x * 0.35 for x in dark), 1))
-        tone = nd.mix(nd.math("MULTIPLY", nd.ramp(relief, 0.75, 1.0), 0.3), tone, (*bright, 1))
+        tone = nd.mix(nd.math("MULTIPLY", nd.ramp(relief, 0.75, 1.0), 0.3 if pattern in ("mail", "grid") else 0.1), tone, (*bright, 1))
         height = nd.math("ADD", nd.math("MULTIPLY", strokes, 0.25), relief)
     tone = nd.mix(nd.math("SUBTRACT", 1.0, cavity), tone, (*(x * 0.7 for x in dark), 1))
     tone = nd.mix(nd.math("MULTIPLY", edge, min(1, k["edge"] * (0.7 + 0.5 * wear))), tone, (*bright, 1))
@@ -155,14 +155,14 @@ def mat(kind, color, shade=None, light=None, glow=None, pattern=None, size=1.0, 
     if worn or sturdy:
         rough = nd.math("ADD", rough, 0.14 if worn else 0.06)
     rough = nd.math("SUBTRACT", rough, nd.math("MULTIPLY", edge, 0.1), clamp=True)
-    bump = nd.add("Bump", Strength=min(1, k["grain"] * (1.5 if worn else 1)) if not pattern else 0.75, Distance=0.004, Height=height, Normal=soft.outputs[0])
+    bump = nd.add("Bump", Strength=min(1, k["grain"] * (1.5 if worn else 1)) if not pattern else 0.75 if pattern == "mail" else 0.35, Distance=0.004, Height=height, Normal=soft.outputs[0])
     shader = nd.add("BsdfPrincipled", Base_Color=tone, Roughness=rough, Metallic=metalness, Normal=bump.outputs[0])
     out = nd.add("OutputMaterial", Surface=shader.outputs[0])
     lit = (0, 0, 0, 1)
     if glow:
         # Hot in the middle and darker toward the corners.
-        heat = nd.ramp(strokes, 0.25, 0.7)
-        lit = nd.mix(heat, (*(x * 0.35 for x in _linear(glow)), 1), (*_linear(glow), 1))
+        heat = nd.ramp(strokes, 0.36, 0.62)
+        lit = nd.mix(heat, (*(x * 0.22 for x in _linear(glow)), 1), (*_linear(glow), 1))
         tree.links.new(lit, shader.inputs["Emission Color"])
         shader.inputs["Emission Strength"].default_value = power
     if kind == "gem":
@@ -214,8 +214,8 @@ def liquid(color, light):
     tree.nodes.clear()
     nd = Nodes(tree)
     facing = nd.add("LayerWeight", Blend=0.4).outputs["Facing"]
-    swirl = nd.add("TexNoise", Vector=nd.add("TexCoord").outputs["Object"], Scale=16.0, Detail=3.0, Distortion=1.6).outputs[0]
-    tone = nd.mix(nd.math("MULTIPLY", nd.math("SUBTRACT", 1.0, facing), nd.ramp(swirl, 0.32, 0.72)), rgb(color), rgb(light))
+    swirl = nd.add("TexNoise", Vector=nd.add("TexCoord").outputs["Object"], Scale=7.0, Detail=2.0, Distortion=0.8).outputs[0]
+    tone = nd.mix(nd.math("MULTIPLY", nd.math("SUBTRACT", 1.0, facing), nd.ramp(swirl, 0.3, 0.85)), rgb(color), rgb(light))
     shader = nd.add("BsdfPrincipled", Base_Color=tone, Roughness=0.12)
     tree.links.new(tone, shader.inputs["Emission Color"])
     shader.inputs["Emission Strength"].default_value = 0.55
@@ -613,7 +613,7 @@ def shell(place, across, down, thick, material, close=False, sharp=50, lining=No
 def rim(place, along, radius, material, seg=8, steps=30, closed=False, power=2.0):
     """A rolled border along a line on a surface. Along maps 0..1 to (u, v)."""
     pts = [place(*along(t)) for t in np.linspace(0, 1, n(steps, 6), endpoint=not closed)]
-    return tube(pts, [radius], material, seg, closed=closed, smooth=False, power=power)
+    return tube(pts, radius if isinstance(radius, list) else [radius], material, seg, closed=closed, smooth=False, power=power)
 
 
 def grip(z0, z1, r, material, bands=None, squash=0.8, slant=0.006, turns=None):

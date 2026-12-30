@@ -28,11 +28,13 @@ def round_(profile, wide, deep, limit=lambda u: 1.0, fold=None, power=2.0):
     off early at some angles, for faces and collars."""
     p = curve(np.array(profile, float), 160)
     at = np.linspace(0, 1, 160)
+    # Surfaces face outward when v runs down, so rising ones go around the other way.
+    way = 1 if p[-1, 1] < p[0, 1] else -1
 
     def place(u, v):
         t = v * limit(u % 1)
         r, z = np.interp(t, at, p[:, 0]), np.interp(t, at, p[:, 1])
-        a = TAU * u
+        a = TAU * u * way
         s, c = math.sin(a), math.cos(a)
         k = 1 / (abs(s) ** power + abs(c) ** power) ** (1 / power)
         if fold:
@@ -89,7 +91,7 @@ def helm(rank):
         out += rim(bowl, lambda t: (0, 0.04 + 0.7 * t), (0.007, 0.016), steel(), 8, 14)
         out += rim(bowl, lambda t: (0.5, 0.04 + 0.5 * t), (0.007, 0.016), steel(), 8, 12)
         brow = round_([(0.124, 0.03), (0.142, 0.018), (0.168, 0.0)], 1, deep)
-        out += shell(lambda u, v: brow(0.17 - 0.34 * (1 - u) if False else (u * 0.36 - 0.18) % 1, v), 18, 4, 0.006, steel())
+        out += shell(lambda u, v: brow((u * 0.36 - 0.18) % 1, v), 18, 4, 0.006, steel())
         cheek = plate(outline([(-0.07, 0.03), (0.035, 0.03)], [(0.035, 0.03), (0.03, -0.06), (-0.02, -0.13)], [(-0.02, -0.13), (-0.075, -0.115)], [(-0.075, -0.115), (-0.05, -0.05), (-0.07, 0.03)]), 0.007, steel(), 0.002)
         out += both(move(cheek, (-0.123, -0.02, -0.01), (0, 5, -12)))
         return out + both(rivet((-0.13, -0.015, 0.005), 0.009, brass()) + rivet((-0.128, -0.05, 0.005), 0.007, brass()))
@@ -145,6 +147,8 @@ def cowl(color, trim=None, lining=None, peak=0.0, droop=0.03, folds=0.006, wide=
         w = (0.128 + 0.018 * math.sin(math.pi * min(1, v * 1.25))) * wide * (1 - 0.86 * step(v, 0.55, 1.0))
         top = 0.178 + 0.02 * math.sin(math.pi * v) + peak * math.exp(-(v * 3.2) ** 2) - droop * v - 0.12 * step(v, 0.6, 1.0)
         y = -0.13 + 0.335 * v
+        # The front edge leans forward over the brow.
+        lean = -0.05 * (1 - v) ** 3
         base = -0.175
         # Up one side, over the crown, down the other.
         a = (u - 0.5) * 2
@@ -154,8 +158,11 @@ def cowl(color, trim=None, lining=None, peak=0.0, droop=0.03, folds=0.006, wide=
             x, z = math.sin(t) * w, (top - 0.02) * math.cos(t) ** 0.85 + 0.02 if t < math.pi / 2 - 1e-4 else 0.02
         else:
             s = (side - 0.5) * 2
-            x, z = w * (1 - 0.22 * s * s), 0.02 + (base - 0.02) * s
+            x, z = w * (1 - (0.22 + 0.3 * (1 - v) ** 2) * s * s), 0.02 + (base - 0.02) * s
             y += 0.05 * s * (1 - v)
+            lean *= 1 - min(1, 1.6 * s)
+        y += lean
+        z += 0.016 * (1 - v) ** 2 * max(0, 1 - side * 5)
         wave = folds * math.sin(v * 21 + side * 5 + (2 if a < 0 else 0)) * (0.3 + side)
         return (math.copysign(x + wave, a) if side > 0.04 else a / 0.04 * (math.sin(0.04 * math.pi) * w + wave), y, z + folds * 0.6 * math.sin(v * 17 + a * 2))
 
@@ -259,7 +266,7 @@ def cap(rank):
     m = leathers[rank]
     thread = mat("cloth", "cdb78a")
     low = 0.66
-    bowl = round_([(r * 1.0, z - 0.006) for r, z in BOWL], 1, 1.19, lambda u: low - 0.05 * front(u), fold=lambda u, t: -0.004 * abs(math.sin(u * TAU * 3)) ** 0.3 * 0 + 0.0045 * abs(math.sin(u * math.pi * 6)) ** 0.5)
+    bowl = round_([(r * 1.0, z - 0.006) for r, z in BOWL], 1, 1.19, lambda u: low - 0.05 * front(u), fold=lambda u, t: 0.0045 * abs(math.sin(u * math.pi * 6)) ** 0.5)
     out = shell(bowl, 48, 12, 0.008, m, True, sharp=60)
     flap = plate(outline([(-0.05, 0.03), (0.055, 0.03)], [(0.055, 0.03), (0.045, -0.06), (0.0, -0.115)], [(0.0, -0.115), (-0.035, -0.06), (-0.05, 0.03)]), 0.009, m, 0.003)
     if rank == 0:
@@ -272,13 +279,13 @@ def cap(rank):
         out += rim(bowl, lambda t: (t, 0.93), (0.008, 0.02), hide("3b2417"), 8, 40, True, 3)
         out += studs(lambda u, v: np.array(bowl(u, v)) * 1.055, [(i / 18, 0.93) for i in range(18)], 0.0075, steel())
         out += studs(bowl, [(i / 6 + s, v) for i in range(6) for s, v in ((0, 0.28), (0, 0.5), (0, 0.7), (1 / 12, 0.62))], 0.0075, steel())
-        visor = shell(lambda u, v: ((u - 0.5) * (0.21 - 0.03 * v), -0.13 - 0.05 * v - 0.05 * (1 - (2 * u - 1) ** 2), 0.03 - 0.025 * v - 0.014 * (2 * u - 1) ** 2), 14, 4, 0.007, hide("3b2417"))
+        visor = shell(lambda u, v: ((u - 0.5) * (0.225 - 0.04 * v), -0.062 - 0.045 * v - 0.085 * (1 - (2 * u - 1) ** 2) ** 0.7, 0.022 - 0.03 * v - 0.008 * (2 * u - 1) ** 2), 14, 4, 0.007, hide("3b2417"))
         return out + right_way(visor) + both(move(flap, (-0.126, 0.0, -0.01), (0, 4, 0)) + studs(lambda u, v: (-0.134, 0.03 - u * 0.06, -0.02 - v * 0.05), [], 0.006, steel()))
     # Dragonhide cap with a spine of plates.
     out += scales(bowl, 14, 7, (0.056, 0.05), mat("leather", "7c2f25", light="e58a66", shade="230a0a"), 0.004, 0.45, 0.2, 0.97, wrap=True)
     out += rim(bowl, lambda t: (t, 0.98), (0.008, 0.014), hide("2d1a17"), 8, 40, True)
     for i in range(6):
-        out += move(plate(outline([(-0.022, 0), (0.03, 0.0)], [(0.03, 0.0), (0.045, 0.045 - i * 0.003)], [(0.045, 0.045 - i * 0.003), (0.0, 0.03), (-0.022, 0)]), 0.012, mat("bone", "4a332b", light="c9a988"), 0.003), np.array(bowl(0 if i < 3 else 0.5, (0.62, 0.36, 0.12, 0.2, 0.42, 0.64)[i])) * 0.99, ((-(60 - i * 24)) * -1 * -1, 0, 0))
+        out += move(plate(outline([(-0.022, 0), (0.03, 0.0)], [(0.03, 0.0), (0.045, 0.045 - i * 0.003)], [(0.045, 0.045 - i * 0.003), (0.0, 0.03), (-0.022, 0)]), 0.012, mat("bone", "4a332b", light="c9a988"), 0.003), np.array(bowl(0 if i < 3 else 0.5, (0.62, 0.36, 0.12, 0.2, 0.42, 0.64)[i])) * 0.99, (i * 24 - 60, 0, 0))
     out += both(move(flap, (-0.13, 0.0, -0.005), (0, 4, 0)) + [x for i in range(3) for x in rivet((-0.137 + i * 0.002, 0.022 - i * 0.012, 0.005 - i * 0.032), 0.008, golden())])
     return out
 
@@ -289,7 +296,7 @@ def goggles(rank):
     out = shell(lambda u, v: strap(0.09 + 0.82 * u, v), 34, 3, 0.006, hide(colors[rank]))
     out += [x for v in (0.12, 0.88) for x in rim(strap, lambda t, v=v: (0.1 + 0.8 * t, v), [0.0022], mat("cloth", "cdb78a"), 5, 34)]
     metal = [iron, lambda: mat("gold", "bb6a3c", light="ffc49a"), brass, dark, golden][rank]()
-    glassy = [mat("gem", "5f7f6c", light="dff5d8"), mat("gem", "3f8a72", light="d4ffe6"), mat("gem", "3a6f96", light="dcf4ff"), mat("gem", "3f7f2e", light="d8ff9a", glow="6fd23a", power=0.9), mat("gem", "d8b8f0", light="ffffff")][rank]
+    glassy = [mat("gem", "5f7f6c", light="dff5d8"), mat("gem", "3f8a72", light="d4ffe6"), mat("gem", "3a6f96", light="dcf4ff"), mat("gem", "3f7f2e", light="d8ff9a", glow="6fd23a", power=0.3), mat("gem", "d8b8f0", light="ffffff")][rank]
 
     def eye(x, r, long, lens=glassy, notches=0):
         got = lathe([(r * 1.2, 0), (r * 1.24, 0.008), (r, 0.018), (r, long - 0.014), (r * 1.14, long - 0.01), (r * 1.14, long), (r * 0.88, long), (r * 0.86, long - 0.008)], metal, 24, axis="y")
@@ -334,8 +341,8 @@ def cape(long, top, bottom, folds, depth, hem=None, wrap=100, sag=0.0):
     def place(u, v):
         t = 2 * u - 1
         a = math.radians(wrap) * t * (1 - 0.72 * step(v, 0.0, 0.42))
-        w = top + (bottom - top) * step(v, 0.0, 1.0)
-        z = 0.115 - 0.05 * abs(t) ** 2 * (1 - step(v, 0, 0.4)) - long * v ** 1.06
+        w = top * 0.86 + (bottom * 1.12 - top * 0.86) * (0.35 * v ** 0.5 + 0.65 * v)
+        z = 0.115 - 0.13 * abs(t) ** 1.7 * (1 - 0.8 * step(v, 0.1, 0.9)) - long * v ** 1.06
         ripple = math.sin(t * math.pi * folds + 0.7) + 0.45 * math.sin(t * math.pi * folds * 1.9 + 2)
         d = depth * step(v, 0.02, 0.75) * ripple
         y = 0.012 + (0.115 + 0.05 * v) * math.cos(a) - 0.085 + 0.22 * v**2 * 0.55 + d
@@ -504,12 +511,12 @@ def gadget(rank):
         # Wind-up mouse, seen from the side.
         body = move(tube([(0, -0.068, -0.024), (0, -0.05, -0.018), (0, -0.015, -0.004), (0, 0.025, -0.002), (0, 0.052, -0.016)], [(0.006, 0.006), (0.019, 0.018), (0.032, 0.033), (0.034, 0.036), (0.012, 0.014)], steel(), 18, steps=n(18, 9)), turn=(0, 0, 0))
         ear = lathe([(0.004, 0.002), (0.018, 0.0), (0.02, 0.004), (0.015, 0.007), (0.012, 0.003)], bronze(), 16, axis="y")
-        ears = both(move(ear, (-0.02, -0.032, 0.03), (0, 0, -10)))
+        ears = both(move(ear, (-0.02, -0.03, 0.028), (0, 0, -10), 0.72))
         wheels = both(move(cog(0.019, 10, 0.008, brass(), 0.3), (-0.032, 0.018, -0.034)) + move(cog(0.014, 8, 0.007, brass(), 0.3), (-0.025, -0.03, -0.034)))
         key = tube([(0, 0.02, 0.03), (0, 0.024, 0.056)], [0.0045], brass(), 8, steps=2) + both(move(tube([(0, math.cos(a) * 0.012, math.sin(a) * 0.012) for a in np.linspace(0, TAU, 14, endpoint=False)], [0.004], brass(), 6, closed=True, smooth=False), (0, 0.037, 0.064)), 0)[:1] + move(tube([(0, math.cos(a) * 0.012, math.sin(a) * 0.012) for a in np.linspace(0, TAU, 14, endpoint=False)], [0.004], brass(), 6, closed=True, smooth=False), (0, 0.012, 0.064))
         tail = tube([(0, 0.05, -0.016), (0, 0.08, -0.03), (0, 0.1, -0.005), (0, 0.094, 0.03)], [0.005, 0.0035, 0.003, 0.0025], hide("6b2f22"), 6, steps=n(18, 9))
         seam = [x for y in (-0.012, 0.034) for x in tube([(math.cos(a) * 0.0345, y, -0.003 + math.sin(a) * 0.0365) for a in np.linspace(0, TAU, 22, endpoint=False)], [0.0022], brass(), 5, closed=True, smooth=False)]
-        return body + ears + wheels + key + tail + seam + both(ball(0.0055, mat("gem", "1a1416", light="ffffff"), (-0.0145, -0.05, -0.006), 8)) + ball(0.006, mat("leather", "2a1c1a"), (0, -0.07, -0.023), 8)
+        return body + ears + wheels + key + tail + seam + both(ball(0.0055, mat("wet", "120c0e", light="3a2a2c"), (-0.0145, -0.05, -0.006), 8)) + ball(0.006, mat("leather", "2a1c1a"), (0, -0.07, -0.023), 8)
     if rank == 2:
         # Clockwork heart: brass chambers around a ticking movement.
         half = tube([(0, 0, -0.066), (-0.03, 0, -0.03), (-0.045, 0, 0.012), (-0.034, 0, 0.044), (-0.012, 0, 0.034)], [(0.006, 0.008), (0.023, 0.026), (0.03, 0.034), (0.025, 0.028), (0.01, 0.015)], bronze(), 16, steps=n(20, 9), side=(1, 0, 0))

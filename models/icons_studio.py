@@ -10,21 +10,21 @@ import gear_kit as kit
 # the viewer and in the picture plane, then zoom and the share of the length to
 # center on. Zoom over 1 crops, which keeps long things readable at 46 pixels.
 POSES = {
-    "sword": (-72, 16, 45, 1.2, 0.5),
-    "dagger": (-70, 14, 45, 1.04, 0.5),
-    "mace": (-62, 16, 42, 1.32, 0.66),
-    "axe": (-74, 14, 40, 1.22, 0.64),
-    "bow": (-66, 10, 40, 1.22, 0.55),
-    "pistol": (-66, 12, -36, 1.12, 0.5),
-    "rifle": (-64, 12, -42, 1.36, 0.45),
-    "staff": (-68, 14, 42, 2.15, 0.79),
-    "wand": (-68, 14, 44, 1.1, 0.55),
+    "sword": (-72, 16, 45, 1.42, 0.42),
+    "dagger": (-70, 14, 45, 1.22, 0.45),
+    "mace": (-62, 16, 42, 1.6, 0.8),
+    "axe": (-74, 14, 40, 1.5, 0.78),
+    "bow": (-66, 10, 40, 1.38, 0.55),
+    "pistol": (-66, 12, -36, 1.2, 0.5),
+    "rifle": (-64, 12, -42, 1.6, 0.4),
+    "staff": (-68, 14, 42, 2.7, 0.84),
+    "wand": (-68, 14, 44, 1.42, 0.68),
     "helm": (-32, 14, 0, 1.0, 0.5),
     "hood": (-30, 10, 0, 1.0, 0.5),
     "cap": (-34, 12, 0, 1.0, 0.5),
     "goggles": (-26, 16, -12, 1.02, 0.5),
-    "cloak": (205, 8, 8, 1.0, 0.5),
-    "pack": (208, 14, 8, 1.0, 0.5),
+    "cloak": (214, 10, 24, 1.0, 0.5),
+    "pack": (208, 14, 12, 1.0, 0.5),
     "gadget": (-24, 12, 10, 1.0, 0.5),
     "ward": (-20, 8, 12, 1.0, 0.5),
     "bracers": (-28, 20, 38, 1.0, 0.5),
@@ -34,6 +34,41 @@ POSES = {
     "plate": (-24, 8, 6, 1.0, 0.5),
     "robe": (-22, 6, 6, 1.0, 0.5),
     "jerkin": (-24, 8, 6, 1.0, 0.5),
+    "loaf": (-32, 32, -30, 1.12, 0.5),
+    "stew": (0, 38, -12, 1.08, 0.5),
+    "tart": (0, 54, -20, 1.1, 0.5),
+    "roast": (-24, 28, -32, 1.12, 0.5),
+    "draught": (10, 10, 14, 1.0, 0.5),
+    "tonic": (0, 10, 14, 1.0, 0.5),
+    "cordial": (12, 10, 14, 1.0, 0.5),
+    "flask": (0, 10, 14, 1.0, 0.5),
+    "ember": (-20, 8, 10, 1.0, 0.5),
+    "rime": (-20, 8, 10, 1.0, 0.5),
+    "venom": (-20, 8, 10, 1.0, 0.5),
+    "sigil": (-18, 8, 8, 1.0, 0.5),
+    "seal": (-16, 8, 8, 1.0, 0.5),
+    "ore": (0, 20, 0, 1.0, 0.5),
+    "coal": (0, 20, 0, 1.0, 0.5),
+    "crystal": (-10, 12, 10, 1.0, 0.5),
+    "flax": (0, 8, 26, 1.0, 0.5),
+    "hide": (-14, 14, 20, 1.0, 0.5),
+    "grain": (0, 8, 26, 1.0, 0.5),
+    "herb": (0, 8, 30, 1.0, 0.5),
+    "pearl": (-14, 24, 0, 1.0, 0.5),
+    "scale": (-26, 8, 18, 1.0, 0.5),
+    "heart": (-14, 10, 8, 1.0, 0.5),
+    "junk": (0, 8, 6, 1.0, 0.5),
+    "bread": (-30, 32, -32, 1.12, 0.5),
+    "water": (-14, 8, 10, 1.0, 0.5),
+    "salve": (0, 10, 16, 1.0, 0.5),
+    "dew": (0, 10, 16, 1.0, 0.5),
+    "bottle": (0, 10, 24, 1.0, 0.5),
+    "bank": (-26, 16, 0, 1.0, 0.5),
+    "castle": (-20, 12, 0, 1.0, 0.5),
+    "anvil": (-24, 16, 0, 1.0, 0.5),
+    "stall": (-24, 14, 0, 1.0, 0.5),
+    "portal": (-18, 8, 0, 1.0, 0.5),
+    "bag": (208, 14, 8, 1.0, 0.5),
 }
 
 
@@ -57,8 +92,8 @@ def studio(size=256, samples=48):
     # Sizes and distances follow an item one unit across.
     for label, power, color, at, wide in (
         ("Key", 105, (1, 0.83, 0.63), (-1.5, -1.7, 2.0), 1.0),
-        ("Rim", 80, (0.5, 0.72, 1), (1.9, 1.3, 0.9), 0.9),
-        ("Back", 45, (0.62, 0.78, 1), (-1.4, 1.7, 0.7), 0.8),
+        ("Rim", 48, (0.5, 0.72, 1), (1.9, 1.3, 0.9), 0.9),
+        ("Back", 30, (0.62, 0.78, 1), (-1.4, 1.7, 0.7), 0.8),
         ("Fill", 16, (0.75, 0.82, 1), (1.4, -2.2, -0.9), 2.0),
     ):
         lamp = bpy.data.objects.new(label, bpy.data.lights.new(label, "AREA"))
@@ -95,7 +130,8 @@ def pose(parts, view, fill=0.9):
     pts = np.vstack([np.array([v.co for v in o.data.vertices]) for o in parts])
     # Guns are longest from front to back, everything else along the shaft.
     span = np.ptp(pts, axis=0)
-    long = 1 if span[1] > span[2] else 2
+    long = int(np.argmax(span)) if zoom > 1.01 else 2
+    pts0 = (pts.min(0) + pts.max(0)) / 2
     low, high = pts[:, long].min(), pts[:, long].max()
     pts = pts @ np.array(m.to_3x3()).T
     a, b = pts.min(0), pts.max(0)
@@ -103,7 +139,7 @@ def pose(parts, view, fill=0.9):
     mid = (a + b) / 2
     if zoom > 1.01:
         # Crop around a chosen place on the shaft, but never past the end.
-        middle = Vector((0, 0, 0.05) if long == 1 else (0, 0, 0))
+        middle = Vector((0, 0, 0.05) if long == 1 else (0, 0, 0) if long == 2 else (0, 0, float(pts0[2])))
         middle[long] = low + (high - low) * at
         spot = np.array(m.to_3x3() @ middle)
         room = 0.5 * fill / size
@@ -156,8 +192,9 @@ def cloud(size, seed, scale):
     return out / 1.95
 
 
-def backdrop(size, tint, seed, light=1.0):
-    """Dark brushed paint, lighter behind the item."""
+def backdrop(size, tint, seed, light=1.0, shine=0.0):
+    """Dark brushed paint, lighter behind the item. Shine adds the slanting light
+    that marks a masterwork."""
     y, x = np.mgrid[0:size, 0:size] / (size - 1) - 0.5
     # Strokes run along the diagonal, against the item.
     c = cloud(size, seed, 0.09)
@@ -165,6 +202,10 @@ def backdrop(size, tint, seed, light=1.0):
     streak /= streak.std() + 1e-9
     fall = np.exp(-((x + 0.03) ** 2 + (y + 0.04) ** 2) / 0.085)
     v = (0.008 + 0.05 * fall * light) * (1 + 0.2 * streak + 0.06 * c)
+    if shine:
+        across = (x - y) * 0.72
+        beams = sum(w * np.exp(-(((across - at) / wide) ** 2)) for at, wide, w in ((-0.2, 0.05, 1.0), (-0.04, 0.085, 0.8), (0.2, 0.04, 0.7), (0.33, 0.02, 0.5)))
+        v = v + shine * 0.1 * beams * np.clip(0.75 - (y + x) * 0.9, 0.05, 1.5) * (1 + 0.15 * streak)
     base = np.array(tint) / max(1e-6, np.mean(tint))
     rgb = v[..., None] * (0.35 + 0.65 * base)
     return np.clip(rgb, 0.002, 1)
@@ -175,11 +216,11 @@ def srgb(x):
     return np.where(x <= 0.0031308, x * 12.92, 1.055 * x ** (1 / 2.4) - 0.055)
 
 
-def develop(shot, tint, seed, size=128, light=1.0, contrast=1.0, vivid=1.12, halo=None):
+def develop(shot, tint, seed, size=128, light=1.0, contrast=1.0, vivid=1.0, halo=None, shine=0.0):
     """Item over backdrop with a shadow, bloom, a film curve and a crisp reduction."""
     big = shot.shape[0]
-    rgb, a = shot[..., :3], np.clip(shot[..., 3:], 0, 1)
-    back = backdrop(big, tint, seed, light)
+    rgb, a = shot[..., :3] * 1.22, np.clip(shot[..., 3:], 0, 1)
+    back = backdrop(big, tint, seed, light, shine)
     if halo is not None:
         around = blur(a, big * 0.07)
         back = back + around * np.array(halo) * 0.5
@@ -187,7 +228,7 @@ def develop(shot, tint, seed, size=128, light=1.0, contrast=1.0, vivid=1.12, hal
     back = back * (1 - 0.72 * fallen)
     out = rgb + back * (1 - a)
     glare = np.clip(rgb - 1.5, 0, 5)
-    out = out + 0.4 * blur(glare, big / 60) + 0.35 * blur(glare, big / 18)
+    out = out + 0.25 * blur(glare, big / 60) + 0.2 * blur(glare, big / 18)
     # Highlights roll off by luminance, so hot metal keeps its color.
     peak = out.max(2, keepdims=True)
     rolled = np.where(peak > 0.55, 0.55 + 0.45 * (1 - np.exp(-(peak - 0.55) / 0.75)), peak)
@@ -199,7 +240,7 @@ def develop(shot, tint, seed, size=128, light=1.0, contrast=1.0, vivid=1.12, hal
     out = out.reshape(size, step, size, step, 3).mean((1, 3))
     out = srgb(out)
     out = np.clip(out + (out - blur(out, 0.8)) * 0.55, 0, 1)
-    out = out + contrast * 0.16 * (out - 0.42) * (1 - np.abs(2 * out - 1))
+    out = out + contrast * 0.42 * (out - 0.42) * (1 - np.abs(2 * out - 1))
     return np.clip(out, 0, 1)
 
 
