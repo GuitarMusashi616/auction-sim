@@ -57,7 +57,7 @@ def barnacles(beast, skin, field, mask, count, size, bone_of, seed=4):
 
 def weed(t, p, n, L, w, g, color=("26301a", "5f7038")):
     """A strand of kelp."""
-    t.add(p - n * 0.006, V((0, 0, -1)) + n * 0.4, n, L, w, color[0], color[1], 0.8, g.normal(0, 0.5), rows=4, rough=0.35, arch=0.15)
+    t.add(p - n * 0.004, V((0, 0, -1)) + n * 0.12, n, L, w * 1.35, color[0], color[1], 0.5, g.normal(0, 0.7), rows=4, rough=0.35, arch=0.15, blunt=0.28)
 
 
 def drowned_head(beast, at, size, bone, tris, seed=1, rot=(0, 0, 0), jowl=0.0, gape=0.5, hood=None, glow=None, density=1.4, neck_bone=None, dark=1.0):
@@ -272,7 +272,7 @@ def make_miner():
         for z_ in (0.1, -0.08):
             g.ball(K * 0.5 + A * 0.5 + (0.035, -0.105, z_), 0.01, k=0.002).ball(K * 0.5 + A * 0.5 + (-0.035, -0.105, z_), 0.01, k=0.002)
     ws = iron(g.mesh(), "4e4b48", amount=0.6, seed=7).finish(top=0.15, ground=0.2, span=0.5, edge=0.25)
-    beast.part(ws, 1300, rule=lambda Q, W, nn: near_bone(Q, nn, b, ("pelvis", "shinL", "shinR", "thighL", "thighR"), {"thighL": "shinL", "thighR": "shinR"}), bones=["pelvis"], reach=0.012, soften=1, hide=lambda Q: body.sample(Q) < 0.0)
+    beast.part(ws, 1300, rule=lambda Q, W, nn: solo(Q, nn, "pelvis", ("shinL", (Q[:, 2] < 0.75) * (Q[:, 0] > 0) * 1.0), ("shinR", (Q[:, 2] < 0.75) * (Q[:, 0] <= 0) * 1.0)), bones=["pelvis"], reach=0.012, soften=1, hide=lambda Q: body.sample(Q) < 0.0)
     ps = iron(pl.mesh(), "514d49", amount=0.6, seed=12).finish(top=0.2, ground=0, edge=0.3)
     beast.part(ps, 800, rule=lambda Q, W, nn: solo(Q, nn, "upperL", ("clavL", step(Q[:, 2], sh[2] - 0.03, sh[2] + 0.04) * 0.6)), bones=["upperL"], reach=0.012, soften=1)
 
@@ -303,9 +303,12 @@ def make_miner():
     e.drum(H + (0, 0, -R * 1.3), H + (0, 0, -R * 0.72), 0.125, 0.125, bevel=0.002, op="cut")
     e.ring(H + (0, 0, -R * 0.76), (0, 0, 1), 0.133, 0.015, k=0.005)
     # A heavy dent with a split in it.
-    e.ball(H + (0.13, -0.02, 0.19), (0.08, 0.075, 0.06), k=0.02, op="cut")
     crack = [H + V(v) for v in ((0.075, -0.09, 0.15), (0.095, -0.045, 0.14), (0.1, 0.0, 0.135), (0.12, 0.05, 0.13))]
-    es = brass(e.mesh(), 9, 0.5)
+    es = e.mesh()
+    out_ = es.P - H
+    out_ /= np.linalg.norm(out_, axis=1)[:, None]
+    es.P -= out_ * (0.034 * step(np.linalg.norm(es.P - H - (0.1, -0.03, 0.15), axis=1), 0.085, 0.015))[:, None]
+    brass(es.normals(), 9, 0.5)
     es.tint("0b0a09", es.near(crack, 0.008, 0.003))
     es.finish(top=0.2, ground=0, edge=0.3)
     beast.part(es, 2100, bone="head", density=1.2, reach=0.009, soften=1)
@@ -313,11 +316,11 @@ def make_miner():
     for i, t in enumerate((20, 75, 150, 215, 265, 320)):
         o = V((np.cos(np.radians(t)), 0, np.sin(np.radians(t))))
         side = V((-o[2], 0, o[0]))
-        L = (0.03, 0.045, 0.026, 0.05, 0.034, 0.04)[i]
+        L = (0.018, 0.03, 0.014, 0.034, 0.02, 0.026)[i]
         q = H + front * (R + 0.012)
         pts = V([q + o * 0.084 + side * 0.02, q + o * 0.084 - side * 0.022, q + o * (0.084 - L), q + o * 0.084 + front * 0.006])
-        beast.bits(pts, V([[0, 1, 2], [0, 3, 2], [1, 2, 3], [0, 1, 3]]), lambda k: k.fill("9fb3a8", 0.06), "head", smooth=1)
-    drowned_head(beast, H + (0, 0.035, -0.012), 0.98, "head", 1300, 2, gape=0.8, hood=lambda Q: (Q[:, 1] > H[1] + 0.0) | (Q[:, 2] < H[2] - 0.19), density=1.5)
+        beast.bits(pts, V([[0, 1, 2], [0, 3, 2], [1, 2, 3], [0, 1, 3]]), lambda k: k.fill("4c5f57", 0.05), "head", smooth=1)
+    drowned_head(beast, H + (0, -0.018, -0.012), 0.98, "head", 1300, 2, gape=0.8, hood=lambda Q: (Q[:, 1] > H[1] + 0.0) | (Q[:, 2] < H[2] - 0.19), density=1.5)
 
     # Torn air hose.
     p0, p1, p2, p3 = b["hose1"][1], b["hose2"][1], b["hose3"][1], b["hose3"][2]
@@ -378,7 +381,7 @@ def near_bone(Q, names, b, use, swap={}):
 
 def miner_motion(rig, body, s=1.05):
     k = lambda *v: V(v) * s
-    m = Motion(rig, body, miner_bones(), LIMBS, loose={"hose1": (300, 20), "hose2": (150, 13), "hose3": (90, 10)}, stance={
+    m = Motion(rig, body, miner_bones(), LIMBS, loose={"hose1": (300, 20), "hose2": (150, 13, 0.6), "hose3": (90, 10, 0.8)}, stance={
         "root": k(0, 0.02, -0.06), "root_r": (0, 3, 0), "spine": (6, 0, 0), "chest": (6, 0, -14), "neck": (2, 0, 6), "head": (-8, -6, 8),
         "upperR": (-24, 14, 0), "lowerR": (-52, 0, 0), "handR": (6, 0, 0), "upperL": (6, -10, 0), "lowerL": (-22, 0, 0), "footL": k(0.03, -0.13, 0), "footR": k(-0.04, 0.12, 0),
     })
@@ -393,7 +396,7 @@ def miner_motion(rig, body, s=1.05):
         "root_r": [(0.24, (-7, 0, -16)), (0.45, (9, 0, 12)), (0.6, (11, 0, 14))], "spine": [(0.24, (-10, 0, -12)), (0.45, (15, 0, 10)), (0.6, (17, 0, 12))], "chest": [(0.24, (-12, 0, -18)), (0.44, (15, 0, 16)), (0.6, (17, 0, 20))],
         "head": [(0.24, (10, 0, 18)), (0.45, (-16, 0, -10)), (0.6, (-14, 8, -14))],
         "upperR": [(0.24, (-104, 22, 0)), (0.35, (-122, 14, 0)), (0.45, (-52, -8, 0)), (0.57, (-14, -12, 0)), (0.72, (0, 0, 0))],
-        "lowerR": [(0.24, (-20, 0, 0)), (0.35, (-32, 0, 0)), (0.45, (34, 0, 0)), (0.6, (34, 0, 0))], "handR": [(0.24, (-28, 0, 0)), (0.36, (-36, 0, 0)), (0.45, (14, 0, 0)), (0.6, (6, 0, 0))],
+        "lowerR": [(0.24, (-20, 0, 0)), (0.35, (-32, 0, 0)), (0.45, (34, 0, 0)), (0.6, (34, 0, 0))], "handR": [(0.24, (-28, 0, 0)), (0.36, (-36, 0, 0)), (0.45, (48, 0, 0)), (0.6, (40, 0, 0))],
         "upperL": [(0.24, (-46, 0, 0)), (0.45, (36, -22, 0)), (0.62, (38, -22, 0))], "lowerL": [(0.24, (-40, 0, 0)), (0.45, (0, 0, 0))],
         "footR": [(0.22, (0, 0, 0)), (0.33, k(0, -0.2, 0.13)), (0.43, k(0, -0.38, 0)), (0.62, k(0, -0.38, 0)), (0.76, k(0, -0.16, 0.07)), (0.88, (0, 0, 0))],
     }
@@ -409,7 +412,7 @@ def miner_motion(rig, body, s=1.05):
     })
     hurt(m, s, 0.45)
     dodge(m, s, 0.2)
-    fall(m, s, 0.97, 0.26, lean=8)
+    fall(m, s, 0.97, 0.26, lean=8, lay={"handR": (72, 0, 0)})
     return m
 
 
@@ -492,7 +495,7 @@ def make_wraith():
     h.ball(T, (0.148, 0.18, 0.185), rot=(-14, 0, 0))
     h.limb([T + (0, 0.1, 0.08), T + (0, 0.2, 0.07), T + (0, 0.27, -0.01)], (0.1, 0.055, 0.02), k=0.06)
     h.limb([T + (0, 0.05, -0.12), j["neck"] + (0, 0.05, -0.04)], (0.13, 0.15), k=0.05)
-    h.limb([T + (-0.13, -0.11, -0.12), T + (-0.12, -0.17, 0.05), T + (0, -0.205, 0.16), T + (0.12, -0.17, 0.05), T + (0.13, -0.11, -0.12)], (0.022, 0.024, 0.028, 0.024, 0.022), k=0.03)
+    h.limb([T + (-0.115, -0.045, -0.13), T + (-0.126, -0.085, 0.03), T + (0, -0.125, 0.157), T + (0.126, -0.085, 0.03), T + (0.115, -0.045, -0.13)], (0.022, 0.024, 0.028, 0.024, 0.022), k=0.03)
     h.ball(T + (0, -0.085, -0.005), (0.115, 0.17, 0.145), rot=(-10, 0, 0), k=0.012, op="cut")
     hs = h.mesh()
     cloth(hs, b, ["head", "neck"], "39362b", "8d8662", 8, 0.007, 60, [(T, 0.3)], 0.85)
@@ -569,9 +572,9 @@ def make_wraith():
 
 def wraith_motion(rig, body, s=1.0):
     k = lambda *v: V(v) * s
-    loose = {"lamp": (70, 5), "flame1": (420, 26), "flame2": (200, 18)}
+    loose = {"lamp": (150, 15, 0.85), "flame1": (420, 26), "flame2": (200, 18)}
     for i in range(6):
-        loose.update({f"rag{i}0": (110, 13), f"rag{i}1": (60, 10), f"rag{i}2": (36, 8)})
+        loose.update({f"rag{i}0": (110, 13, 0.3), f"rag{i}1": (60, 10, 0.5), f"rag{i}2": (36, 8, 0.5)})
     arms = {q: LIMBS[q] for q in ("armL", "armR")}
     m = Motion(rig, body, wraith_bones(), arms, loose=loose, stance={
         "root": k(0, 0, 0.02), "spine": (6, 0, 0), "chest": (8, 0, 0), "head": (-4, 0, 0), "upperL": (-30, -16, 0), "lowerL": (-40, 0, 0), "handL": (24, 0, 0), "upperR": (-18, 20, 0), "lowerR": (-52, 0, 0), "handR": (30, 0, 0), "lamp": (0, 0, 0),
@@ -608,15 +611,15 @@ def wraith_motion(rig, body, s=1.0):
     flat = lambda a, c: [(0.3, (0, 0, 0)), (0.75, a), (1.0, c)]
     m.clip("fall", {
         **burn, **{f"s:flame{i}": flat((-0.4, -0.5, -0.4), (-0.75, -0.8, -0.75)) for i in (1, 2)},
-        "root": [(0.16, k(0, 0.14, 0.1)), (0.5, k(0, 0.0, -0.5)), (0.72, k(0, -0.1, -0.86)), (1.0, k(0, -0.1, -0.88))], "root_r": [(0.16, (-18, 0, 12)), (0.5, (16, 0, 6)), (0.72, (62, 0, 6)), (1.0, (66, 0, 6))],
+        "root": [(0.16, k(0, 0.14, 0.1)), (0.5, k(0, 0.0, -0.5)), (0.72, k(0, -0.1, -0.86)), (1.0, k(0, -0.1, -0.88))], "root_r": [(0.16, (-18, 0, 12)), (0.5, (16, 0, 6)), (0.72, (84, 0, 6)), (1.0, (86, 0, 6))],
         "free": [(0.3, 0), (0.7, 1), (1.0, 1)],
-        "spine": [(0.16, (-14, 0, 0)), (0.5, (16, 0, 0)), (0.75, (10, 0, 0)), (1.0, (10, 0, 0))], "chest": [(0.16, (-16, 0, 0)), (0.5, (14, 0, 0)), (0.75, (8, 0, 0)), (1.0, (8, 0, 0))],
+        "spine": [(0.16, (-14, 0, 0)), (0.5, (16, 0, 0)), (0.75, (-10, 0, 0)), (1.0, (-12, 0, 0))], "chest": [(0.16, (-16, 0, 0)), (0.5, (14, 0, 0)), (0.75, (-14, 0, 0)), (1.0, (-16, 0, 0))],
         "head": [(0.16, (-24, 0, 0)), (0.5, (14, 0, 0)), (0.78, (-24, 0, 24)), (1.0, (-20, 0, 30))],
         "s:pelvis": flat((-0.1, -0.25, -0.35), (-0.1, -0.3, -0.45)),
-        "hook1": flat((-22, 24, 0), (-24, 34, 0)), "hook2": flat((-14, 10, 0), (-10, 16, 0)), "lamp": flat((-66, 0, 0), (-84, 0, 20)),
-        "upperL": [(0.16, (-60, -40, 0)), (0.5, (-40, -30, 0)), (0.8, (-96, -34, 0)), (1.0, (-100, -36, 0))], "upperR": [(0.16, (-60, 40, 0)), (0.5, (-40, 30, 0)), (0.8, (-70, 40, 0)), (1.0, (-72, 44, 0))],
+        "hook1": flat((0, 0, 76), (0, 0, 84)), "hook2": flat((0, 0, 6), (0, 0, 8)),
+        "upperL": [(0.16, (-60, -40, 0)), (0.5, (-40, -30, 0)), (0.8, (-60, -34, 0)), (1.0, (-62, -36, 0))], "upperR": [(0.16, (-60, 40, 0)), (0.5, (-40, 30, 0)), (0.8, (20, 40, 0)), (1.0, (18, 44, 0))],
         "lower*": [(0.5, (0, 0, 0)), (0.8, (30, 0, 0)), (1.0, (34, 0, 0))], "hand*": [(0.5, (0, 0, 0)), (0.8, (-30, 0, 0)), (1.0, (-30, 0, 0))],
-        **{f"rag{i}{n}": flat((-12, 0, 0), (-16, 0, 0)) for i in range(6) for n in range(3)},
+        **{f"rag{i}0": flat((6, 0, 0), (8, 0, 0)) for i in range(6)},
     }, stay=True)
     return m
 
@@ -660,14 +663,14 @@ def shell_paint(sk, b, names, seed=1, rim=None):
     way = paths(P, b, names, 6)
     st = streaks(P, way, 95, 0.09, seed + 2)
     bumps = step(cells(P, 60, seed)[0], 0.35, 0.1)
-    sk.push(0.001 * st + 0.0014 * bumps * step(n, -0.1, 0.4) + 0.0006 * f)
-    sk.fill("b7a183", 0.34).shade((1 + 0.2 * n + 0.2 * st + 0.1 * f)[:, None])
-    sk.tint("a8685a", step(noise(P, 5, 3, seed + 4), -0.1, 0.5) * 0.55).tint("5b3a2a", step(sk.blur(sk.N[:, 2], 4) + 0.5 * n, 0.4, 1.1) * 0.7)
+    sk.push(0.0022 * st + 0.0022 * bumps * step(n, -0.1, 0.4) + 0.0006 * f)
+    sk.fill("a08463", 0.42).shade((1 + 0.32 * n + 0.42 * st + 0.18 * f)[:, None])
+    sk.tint("a8685a", step(noise(P, 5, 3, seed + 4), -0.1, 0.5) * 0.55).tint("41261b", step(sk.blur(sk.N[:, 2], 4) + 0.8 * n + 0.5 * st, 0.25, 1.0) * 0.85)
     sk.tint("d9cdb0", bumps * 0.35 * step(n, 0, 0.4))
     c = sk.bend(4)
     sk.tint("2b1912", np.clip(-c * 1.3, 0, 1) * 0.8, 0.5).tint("e9dcc0", np.clip(c, 0, 1) * 0.5)
     if rim is not None:
-        sk.tint("4b2d20", rim * 0.8)
+        sk.tint("33190f", rim * (0.75 + 0.4 * n) * 0.9)
     return sk
 
 
@@ -704,7 +707,7 @@ def make_lurker():
     P = sk.P
     # Venom shows through the belly skin and swells below the sting.
     sac = np.maximum(step(sk.blur(sk.N[:, 2], 6), -0.1, -0.7) * step(P[:, 1], 0.12, 0.3), sk.near([s0 + (0, 0, 0.03)], 0.1, 0.05))
-    sk.tint("a3a03a", sac * 0.85, 0.2).tint("5f6a1c", sac * step(noise(P, 22, 3, 5), 0.0, 0.5) * 0.7, 0.2)
+    sk.tint("8a7f3a", sac * 0.8, 0.2).tint("4a4d1a", sac * step(noise(P, 22, 3, 5), 0.0, 0.5) * 0.7, 0.2)
     sk.light("7a7a12", sac * 0.13 * step(noise(P, 14, 2, 6), -0.3, 0.4))
     sk.finish(top=0.25, ground=0, edge=0.2)
     beast.part(sk, 4300, base=plain, bones=["body", "head", "tail1", "tail2", "tail3", "sting"], reach=0.02)
@@ -740,7 +743,7 @@ def make_lurker():
         l.limb([q, q + V((-0.2, -0.75, 0.6)) * L], (0.016, 0.001), k=0.01, m=True, n=1)
     ls = l.mesh()
     limbs = [n for n in b if n[:3] in ("leg", "pal")]
-    joint = np.maximum.reduce([ls.near([J(n)], 0.075, 0.02, m=True) for n in b if n.endswith("L") and n[:3] in ("leg", "pal")])
+    joint = np.maximum.reduce([ls.near([J(n)], 0.15, 0.03, m=True) for n in b if n.endswith("L") and n[:3] in ("leg", "pal")])
     tips = np.maximum.reduce([ls.near([J(f"leg{i}cL", 1)], 0.2, 0.03, m=True) for i in range(1, 5)] + [ls.near([T], 0.22, 0.04, m=True)])
     shell_paint(ls, b, limbs, 5, np.maximum(joint * 0.8, tips))
     ls.tint("1b100c", tips * 0.6, 0.25).finish(top=0.22, ground=0.1, span=0.3, edge=0.2)
@@ -780,7 +783,7 @@ def lurker_motion(rig, body, s=1.0):
     loose = {}
     for e in "LR":
         loose.update({"whip1" + e: (300, 18), "whip2" + e: (120, 10), "whip3" + e: (60, 7)})
-    loose.update({"tail2": (300, 24), "tail3": (220, 20), "sting": (200, 18)})
+    loose.update({"tail2": (900, 46), "tail3": (800, 44), "sting": (800, 42)})
     m = Motion(rig, body, lurker_bones(), LEGS, loose=loose, root="body", stance={"root": k(0, 0.02, -0.03), "root_r": (-6, 0, 0), "head": (4, 0, 0), "tail1": (6, 0, 0), "tail2": (12, 0, 0), "tail3": (14, 0, 0), "sting": (16, 0, 0)})
     step_ = lambda t0, x, y, h=0.12: [(t0, (0, 0, 0)), (t0 + 0.06, k(x * 0.5, y * 0.5, h)), (t0 + 0.12, k(x, y, 0))]
     tap = lambda i, e: (lambda t: k(0, 0, 0.055) * np.exp(-(((t - (0.4 + 0.65 * i + (0.3 if e == "R" else 0))) / 0.09) ** 2)))
@@ -825,6 +828,7 @@ def lurker_motion(rig, body, s=1.0):
     m.clip("fall", {
         "root": [(0.12, k(0, 0.14, 0.08)), (0.4, k(0.12, 0.08, 0.16)), (0.66, k(0.24, 0.06, -0.38)), (1.0, k(0.24, 0.06, -0.4))], "root_r": [(0.12, (-16, 14, 0)), (0.4, (-10, 86, 6)), (0.64, (0, 172, 10)), (0.74, (0, 164, 10)), (0.84, (0, 170, 10)), (1.0, (0, 170, 10))],
         "free": [(0.12, 0), (0.42, 1), (1.0, 1)], **{f"leg{i}{e}": curl(i, 1 if e == "L" else -1) for i in (1, 2, 3, 4) for e in "LR"},
+        "whip1*": [(0.2, (20, 0, 0)), (0.7, (50, 0, 10)), (1.0, (52, 0, 12))],
         "palp1*": [(0.2, (-30, 0, 0)), (0.7, (10, 0, 14)), (1.0, (14, 0, 16))], "palp3*": [(0.2, (-60, 0, 0)), (0.8, (16, 0, 0)), (1.0, (18, 0, 0))], "fang*": [(0.2, (-34, 0, 20)), (0.8, (0, 0, 0)), (1.0, (0, 0, 0))],
         "tail1": [(0.2, (-20, 0, 0)), (0.7, (-14, 0, 14)), (1.0, (-16, 0, 16))], "tail2": [(0.7, (-22, 0, 10)), (1.0, (-24, 0, 12))], "tail3": [(0.7, (-22, 0, 0)), (1.0, (-24, 0, 0))], "sting": [(0.7, (-30, 0, 0)), (1.0, (-36, 0, 0))],
     }, stay=True)
@@ -953,8 +957,8 @@ def make_boss():
             weed(t, k.P[i], k.N[i], L * g_.uniform(0.6, 1.3), w_, g_)
     beast.tufts(t)
     barnacles(beast, ps, None, (ps.N[:, 2] > 0.2) * (noise(ps.P, 6, 2, 5) > 0.05), 22, 0.021, lambda p: "clavR" if p[2] > S[2] else "upperR")
-    barnacles(beast, sk, None, (P[:, 0] > 0.18) * (P[:, 2] > j["chest"][2] + 0.1) * (sk.N[:, 2] > 0.3) * (noise(P, 6, 2, 5) > 0.1), 16, 0.021, lambda p: "clavL" if p[0] > 0.3 else "chest", 9)
-    return beast.build(1536)
+    barnacles(beast, sk, None, (np.abs(P[:, 0]) < 0.24) * (P[:, 1] > 0.05) * (P[:, 2] > j["chest"][2] + 0.1) * (sk.N[:, 2] > 0.3) * (noise(P, 6, 2, 5) > 0.1), 16, 0.021, lambda p: "chest", 9)
+    return beast.build(1280)
 
 
 def boss_head(beast, b, j, u):
@@ -1075,9 +1079,9 @@ def boss_tools(beast, b, j, u, grip):
 
 def boss_motion(rig, body, s=2.72 / 1.85):
     k = lambda *v: V(v) * s
-    loose = {"beard1": (260, 18), "beard2": (120, 12), "chain1": (190, 9), "chain2": (120, 7), "chain3": (90, 6), "chain4": (70, 5)}
+    loose = {"beard1": (260, 18), "beard2": (120, 12), "chain1": (190, 20, 0.75), "chain2": (150, 18, 0.8), "chain3": (120, 16, 0.8), "chain4": (100, 15, 0.8)}
     for i in range(8):
-        loose.update({f"tail{i}0": (170, 18), f"tail{i}1": (90, 13), f"tail{i}2": (55, 10)})
+        loose.update({f"tail{i}0": (300, 26, 0.3), f"tail{i}1": (220, 22, 0.55), f"tail{i}2": (170, 18, 0.6)})
     m = Motion(rig, body, boss_bones(), LIMBS, loose=loose, stance={
         "root": k(0, 0.01, -0.06), "spine": (2, 0, 0), "chest": (6, 0, -10), "neck": (0, 0, 4), "head": (-4, 0, 6),
         "upperR": (-18, 16, 0), "lowerR": (-44, 0, 0), "handR": (-16, 0, 0), "upperL": (-14, -14, 0), "lowerL": (-34, 0, 0), "chain1": (48, 0, 0), "footL": k(0.05, -0.12, 0), "footR": k(-0.06, 0.1, 0),
@@ -1093,7 +1097,7 @@ def boss_motion(rig, body, s=2.72 / 1.85):
         "root_r": [(0.24, (-7, 0, -22)), (0.45, (8, 0, 16)), (0.6, (10, 0, 22))], "spine": [(0.24, (-8, 0, -14)), (0.45, (12, 0, 12)), (0.6, (14, 0, 14))], "chest": [(0.24, (-10, 0, -22)), (0.44, (12, 0, 20)), (0.6, (13, 0, 28))],
         "head": [(0.24, (8, 0, 26)), (0.45, (-10, 0, -16)), (0.6, (-8, 0, -24))],
         "upperR": [(0.24, (-94, 40, 0)), (0.35, (-116, 32, 0)), (0.45, (-60, -6, 0)), (0.57, (-26, -20, 0)), (0.74, (0, 0, 0))],
-        "lowerR": [(0.24, (-20, 0, 0)), (0.35, (-26, 0, 0)), (0.45, (28, 0, 0)), (0.6, (22, 0, 0))], "handR": [(0.24, (-16, 0, 0)), (0.36, (-24, 0, 0)), (0.45, (26, 0, 0)), (0.6, (10, 0, 0))],
+        "lowerR": [(0.24, (-20, 0, 0)), (0.35, (-26, 0, 0)), (0.45, (28, 0, 0)), (0.6, (22, 0, 0))], "handR": [(0.24, (-16, 0, 0)), (0.36, (-24, 0, 0)), (0.45, (62, 0, 0)), (0.6, (48, 0, 0))],
         "upperL": [(0.24, (-26, 0, 0)), (0.45, (40, -24, 0)), (0.62, (42, -26, 0))],
         "footR": [(0.22, (0, 0, 0)), (0.33, k(0, -0.18, 0.1)), (0.43, k(0, -0.32, 0)), (0.62, k(0, -0.32, 0)), (0.76, k(0, -0.14, 0.06)), (0.88, (0, 0, 0))],
     })
@@ -1110,7 +1114,7 @@ def boss_motion(rig, body, s=2.72 / 1.85):
     })
     hurt(m, s, 0.6)
     dodge(m, s, 0.16)
-    fall(m, s, 0.97, 0.27, lean=8)
+    fall(m, s, 0.97, 0.27, lean=8, lay={"handR": (72, 0, 0)})
     return m
 
 
