@@ -93,6 +93,17 @@ function conclude(s, won) {
   s.fight = null
   log(s, dungeons[s.dungeon].name + (won ? ' cleared' : ' · Party lost'))
 }
+// Every round leaves a list of events in the order they happened, which the scene
+// plays back. By is the member who acts and i the member it happens to:
+//   health, mana  i drinks a potion worth n
+//   strike        by attacks for n, with miss, crit, cast and the mana it cost
+//   heal, shield  by casts n on i
+//   venom         poison takes n from the enemy and left remains
+//   hit, crit     the enemy takes n from i, of which a shield absorbs some, and
+//                 leaves venom behind. Blow counts its strikes, and sweep marks
+//                 one that reaches everybody
+//   dodge         i avoids a blow
+//   poison        poison takes n from i and left remains
 // One member's turn. Spells need mana. Heals and shields wait until they help.
 function act(s, m, kit) {
   const f = s.fight,
@@ -110,7 +121,11 @@ function act(s, m, kit) {
         ? !weakest.shield
         : own.mana > 0
   const cast = useful && m.mana >= manaCost(m)
-  if (cast) m.mana -= manaCost(m)
+  const by = team(s).indexOf(m),
+    cost = cast ? manaCost(m) : 0
+  m.mana -= cost
+  const strike = { by, kind: 'strike', n: 0, cast, cost }
+  f.events.push(strike)
   if (cast && amount) {
     let n = Math.round(own.attack * amount)
     if (trick === skills.heal) {
@@ -121,24 +136,30 @@ function act(s, m, kit) {
       i: team(s).indexOf(weakest),
       kind: classes[m.type].skill,
       n,
+      by,
     })
   }
-  if (rand(s) * 100 < dodge) return
+  if (rand(s) * 100 < dodge) {
+    strike.miss = true
+    return
+  }
   const spell = cast && trick === skills.burst
   const lucky = rand(s) * 100 < own.crit + (cast ? crit : 0)
   const swing = 1 + spread * (rand(s) * 2 - 1)
   const force = own.attack * swing * (lucky ? 2 : 1) * (cast ? power : basic)
   // Spells, fire and poison ignore armor.
-  f.damage += Math.round(force / (1 + (spell ? 0 : armor))) + own.fire
+  strike.n = Math.round(force / (1 + (spell ? 0 : armor))) + own.fire
+  strike.crit = lucky
+  f.damage += strike.n
   f.crit ||= lucky
   f.venom += (own.poison + own.attack * poison) * venom
 }
-function wound(s, m, raw, own) {
+function wound(s, m, raw, own, manner) {
   const f = s.fight,
     { crit = 8, venom = 0 } = foes[f.foe]
   const i = team(s).indexOf(m)
   if (rand(s) * 100 < Math.min(50, own.dodge))
-    return f.events.push({ i, kind: 'dodge' })
+    return f.events.push({ i, kind: 'dodge', ...manner })
   const lucky = rand(s) * 100 < crit
   const scale = grit(s.dungeon)
   const hit =
@@ -148,8 +169,10 @@ function wound(s, m, raw, own) {
   const absorbed = Math.min(m.shield, n)
   m.shield -= absorbed
   m.hp = Math.max(0, m.hp - n + absorbed)
-  m.poison += Math.round(n * venom)
-  f.events.push({ i, kind: lucky ? 'crit' : 'hit', n })
+  const left = Math.round(n * venom)
+  m.poison += left
+  const kind = lucky ? 'crit' : 'hit'
+  f.events.push({ i, kind, n, absorbed, venom: left, ...manner })
 }
 // A threatening member is hit more often.
 function aim(s, targets) {
@@ -189,7 +212,9 @@ export function step(s) {
     act(s, m, kit)
   }
   f.damage += f.poison
-  f.poison = Math.round(f.poison * linger + f.venom)
+  const left = Math.round(f.poison * linger + f.venom)
+  if (f.poison || left) f.events.push({ kind: 'venom', n: f.poison, left })
+  f.poison = left
   f.hp = f.hp > f.damage ? f.hp - f.damage : 0
   if (!f.hp) {
     const boss = f.wave === 3
@@ -208,14 +233,16 @@ export function step(s) {
     if (!targets.length) break
     const target = aim(s, targets)
     f.target ??= team(s).indexOf(target)
-    for (const m of sweep && f.round % sweep === 0 ? targets : [target])
-      wound(s, m, raw, kit.get(m))
+    const wide = !!sweep && f.round % sweep === 0
+    for (const m of wide ? targets : [target])
+      wound(s, m, raw, kit.get(m), { blow: n, sweep: wide })
   }
   for (const m of alive(s))
     if (m.poison) {
       m.hp = Math.max(0, m.hp - m.poison)
-      f.events.push({ i: team(s).indexOf(m), kind: 'poison', n: m.poison })
-      m.poison = Math.round(m.poison * linger)
+      const n = m.poison
+      m.poison = Math.round(n * linger)
+      f.events.push({ i: team(s).indexOf(m), kind: 'poison', n, left: m.poison })
     }
   if (!alive(s).length) conclude(s, false)
 }

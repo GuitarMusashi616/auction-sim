@@ -490,140 +490,291 @@ progress {
   width: 100%;
   accent-color: #d9a63d;
 }
+/* The fight display. Panels stay narrow, so the figures below them are free. */
 .arena {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
   position: absolute;
-  inset: 104px 2% auto;
+  inset: 88px 2% auto;
 }
 .allies {
   display: flex;
-  gap: 8px;
+  gap: 9px;
 }
-.allies > div,
+.ally,
 .foe {
   position: relative;
-  padding: 8px 11px;
-  font-size: 14px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: linear-gradient(135deg, #212328ee, #101218ef);
-  box-shadow: 0 4px 12px #0006;
+  border: 1px solid #0b0a09;
+  border-radius: 4px;
+  background: linear-gradient(#2a2622f2, #16151600), #141315f2;
+  box-shadow:
+    inset 0 0 0 1px #7d6442,
+    inset 0 1px 0 2px #f3d9a01c,
+    0 5px 14px #000a;
+  transition:
+    box-shadow 0.18s,
+    opacity 0.4s,
+    filter 0.4s;
 }
-.allies > div {
-  width: 200px;
+.ally {
+  display: flex;
+  gap: 9px;
+  width: 216px;
+  padding: 6px 9px 6px 6px;
+}
+.ally > div {
+  flex: 1;
+  min-width: 0;
+}
+.ally .portrait {
+  float: none;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  border: 1px solid #0b0a09;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #7d6442;
+  transition: filter 0.4s;
 }
 .foe {
-  width: 270px;
+  width: 318px;
+  padding: 8px 12px 9px;
+}
+.foe.boss {
+  width: 400px;
+  box-shadow:
+    inset 0 0 0 1px #a5672f,
+    inset 0 0 0 3px #120d0a,
+    inset 0 0 0 4px #5d3a22,
+    0 5px 16px #000b;
+}
+.ally.acting,
+.foe.acting {
+  box-shadow:
+    inset 0 0 0 1px #f0c677,
+    inset 0 0 14px #d08a3a40,
+    0 5px 14px #000a;
 }
 .arena b {
-  display: flex;
-  gap: 7px;
-  white-space: nowrap;
-}
-.arena b em {
-  all: unset;
-  font-size: 13px;
-}
-.shield {
-  color: #9fd4ff;
-}
-.venom,
-.poison {
-  color: #a5e257;
-}
-.heal,
-.health {
-  color: #7ee787;
-}
-.meter {
-  position: relative;
-  height: 16px;
-  margin-top: 5px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #050608;
-  box-shadow: inset 0 0 0 1px #0009;
-}
-.meter i {
   display: block;
-  height: 100%;
-  background: linear-gradient(#63c154, #377f30);
-  transition: width 0.3s;
-}
-.meter.mana i {
-  background: linear-gradient(#4aa3ee, #235f9f);
-}
-.meter.enemy i {
-  background: linear-gradient(#e2573a, #8f2a1b);
-}
-.meter span {
-  position: absolute;
-  inset: 0;
-  color: #fff;
-  font: 600 11px/16px system-ui;
-  text-align: center;
+  overflow: hidden;
+  color: #f0dfbd;
+  font: 15px/1.25 Georgia, serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-shadow: 0 1px 2px #000;
+}
+.foe b {
+  font-size: 18px;
+}
+.foe.boss b {
+  color: #ffd38c;
+  font-size: 21px;
+}
+.foe small {
+  margin: 0;
+  color: #b9ab92;
+}
+.foe small em {
+  all: unset;
+}
+.foe .fierce {
+  color: #ff9a6b;
+}
+.foe .frail {
+  color: #9cc7a0;
 }
 .foe > div:not(.meter) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
-.foe small {
-  margin: 0;
+.meter {
+  position: relative;
+  height: 14px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #080707;
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 2px #5d4c36;
+}
+.meter + .meter {
+  height: 11px;
+  margin-top: 6px;
+}
+.meter.enemy {
+  height: 17px;
+  margin: 7px 2px 8px;
+}
+.meter i,
+.meter s {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#8fc065, #4f8a3a 48%, #3b6d2c 52%, #2c5422);
+  transition: width 0.16s ease-out;
+}
+/* What a blow just took, before it drains away. */
+.meter s {
+  background: #e9d3a4;
+  transition: width 0.5s ease-in 0.32s;
+}
+.meter.low i {
+  background: linear-gradient(#e0834d, #b34a26 48%, #92361a 52%, #6d2612);
+}
+.meter.mana i {
+  background: linear-gradient(#6fa9d8, #3a74a8 48%, #2c5d8b 52%, #21476c);
+}
+.meter.enemy i {
+  background: linear-gradient(#d5664a, #a5351f 48%, #872615 52%, #641a0e);
+}
+.meter span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff8e8;
+  font: 600 11px/1 system-ui;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 1px #000,
+    0 0 3px #000;
+}
+.meter + .meter span {
+  font-size: 9.5px;
 }
 .steps {
   display: flex;
+  flex: none;
   gap: 4px;
 }
 .steps i {
-  width: 20px;
-  height: 20px;
-  border: 1px solid #776346;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid #6c583d;
   border-radius: 50%;
-  color: #bda378;
-  font: 600 11px/18px system-ui;
-  text-align: center;
+  background: #0d0c0c;
+  color: #a08c69;
+  font: 600 11px/1 system-ui;
 }
 .steps .done {
-  background: #3d6b34;
-  color: #dff5d5;
+  border-color: #6d8a50;
+  background: #34502a;
+  color: #dcebcb;
 }
 .steps .now {
-  background: #a5391f;
-  color: #fff;
-  border-color: #ffb35e;
+  border-color: #f2b867;
+  background: #8d3319;
+  color: #fff3dc;
 }
-.dead {
-  opacity: 0.5;
-}
-.arena strong {
-  position: absolute;
-  top: calc(100% + 12px);
-  left: 8px;
-  right: 0;
+.marks {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 9px;
-  color: #ff8864;
-  font-size: 17px;
-  line-height: 1.25;
+  gap: 5px;
+  margin: 0;
+}
+.ally .marks {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 6px;
+}
+.marks em {
+  all: unset;
+  padding: 1px 7px 1px 5px;
+  border-radius: 3px;
+  background: #131214e8;
+  box-shadow: 0 0 0 1px currentColor;
+  font: 600 12px/1.45 system-ui;
+}
+.marks .shield {
+  color: #f0cb84;
+}
+.marks .shield:before {
+  content: '◈ ';
+}
+.marks .venom {
+  color: #a8d465;
+}
+.marks .venom:before {
+  content: '☠ ';
+}
+.ally.dead {
+  opacity: 0.62;
+}
+.dead .portrait {
+  filter: grayscale(1) brightness(0.6);
+}
+/* Numbers above the figures. battle.js moves them. */
+.floats {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.floats b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #fff4dc;
+  font: 700 27px/1 Georgia, serif;
   white-space: nowrap;
-  text-shadow: 0 2px 3px black;
-  animation: float 0.8s ease-out 0.15s both;
+  -webkit-text-stroke: 4px #170f0b;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 5px #000b;
+  will-change: transform;
 }
-.arena .crit {
-  color: #ff4f38;
-  font-size: 20px;
+.floats .crit {
+  color: #ffc65c;
+  font-size: 42px;
 }
-.arena .dodge {
-  color: #e9e3d2;
+.floats .take {
+  color: #ff8d6e;
 }
-.arena .shield {
-  color: #9fd4ff;
+.floats .take.crit {
+  color: #ff6242;
+  font-size: 38px;
+}
+.floats .miss {
+  color: #cfc8ba;
+  font-size: 21px;
+  font-style: italic;
+}
+.floats .venom {
+  color: #b5de72;
+  font-size: 23px;
+}
+.floats .heal {
+  color: #a4e08c;
+}
+.floats .mana {
+  color: #93c6f2;
+  font-size: 23px;
+}
+.floats .shield {
+  color: #f5d08a;
+  font-size: 23px;
+}
+.floats .shield:before {
+  content: '◈ ';
+}
+/* No other place can be reached during a run, so the bar makes room. */
+.fighting nav,
+.travelling nav,
+.travelling .dock,
+.travelling .arena {
+  visibility: hidden;
+}
+.travelling header button,
+.travelling .wallet {
+  opacity: 0;
+}
+.fighting .dock {
+  bottom: 24px;
 }
 .run {
   gap: 16px;
@@ -706,6 +857,19 @@ h3 {
     gap: 4px;
   }
 }
+@media (max-width: 1100px) {
+  .ally {
+    width: 168px;
+  }
+  .ally .portrait {
+    width: 34px;
+    height: 34px;
+  }
+  .foe,
+  .foe.boss {
+    width: 250px;
+  }
+}
 @media (max-width: 680px) {
   header {
     flex-wrap: wrap;
@@ -741,13 +905,29 @@ h3 {
     inset: 150px 2% auto;
     flex-wrap: wrap;
   }
-  .allies > div {
-    width: 30vw;
-    padding: 4px;
-    font-size: 11px;
+  .allies {
+    gap: 5px;
   }
-  .arena b {
-    flex-wrap: wrap;
+  .ally {
+    width: 31vw;
+    padding: 5px;
+  }
+  .ally .portrait {
+    display: none;
+  }
+  .ally b {
+    font-size: 12px;
+  }
+  .foe,
+  .foe.boss {
+    width: 100%;
+    margin-top: 12px;
+  }
+  .floats b {
+    font-size: 21px;
+  }
+  .floats .crit {
+    font-size: 30px;
   }
   .window,
   aside {
@@ -923,16 +1103,6 @@ button.tile,
   display: flex;
   margin: 0;
   pointer-events: auto;
-}
-@keyframes float {
-  from {
-    transform: translateY(6px);
-    color: white;
-  }
-  to {
-    transform: translateY(-14px);
-    opacity: 0.4;
-  }
 }
 @media (max-width: 680px) {
   .grid {
