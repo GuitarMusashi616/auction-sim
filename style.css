@@ -1144,3 +1144,24 @@ header .bag {
   border-color: #d1695c;
   box-shadow: inset 0 0 12px #dd575731;
 }
+.doses {
+  display: flex;
+  gap: 4px;
+}
+.doses .art {
+  width: 30px;
+  height: 30px;
+}
+.doses .tile[aria-disabled] {
+  opacity: 0.55;
+}
+.doses .tile {
+  min-width: 36px;
+  min-height: 0;
+  margin-top: 5px;
+  padding: 2px;
+}
+.floats .spend {
+  color: #9ad7ff;
+  font-size: 15px;
+}

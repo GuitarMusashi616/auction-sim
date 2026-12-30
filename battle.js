@@ -2,7 +2,7 @@
 // contact moments, made by playback.js. This file moves the figures, the camera
 // and the numbers to them, and moves.js draws the attacks.
 import * as T from './assets/engine.js'
-import { goods } from './items.js'
+import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, mesh, oak, part, stone } from './models.js'
 import { areas, arena, flames, grounds, spots } from './arenas.js'
@@ -162,6 +162,11 @@ function numbers(show) {
   const put = (e, [style, text], shift = 0) =>
     text && list.push({ show, at: e.at + shift, i: e.i, kind: e.kind, style, text, el: null })
   for (const e of show.cues) {
+    // Names the skill and what it cost, over the one who cast it.
+    if (e.kind === 'spend' && e.n) {
+      const { skill } = classes[show.party[e.i].type]
+      put(e, ['spend', skill[0].toUpperCase() + skill.slice(1) + ' −' + e.n])
+    }
     if (!words[e.kind] || (e.kind === 'venom' && !e.n)) continue
     put(e, words[e.kind](e))
     if (e.absorbed) put(e, ['shield', e.absorbed], 0.06)

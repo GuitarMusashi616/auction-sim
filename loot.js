@@ -1,11 +1,13 @@
 import { rand } from './core.js'
-import { goods, hosts, ids, wearable } from './items.js'
+import { goods, hosts, ids, starters, wearable } from './items.js'
 import { dungeons } from './dungeons.js'
 
 const basics = ['ore', 'coal', 'flax', 'hide', 'grain', 'herb']
 // Chance of each rarity, about ten times lower with every step.
 export const odds = [0.9, 0.09, 0.009, 0.0009, 0.0001]
-const gear = ids.filter((id) => wearable(id) && !hosts[goods[id].slot])
+const gear = ids.filter(
+  (id) => wearable(id) && !starters.includes(id) && !hosts[goods[id].slot],
+)
 // Common and uncommon drops match the dungeon's rank. The few better ones are
 // crafted goods of the nearest rank with that rarity.
 const pools = [0, 1, 2, 3, 4].map((rank) =>

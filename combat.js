@@ -38,7 +38,10 @@ function spawn(s, wave) {
   const kind = foeFor(s.dungeon, wave)
   // No two enemies of a kind are equally strong.
   const vigor = 1 + dungeons[s.dungeon].swing * (rand(s) * 2 - 1)
-  const hp = Math.round(health * foes[kind].health * waves[wave].health * vigor)
+  const opening = wave === 0 ? (dungeons[s.dungeon].openingHealth ?? 1) : 1
+  const hp = Math.round(
+    opening * health * foes[kind].health * waves[wave].health * vigor,
+  )
   Object.assign(s.fight, {
     wave,
     foe: kind,
@@ -63,8 +66,7 @@ function rest(s) {
   Object.assign(s.fight, { camp: true, cheer: 0, fed: false, events: [] })
   for (const m of team(s)) Object.assign(m, { shield: 0, poison: 0, drunk: [] })
 }
-// Loot, coins and worn gear only come home with a victory. The gear is damaged
-// and waits for a repair.
+// Every kill pays. Only a victorious party recovers its equipment and supplies.
 function conclude(s, won) {
   const { loot, gold, wave } = s.fight
   const party = team(s)
@@ -77,13 +79,13 @@ function conclude(s, won) {
     loot,
     gold,
     gear,
-    belt: s.belt,
+    belt: [...s.belt, ...party.flatMap((m) => Object.values(m.potions ?? {}))],
     fallen,
   }
+  s.gold += gold
+  for (const { id, qty } of loot) add(s, id, qty)
   if (won) {
-    s.gold += gold
-    for (const { id, qty } of loot) add(s, id, qty)
-    for (const id of s.belt) add(s, id, 1)
+    for (const id of s.report.belt) add(s, id, 1)
     s.broken.push(...gear)
     s.cleared = Math.max(s.cleared, s.dungeon + 1)
     s.rerolls[s.dungeon] = 0
@@ -220,7 +222,7 @@ export function step(s) {
     const boss = f.wave === 3
     f.loot.push(...spoils(s, boss))
     f.gold += Math.round(
-      dungeons[s.dungeon].coins * [0.1, 0.15, 0.2, 0.55][f.wave],
+      dungeons[s.dungeon].coins * [0.4, 0.2, 0.2, 0.2][f.wave],
     )
     return
   }

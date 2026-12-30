@@ -45,6 +45,14 @@ function play(seed, d, seen) {
         add(s, id, 1)
         equip(s, i, id)
       }
+  // A third of the parties also carry their own potions.
+  if (seed % 3 === 0)
+    for (const i of types.keys())
+      for (const id of ['salve', 'dew'])
+        if (goods[id] && (id === 'salve' || classes[types[i]].bonus.mana)) {
+          add(s, id, 1)
+          equip(s, i, id)
+        }
   for (let i = 0; i < 8; i++) {
     const id = supplies[Math.floor(rand(s) * supplies.length)]
     add(s, id, 1)
@@ -71,7 +79,7 @@ const seeds = Array.from({ length: 24 }, (_, i) => i + 1)
 const plain = (key, value) =>
   key === 'events'
     ? value
-        .filter((e) => !['strike', 'venom'].includes(e.kind))
+        .filter((e) => !['strike', 'venom', 'cast'].includes(e.kind))
         .map(({ i, kind, n }) => ({ i, kind, n }))
     : value
 function trace(d) {

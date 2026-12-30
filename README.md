@@ -9,7 +9,7 @@ A single-player fantasy trading and crafting game with five destinations with re
 - Drag to orbit the camera, scroll to zoom, and double-click empty space to reset. Travel with keys 1 through 5. Right-click or press Escape to clear a selection or step back. Select a character or station by clicking the model or its name.
 
 - Click a character to talk. Start with two professions. The Forge Hall teaches Cooking, Blacksmithing, Engineering and Leatherworking. The Arcane Hall teaches Tailoring, Alchemy and Enchanting. Any two of the seven professions can be your starting pair.
-- You start with 25 silver. Buy the stew recipe from Pippa and visit Ivy for grain and wild herb. Click the workshop cauldron to cook. Only learned recipes appear at stations.
+- You start with 1 gold (100 silver). Buy the stew recipe from Pippa and get grain and wild herb at the auction house. Ivy sells empty bottles for Alchemy in Market Square. Each potion takes one bottle. Click the workshop cauldron to cook. Only learned recipes appear at stations.
 - Each rank offers four to eight paid recipes. Two are available immediately and the rest unlock over the next 30 skill points. Starred masterworks cost the most and are the strongest. From Journeyman they need a rare reagent, but you can always train without them. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
 - Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
 - Every four completed crafts or new dungeon tier unlocks a profession slot, up to six, using the higher of those two totals.
@@ -20,17 +20,17 @@ A single-player fantasy trading and crafting game with five destinations with re
 
 ## Dungeons
 
-Dungeons are a dangerous source of materials, not an income. Expect to lose unless the whole party wears good gear.
+Every kill earns coins and materials. In Cinder Chasm, three champions cost 9 silver and the opening imp pays 48 silver. Use the drops to practice your professions and outfit the next party.
 
 1. **Choose** a dungeon. The list shows mercenary levels and the recommended gear. A victory unlocks the next one.
 2. **Recruit** up to three mercenaries for one run. The top offer is the cheapest and lowest level, the bottom one the most expensive and highest. Each dungeon keeps its own offers and party. Three rerolls get more expensive each time and come back after a victory there. Dismissing returns gear but not the fee.
 3. **Equip** them. Each class uses its own armor and weapon types. Weapon, chest and wrist each take an enchant while filled. Tarn sells common starter gear for every class.
-4. **Pack** up to eight meals and potions.
+4. **Pack** up to eight shared meals and potions. Use Party → Equip to reserve one health potion per recruit and one mana potion per caster.
 5. **Fight** three waves and a boss. Fallen members stay down for the rest of the run.
 
 Entering leads through the portal. Click or press a key to skip the walk. In a round, each hero attacks in turn and then the enemy strikes. The speed button plays rounds up to three times faster. If your system asks for reduced motion, the camera stays still and flashes are left out.
 
-There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click one to give it to whoever needs it most, or let members drink when they run low. Each member can drink one of each kind per wave.
+There is a camp after each wave, and nobody heals for free. One meal per camp restores health to everyone, and meals above common also raise attack in the next fight. Health and mana potions work at camp and in fights. Click a potion under a recruit to use their own dose, or click a shared potion to help whoever needs it most. Auto potions draw from personal slots first. Potions refill missing points up to the current maximum. Each member can drink one of each kind per wave.
 
 | Class | Skill |
 | --- | --- |
@@ -45,11 +45,11 @@ Paladins, shamans, rangers and mages spend mana on their skill and hit weakly wi
 
 **Victory** brings home coins, materials, leftover supplies and all worn gear. That gear is damaged and must be repaired at Tarn’s counter or your forge before you can use or sell it. Repairs cost a share of the item’s value, and blacksmiths pay 10% to 30% less. Bosses drop crystals and the rare reagents that cost far more at auction. Dropped gear is mostly common.
 
-**Defeat** destroys the gear, enchants, supplies and loot the party carried. Coins and everything in your backpack are safe, and caravan work always pays for a new start. Reloading the page resumes a run where it was.
+**Defeat** destroys worn gear, enchants and supplies. You keep all coins and loot from defeated enemies, and caravan work always pays for a new start. Reloading the page resumes a run where it was.
 
 ## Economy and saves
 
-Wholesale NPCs gather, produce and trade in silver. Their prices and outstanding demand inform retail lots. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
+Wholesale NPCs gather, produce and trade in silver. Each wholesale silver maps to a retail reference price of 10 copper before demand, discounts and markups. Additional goods use reference prices. The retail market uses copper, with 100 copper per silver and 100 silver per gold. Rival counts influence the probability of being outbid. Direct purchases and buyouts are immediate. Direct purchases skip lots holding your bid. Player listings sell to simulated buyers whose offers depend on value and demand. Unsold lots and losing bids return on settlement.
 
 Menu sliders control transaction speed and the target number of lots. At 1× the market ticks every 30 seconds and bids and listings settle after two ticks. Empty shelves refill gradually over 10 minutes for materials, 15 for rare goods, 30 for crystals, epic and legendary goods, and two hours for reagents, which sell at more than twice their value. Higher volume adds supply gradually. The game processes up to 30 simulated minutes on return.
 

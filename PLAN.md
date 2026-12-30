@@ -19,7 +19,7 @@ Run `node --test` before merging to main. GitHub Pages serves the repository roo
 
 ## Campaign rules
 
-The core loop: craft or buy gear, hire a party for one dungeon run, risk everything you equipped, and bring back materials for the next craft. Dungeons are a source of materials, not income.
+Start with one gold. Craft or buy gear, hire a party for one run, and use coins and materials from defeated enemies to practice professions and outfit the next party.
 
 ### Rarity
 
@@ -27,7 +27,7 @@ Common (white), uncommon (green), rare (blue), epic (purple), legendary (orange)
 
 - Dungeon gear is common or uncommon and very rarely better. Each step up is about ten times rarer than the last, from 90% common to 0.01% legendary. Higher dungeons drop higher ranks with the same odds.
 - Crafted goods start at uncommon. They are mostly rare by the middle ranks and epic or legendary at Expert and Master. Costlier recipes within a rank are rarer.
-- The auction house stocks materials plus rare, epic and legendary goods. It never stocks common or uncommon equipment or consumables. Merchants sell common starter goods. Players may list anything except junk.
+- The auction house stocks materials plus rare, epic and legendary goods. It never stocks common or uncommon equipment or consumables. Merchants sell starter goods and empty potion bottles. Monster drops are excluded from merchant stock. Players may list anything except junk.
 
 ### Classes
 
@@ -69,9 +69,9 @@ Gear slots are weapon, head, chest, wrist, back and trinket. Weapon, chest and w
 - A contract covers one run of one dungeon. The party leaves when the run ends. Every dungeon keeps its own offers and its own party, so switching neither rerolls offers nor loses anyone. Offers are listed lowest, middle and highest level from top to bottom, at 15%, 40% and 100% of the dungeon's fee. A hired slot refills at the same level tier.
 - Offers can be rerolled three times per dungeon, for 10%, 30% and 80% of its fee. The count resets after a victory in that dungeon.
 - A run is three waves and a boss with a camp after each wave. The party does not heal between waves. One meal per camp restores health to everyone, and meals above common add 5% attack per step of rarity to the next fight.
-- The belt holds eight supplies, packed before entering. Members drink automatically when low unless the player turns that off. Each member can take one health and one mana potion per wave.
-- Loot is only awarded on victory. A wipe destroys all equipped gear, packed supplies and loot. After a victory all worn gear, including that of fallen members, returns damaged. Repairs cost 13% of its value, less 10% to 30% for blacksmiths.
-- Victory coins roughly cover repairs plus a recipe. Hiring, repairs and supplies cost more than the coins return, and materials close most of the gap when valued at auction prices. Reagents sell at auction for more than twice their value.
+- The shared belt holds eight supplies. Each recruit can also equip a personal health potion and casters can equip a mana potion. Personal doses are used first and restore missing points up to the maximum. Members drink automatically when low unless the player turns that off. Each member can take one health and one mana potion per wave.
+- Every kill pays coins and loot, even on a wipe. A wipe destroys equipped gear and supplies. After a victory all worn gear, including that of fallen members, returns damaged. Repairs cost 13% of its value, less 10% to 30% for blacksmiths.
+- The first enemy pays 40% of the dungeon purse and each remaining enemy pays 20%. The first kill should cover three champions and their recommended crafted loadouts at reference prices. Cinder Chasm uses actual opening auction prices for this check. Reagents sell at auction for more than twice their value.
 - Enemy strength varies by 30% to 60% from the average, so the same party does not always win. Enemies grow stronger after ten rounds, which ends every fight.
 
 ### Balance targets

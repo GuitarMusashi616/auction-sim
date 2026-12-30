@@ -1,3 +1,6 @@
+import { spoils } from './loot.js'
+import { equip, hire, team } from './party.js'
+import { enter, march, step } from './combat.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -32,13 +35,16 @@ import { formulas } from './items.js'
 test('currency, limited merchant stock, timed refill and sale discount', () => {
   const s = start()
   assert.equal(coins(10203), '1g 2s 3c')
+  s.stock.herb = 1
   shop(s, 'herb', true)
-  shop(s, 'herb', true)
-  assert.equal(s.inv.herb, 1)
-  shop(s, 'herb', false)
+  assert.equal(s.inv.herb, undefined)
+  const max = s.stock.bottle
+  for (let i = 0; i <= max; i++) shop(s, 'bottle', true)
+  assert.equal(s.inv.bottle, max)
+  shop(s, 'bottle', false)
   assert.ok(s.gold < startingGold)
   advance(s)
-  assert.equal(s.stock.herb, 1)
+  assert.equal(s.stock.bottle, 1)
 })
 test('bulk bids reserve copper once and buyout credits the deposit', () => {
   const s = start(),
@@ -60,7 +66,8 @@ test('a new player can learn, buy ingredients and craft with every profession', 
     const p = visiblePlans(s, j, true).findLast((p) => p.level === 1)
     study(s, p.id)
     for (const [id, qty] of Object.entries(p.inputs))
-      purchaseUnits(s, id, qty, quoteUnits(s, id, qty).total)
+      if (id === 'bottle') shop(s, id, true)
+      else purchaseUnits(s, id, qty, quoteUnits(s, id, qty).total)
     cast(s, p.id, 0)
     finish(s, 5000)
     assert.equal(s.inv[p.id], 1)
@@ -306,5 +313,59 @@ test('later professions can fill both starting slots and craft at their stations
     finish(s, 4000)
     assert.equal(s.inv[id], 1)
     assert.equal(s.skills[j].level, 2)
+  }
+})
+
+test('a new guild can hire, craft, fight and fund the next party after a wipe', () => {
+  const s = start(0)
+  train(s, 1)
+  train(s, 4)
+  for (const id of ['dagger_0', 'draught_0']) {
+    study(s, id)
+    for (const [k, n] of Object.entries(plans[id].inputs)) {
+      if (k === 'bottle') shop(s, k, true)
+      else purchaseUnits(s, k, n, quoteUnits(s, k, n).total)
+    }
+    cast(s, id, 0)
+    finish(s, 5000)
+  }
+  for (const tier of [0, 1, 2]) hire(s, tier)
+  equip(s, 0, 'dagger_0')
+  equip(s, 0, 'draught_0')
+  for (const [i, id] of [
+    [1, 'bow_0_common'],
+    [2, 'sword_0_common'],
+    [0, 'jerkin_0_common'],
+    [1, 'jerkin_0_common'],
+    [2, 'mail_0_common'],
+    [1, 'salve'],
+    [2, 'salve'],
+  ]) {
+    shop(s, id, true)
+    equip(s, i, id)
+  }
+  assert.ok(team(s).every((m) => m.gear.weapon))
+  assert.equal(s.skills[1].level, 2)
+  assert.equal(s.skills[4].level, 2)
+  enter(s)
+  while (s.fight && !s.fight.camp) step(s)
+  assert.ok(s.fight?.camp)
+  march(s)
+  s.fight.attack = 1e6
+  while (s.fight && !s.fight.camp) step(s)
+  assert.equal(s.report.won, false)
+  assert.ok(s.gold > startingGold)
+  assert.ok(s.report.loot.length)
+})
+
+test('merchant inventory never overlaps monster drops or NPC auctions', () => {
+  const s = start(0)
+  for (const id of Object.keys(s.stock))
+    assert.ok(!s.lots.some((l) => l.id === id))
+  for (const dungeon of s.parties.keys()) {
+    s.dungeon = dungeon
+    for (let i = 0; i < 500; i++) {
+      for (const { id } of spoils(s, true)) assert.ok(!(id in s.stock), id)
+    }
   }
 })
