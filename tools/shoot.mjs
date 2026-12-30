@@ -27,7 +27,7 @@ const base = `http://127.0.0.1:${server.address().port}/`
 const cache = join(homedir(), '.cache/ms-playwright')
 const build = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1)
 const profile = mkdtempSync(join(tmpdir(), 'look-'))
-const flags = ['--headless=new', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=' + (process.env.ANGLE || 'gl'), 'about:blank']
+const flags = ['--headless=new', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=' + (process.env.ANGLE || 'swiftshader'), 'about:blank']
 const chrome = spawn(join(cache, build, 'chrome-linux64/chrome'), flags, { stdio: 'ignore' })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let socket
