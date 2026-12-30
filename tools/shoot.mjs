@@ -4,7 +4,8 @@
 //   open(save)      load the game, optionally with a save object
 //   ev(code)        evaluate code in the page and return its value
 //   shot(file)      write a .jpg or .png of the page
-// Set LOOK=path/page.html to open another page of the repository.
+// Set LOOK=path/page.html to open another page of the repository, and QUALITY=low,
+// medium or auto to change the graphics setting, which is high here.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -54,6 +55,9 @@ try {
   await send('Runtime.enable'); await send('Page.enable')
   const size = (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
   await size(1280, 720)
+  // Automatic would settle on the lowest level here, because nothing draws faster.
+  const quality = process.env.QUALITY || 'high'
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('ember-exchange-graphics',${JSON.stringify(quality)})` })
   const ev = async (expression) => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
     if (r.exceptionDetails) logs.push(r.exceptionDetails.exception?.description)

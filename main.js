@@ -1,5 +1,6 @@
 import { picture } from './art.js'
 import { display } from './world.js'
+import { choices, graphics, setGraphics } from './renderer.js'
 import { count, log } from './core.js'
 import { forecast } from './market.js'
 import {
@@ -822,6 +823,21 @@ const panels = {
         `<label class="slider">${name} <output>${s[id]}×</output><input id="${id}" type="range" min="0.5" max="${id === 'speed' ? 4 : 3}" step="0.5" value="${s[id]}"></label>`,
     ) +
     '<small>At 1×, bids settle in 30–60 seconds. Empty shelves refill over 10–30 minutes. Higher volume adds stock gradually.</small>' +
+    title('Graphics') +
+    '<div class="tabs">' +
+    join(choices, (id) =>
+      btn(
+        'graphics',
+        { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High' }[id],
+        id,
+        false,
+        graphics.choice === id ? 'active' : '',
+      ),
+    ) +
+    '</div>' +
+    (graphics.choice === 'auto'
+      ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
+      : '') +
     title('Emberfall') +
     '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Win to keep the loot and repair the gear. Lose and everything they carry is gone.</p>' +
     btn('reset', 'Start over'),
@@ -979,6 +995,7 @@ document.addEventListener('click', (e) => {
     if (bag) $('aside').innerHTML = backpack()
     return
   } else if (a === 'use') use(s, n)
+  else if (a === 'graphics') setGraphics(v)
   else if (a === 'guide') {
     bag = false
     panel = 'guide'

@@ -12,6 +12,15 @@ import {
 } from './models.js'
 import { archway, candles, fire, interactive, light, updates } from './scene.js'
 import { figure } from './figures.js'
+// Files each place loads when the player goes there.
+export const needs = {
+  auction: [],
+  trainers: [],
+  masters: [],
+  home: [],
+  market: [],
+  portal: [],
+}
 const merchant = {
   auction: [
     ['gob', 'coat', 'a32625', 'Gavel'],

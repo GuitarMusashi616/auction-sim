@@ -73,3 +73,13 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 | Areas 3 to 5 | `areas/3.js` to `5.js`, `models/area_3.py` to `_5.py`, their files |
 | Fights and portal | `combat.js`, `battle.js`, `portal.js`, `arenas.js`, `effects.js`, `moves.js`, `main.js`, battle display in `style.css`, their tests |
 | Halls and renderer | `world.js`, `scene.js`, `halls.js`, `load.js`, `models.js`, `index.html`, `models/halls*.py`, `assets/halls*.glb`, the graphics setting |
+
+## Renderer
+
+- `renderer.js` draws the scene in HDR, then occlusion, bloom, AgX tone mapping and the grade. Colors reach the screen darker and less saturated than their hex values suggest, so judge them in the game.
+- A scene may set `view.look = { exposure, bloom, saturation, contrast, vignette }`, each 1 by default.
+- `stage.environment` holds the room's reflections. `stage.environment = surround('hall' | 'forge' | 'arcane' | 'day' | 'night')`, or pass `{ top, side, floor, lamps }`. `stage.environmentIntensity` starts at 0.5.
+- Light units: a key light of 1.5 to 3, point lights of 2 to 10 at 2 to 6 meters. Emission of 1 is a lit surface, 2 to 4 glows softly and above 6 burns.
+- Any light with `castShadow` gets its map size from the graphics setting. `shadow.radius` scales the softness.
+- See-through and cut-out materials take no occlusion. Set `userData.airy` on other meshes to leave them out.
+- `share('people')` in `load.js` names a file that every scene waits for. Files in `needs` load on arrival and are freed on leaving. Pass anything else made for one scene to `own()` in `scene.js`.

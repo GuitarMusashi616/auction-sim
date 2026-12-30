@@ -3,7 +3,9 @@ import * as T from './assets/engine.js'
 import { disk, glow, group, mesh, once, part, put, shadow, stage, brass } from './models.js'
 // Written by world.js and read by the scenes. Turn is when the last round began.
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
-// the screen by raising veil from 0 to 1. Both reset when a scene is rebuilt.
+// the screen by raising veil from 0 to 1. Look develops the picture: exposure,
+// bloom, saturation, contrast and vignette, each 1 by default. All three reset when
+// a scene is rebuilt.
 export const view = {
   current: null,
   hover: null,
@@ -11,11 +13,16 @@ export const view = {
   turn: 0,
   camera: null,
   veil: 0,
+  look: {},
 }
 export const pointer = new T.Vector2()
 export const updates = [],
   targets = [],
   labels = []
+// Geometry, materials and textures made for the current scene only. They are
+// disposed of when the next scene is up.
+export const belongings = []
+export const own = (thing) => (belongings.push(thing), thing)
 export const clamp = T.MathUtils.clamp
 export function fire(root, x, y, z, size) {
   const base = group(x, y, z, size, root)
