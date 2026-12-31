@@ -277,17 +277,22 @@ export function createRenderer(canvas) {
   resize()
   return renderer
 }
-// The material a mesh casts its shadow with, chosen as the shadow pass does it.
+// The material a mesh casts its shadow with. Meshes with bones get one of their own,
+// because a material that serves both kinds looks for its shader again at each turn.
 const sides = [T.BackSide, T.FrontSide, T.DoubleSide]
-const casters = new Map()
-function caster({ customDepthMaterial, material }) {
+const casters = new Map(),
+  cuts = new WeakMap()
+function caster(o) {
+  const { material, isSkinnedMesh, customDepthMaterial } = o
   const side = material.shadowSide ?? sides[material.side],
-    cut = material.alphaToCoverage ? 0.5 : material.alphaTest,
-    map = cut ? material.map : null
-  const key = [side, cut > 0, map?.channel].join()
-  if (!casters.has(key))
-    casters.set(key, new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }))
-  return Object.assign(customDepthMaterial || casters.get(key), { side, map, alphaTest: cut })
+    cut = material.alphaToCoverage ? 0.5 : material.alphaTest
+  // Cut-out materials each have a picture, so they cannot share.
+  const [store, key] = cut ? [cuts, material] : [casters, side + ' ' + !!isSkinnedMesh]
+  if (!customDepthMaterial && !store.has(key))
+    store.set(key, new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }))
+  const shade = customDepthMaterial || store.get(key)
+  if (isSkinnedMesh) o.customDepthMaterial = shade
+  return Object.assign(shade, { side, map: cut ? material.map : null, alphaTest: cut })
 }
 const solid = (o) => {
   const m = o.material
@@ -373,22 +378,37 @@ function shading(stage, camera) {
   )
   return occlusion
 }
+// Surfaces that need a picture of the scene before it is drawn. Drawn from within, they
+// would make every material look for its shader twice.
+export const mirrors = []
+// Keeps meshes with bones together, for the reason given above.
+const grouped = (a, b) =>
+  (a.object.isSkinnedMesh ? 1 : 0) - (b.object.isSkinnedMesh ? 1 : 0) || a.z - b.z || a.id - b.id
+// Draws the stage again within a frame. Nothing has moved, so matrices and bones stay as
+// they are. The renderer uploads bones once for each frame number.
+function again(stage, render) {
+  stage.matrixWorldAutoUpdate = false
+  renderer.info.render.frame--
+  render()
+  stage.matrixWorldAutoUpdate = true
+}
 export function draw(stage, camera, look = {}) {
   const level = levels[graphics.level]
   look = { ...neutral, ...look }
-  renderer.setRenderTarget(scene)
   renderer.shadowMap.needsUpdate = true
-  renderer.render(stage, camera)
+  const { frame } = renderer.info.render
+  for (const o of mirrors) if (o.parent === stage) o.reflect(renderer, stage, camera)
+  renderer.setRenderTarget(scene)
+  const main = () => renderer.render(stage, camera)
+  if (renderer.info.render.frame === frame) main()
+  else again(stage, main)
   if (level.occlusion) {
     shading(stage, camera)
     occlusion.scene = stage
     occlusion.camera = camera
-    // Nothing has moved since, so matrices and bones stay as they are. The renderer
-    // uploads bones once for each frame number.
-    stage.matrixWorldAutoUpdate = false
-    renderer.info.render.frame--
-    occlusion.render(renderer, null, scene)
-    stage.matrixWorldAutoUpdate = true
+    renderer.setOpaqueSort(grouped)
+    again(stage, () => occlusion.render(renderer, null, scene))
+    renderer.setOpaqueSort(null)
   }
   halves.forEach((half, i) => {
     const from = i ? halves[i - 1] : scene
