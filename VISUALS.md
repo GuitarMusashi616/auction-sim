@@ -53,6 +53,8 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 
 **Camera and veil.** A scene sets `view.camera = { eye, look, fov }` and `view.veil` from 0 to 1.
 
+**Phones.** `framing.js` takes over when the window is narrower than 6:5 or lower than 500 pixels. A place sets `view.arrange(tall)`, which moves people closer together for an upright screen and sets `view.shot = { eye, look, cast, head, roof }`. The cast lists `{ at, wide, low, high }` for everyone who has to be visible, in meters. The eye stays where it is. The focal length and the shift of the lens follow from the space that header, bar, docks, cards and panels leave free, measured only when they change. `view.camera.lens = { free, longer }` lets a directed scene return to the middle or come closer.
+
 **Light and glow.** The renderer works in HDR with bloom starting at 1. Only emissive surfaces brighter than that glow. `stage.environment` is always set, so metal has something to reflect.
 
 ## Where things are
@@ -64,7 +66,7 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 | Monsters | `creatures.js`, `models/creatures_*.py` |
 | Dungeon areas | `arenas.js`, `areas/`, `models/area_*.py` |
 | Fights and portal | `playback.js`, `battle.js`, `moves.js`, `charms.js`, `effects.js`, `portal.js` |
-| Halls and renderer | `halls.js`, `world.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
+| Halls and renderer | `halls.js`, `world.js`, `framing.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
 
 ## Renderer
 

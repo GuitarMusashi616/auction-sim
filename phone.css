@@ -1,1 +1,20 @@
 /* Layout on small screens, upright and sideways. */
+/* Nameplates in the scene, moved by world.js. The text stays at the lower edge, above
+   the head, and the rest is room for a finger. */
+@media (max-width: 1023px) and (max-aspect-ratio: 6/5), (max-height: 499px) {
+  .person,
+  .benches button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    width: max-content;
+    min-width: 44px;
+    max-width: 34vw;
+    min-height: 44px;
+  }
+  /* Two rows of stations leave room for their names only. */
+  .benches:has(:nth-child(4)) small {
+    display: none;
+  }
+}
