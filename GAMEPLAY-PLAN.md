@@ -1,6 +1,6 @@
 # Gameplay update
 
-Working plan for six parallel tracks. It is folded into PLAN.md and README.md and deleted after the merge. Each track owns the functions listed under it. Where a track needs something from another, the names below are fixed.
+Working plan for the parallel tracks. It is folded into PLAN.md and README.md and deleted after the merge. Each track owns the functions listed under it. Where a track needs something from another, the names below are fixed.
 
 ## A. Roles, threat and potions (rules)
 
@@ -55,6 +55,19 @@ Owns `renderer.js`, `scene.js`, `models.js`, `load.js`, `figures.js`, `wardrobe.
 - The picture stays the same at the High setting. Lower settings and Automatic may give up more.
 - The rules give the same results for the same seed.
 - In `main.js` it may only change `render`, `draw`, `heading`, `save` and the timers, in small edits, because every other track works in that file. In `battle.js` and `portal.js` it reports costs instead of editing.
+
+## G. Class hall, spells and talents
+
+Starts from tracks B and D and takes in track A before it touches combat. Owns the new `spells.js`, `talents.js` and `mastery.js` with their tests, the class hall, the spell book, and the spell part of `combat.js` after track A is merged.
+
+- **Class hall.** A sixth place in the navigation, like the Professions Hall. Three wings: Vanguard (warrior, paladin), Mystic (mage, shaman) and Shadow (ranger, rogue). A trainer for each class offers spells and talents.
+- **Class level.** Each class has a level of its own in the save, apart from the level of a recruit. It rises as recruits of that class fight, for every enemy the party beats, won or lost.
+- **Spells.** Learned from the trainer for coins once the class level is high enough. They stay learned.
+- **Spell book.** A button in the header opens it. One tab per class with a grid of icons, empty at first. Hovering or focusing one explains it.
+- **Loadout.** Each recruit takes a number of learned spells that grows with the recruit's level, set in the equipment panel. Recruits use them on their own in the order of their slots, when they can pay for them and it helps. A new hire starts with the last loadout of the class.
+- **Resources.** Casters spend mana. Warriors build rage by attacking and being hit. Rogues start with full energy that refills quickly.
+- **Talents.** One tree per class, open at its trainer. Every class level gives a point. Spending one costs a modest sum, and a reset is free but does not return the coins.
+- A player without spells and talents can still win as the balance targets say. Spells and talents are a clear but bounded advantage.
 
 ## For every track
 
