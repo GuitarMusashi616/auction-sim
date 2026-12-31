@@ -702,7 +702,7 @@ nav b,
   body:has(#progress div) #toast {
     top: calc(var(--head) + 66px);
   }
-  body:has(.window) #toast {
+  body:has(.window, aside:not([hidden])) #toast {
     top: calc(var(--head) + 4px);
     left: 6px;
     transform: none;
@@ -734,7 +734,7 @@ nav b,
   #progress div {
     left: calc((100% + var(--rail) - var(--east)) / 2);
   }
-  body:has(.window) #toast {
+  body:has(.window, aside:not([hidden])) #toast {
     top: calc(var(--north) + 5px);
     left: calc(var(--rail) + 6px);
     max-width: 230px;
@@ -746,6 +746,23 @@ nav b,
   }
   body:has(#progress div) .window:not(.wide) {
     max-height: none;
+  }
+}
+/* In a fight the enemy has that place, so notices come below. */
+@media (max-width: 680px), (max-height: 500px), (pointer: coarse) and (orientation: portrait) {
+  .fighting:not(:has(.window, aside:not([hidden]))) :is(#toast, #progress div) {
+    top: calc(var(--head) + 92px);
+  }
+  .fighting:not(:has(.window, aside:not([hidden]))):has(#progress div) #toast {
+    top: calc(var(--head) + 152px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .fighting:not(:has(.window, aside:not([hidden]))) :is(#toast, #progress div) {
+    top: calc(var(--head) + 34px);
+  }
+  .fighting:not(:has(.window, aside:not([hidden]))):has(#progress div) #toast {
+    top: calc(var(--head) + 94px);
   }
 }
 /* Fights upright. The enemy is at the top, and the cards stand on the dock, where the
