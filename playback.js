@@ -71,7 +71,6 @@ const basics = {
 // charms.js to it.
 const forms = {
   finish: 'leap',
-  tide: 'storm',
   twin: 'volley',
   seeker: 'pierce',
   rebuke: 'hammer',

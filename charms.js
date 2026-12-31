@@ -5,19 +5,21 @@ import { V, bell, calm, ease, flash, fx, seg } from './effects.js'
 import { impact, splinters } from './moves.js'
 
 // Around the caster, before the blow.
+// Where the caster is right now, at some share of the height. Attackers run.
+const body = (c, share = 0) => c.u.at().add(V(0, c.u.height * share, 0))
 const starts = {
   // A shout that rolls away from the mouth.
   shout(t, c, tint) {
-    const at = V(c.u.home.x, c.u.height * 0.86, c.u.home.z + 0.1)
+    const at = body(c, 0.86).add(V(0.25, 0, 0.1))
     for (const k of [0, 1, 2])
       c.fx.ring('shout' + k, seg(t, 0.02 + k * 0.07, 0.42 + k * 0.07), { at, size: 0.7 + 0.3 * k, axis: V(1, 0.05, 0.35).normalize(), tint, power: 1.7, wide: 0.12 })
-    c.fx.ring('ground', seg(t, 0.04, 0.6), { at: c.u.home, size: 1.7, tint, power: 1.2 })
-    c.fx.puffs('breath', seg(t, 0.03, 0.7), { n: 10, at, aim: V(1.2, 0, 0.3), cone: 0.4, reach: 1, size: 0.2, density: 0.25, shade: 0x4a3a30, tint })
+    c.fx.ring('ground', seg(t, 0.04, 0.6), { at: body(c), size: 1.7, tint, power: 1.2 })
+    c.fx.puffs('breath', seg(t, 0.03, 0.7), { n: 10, at, aim: V(1.2, 0, 0.3), cone: 0.4, reach: 1, size: 0.16, density: 0.2, shade: 0x4a3a30, tint: 0xa8937a })
   },
   // A shell that closes around the body.
   shell(t, c, tint) {
-    c.fx.ward('shell', seg(t, 0.02, 1), { at: c.u.home, height: c.u.height * 1.04, tint, power: 1, time: t })
-    c.fx.ring('ground', seg(t, 0.02, 0.5), { at: c.u.home, size: 1.1, tint, power: 1.2 })
+    c.fx.ward('shell', seg(t, 0.02, 1), { at: body(c), height: c.u.height * 1.04, tint, power: 1, time: t })
+    c.fx.ring('ground', seg(t, 0.02, 0.5), { at: body(c), size: 1.1, tint, power: 1.2 })
   },
   // Light that gathers in the hand.
   gather(t, c, tint) {
@@ -29,12 +31,12 @@ const starts = {
   },
   // Something wakes inside and rises off the shoulders.
   rise(t, c, tint) {
-    c.fx.sparks('rise', seg(t, 0.01, 0.95), { n: 44, at: V(c.u.home.x, 0.15, c.u.home.z), reach: 0.55, flat_: 1, rise: c.u.height, delay: 0.4, size: 0.024, streak: 0.5, hot: 0xffffff, cool: tint, power: 2.8 })
-    c.fx.pillar('rise', 0.3 * bell(seg(t, 0, 0.7)), { at: c.u.home, width: 0.6, height: c.u.height * 1.4, tint, power: 0.9, time: t })
+    c.fx.sparks('rise', seg(t, 0.01, 0.95), { n: 44, at: body(c, 0.08), reach: 0.55, flat_: 1, rise: c.u.height, delay: 0.4, size: 0.024, streak: 0.5, hot: 0xffffff, cool: tint, power: 2.8 })
+    c.fx.pillar('rise', 0.3 * bell(seg(t, 0, 0.7)), { at: body(c), width: 0.6, height: c.u.height * 1.4, tint, power: 0.9, time: t })
   },
   leaves(t, c, tint) {
-    c.fx.puffs('cover', seg(t, 0.02, 1), { n: 16, at: V(c.u.home.x, c.u.height * 0.45, c.u.home.z), reach: 0.75, rise: 0.3, size: 0.32, density: 0.4, shade: 0x1c2a14, tint })
-    c.fx.sparks('leaves', seg(t, 0.02, 1.2), { n: 40, at: V(c.u.home.x, c.u.height * 0.5, c.u.home.z), reach: 0.9, fall: 0.35, size: 0.045, streak: 0.25, hot: 0xc9dc7a, cool: tint, power: 1.1, twinkle: 0.5 })
+    c.fx.puffs('cover', seg(t, 0.02, 1), { n: 16, at: body(c, 0.45), reach: 0.75, rise: 0.3, size: 0.32, density: 0.5, shade: 0x141d0e, tint })
+    c.fx.sparks('leaves', seg(t, 0.02, 1.2), { n: 40, at: body(c, 0.5), reach: 0.9, fall: 0.35, size: 0.045, streak: 0.25, hot: 0xb7c46a, cool: 0x7f9440, power: 0.9, twinkle: 0.5 })
   },
 }
 const floor = (c) => V(c.foe.home.x, 0, c.foe.home.z)
@@ -43,7 +45,8 @@ const lands = {
   bleed(t, c, tint) {
     const at = c.foe.chest(0.55)
     c.fx.sparks('bleed', seg(t, 0, 0.95), { n: 46, at, reach: 0.85, aim: V(-0.3, 0.7, 0.2), fall: 2.4, size: 0.034, streak: 0.55, hot: 0xff6a50, cool: tint, power: 1.4 })
-    c.fx.slash('wound', seg(t, -0.02, 0.4), { at: at.clone().add(V(-0.1, 0.05, 0.3)), turn: [0.4, Math.PI, -0.8], size: 0.85, tint, power: 2.4, seed: 6 })
+    c.fx.puffs('spray', seg(t, 0, 0.6), { n: 9, at, reach: 0.5, size: 0.2, density: 0.45, shade: 0x2a0606, tint })
+    c.fx.sparks('drops', seg(t, 0.12, 1.3), { n: 26, at: at.clone().add(V(-0.2, -0.1, 0.25)), reach: 0.3, fall: 1.6, delay: 0.5, size: 0.036, streak: 0.4, hot: 0xff6a50, cool: tint, power: 1.4 })
   },
   burn(t, c, tint) {
     const at = c.foe.chest(0.5)
@@ -97,11 +100,16 @@ const lands = {
       c.fx.ring('mark' + k, seg(t, 0.02 + k * 0.1, 1.05), { at, size: 0.95 - 0.4 * k, axis: way, tint, power: 2.2, wide: 0.07 })
     c.fx.glow('mark', at, 0.34 * bell(seg(t, 0, 1.1)), tint, 1.8 * bell(seg(t, 0, 1.1)))
   },
-  // Bonds that tighten around the legs.
+  // Cords that wind up around the body and tighten.
   bind(t, c, tint) {
+    const grip = 1 - 0.42 * ease(seg(t, 0, 0.45)),
+      tall = Math.min(1.5, c.foe.height * 0.7)
     for (const k of [0, 1, 2]) {
-      const q = seg(t, k * 0.05, 1 + k * 0.05)
-      c.fx.ring('bind' + k, q, { at: floor(c).setY(0.15 + 0.28 * k), size: 1.25 - 0.55 * ease(q), tint, power: 1.6, wide: 0.1 })
+      const cord = (u) => {
+        const a = u * 8 + k * 2.1
+        return V(c.foe.home.x + Math.cos(a) * c.foe.girth * grip, 0.2 + u * tall, c.foe.home.z + 0.1 + Math.sin(a) * c.foe.girth * 0.8 * grip)
+      }
+      c.fx.trail('cord' + k, cord, ease(seg(t, 0.02 * k, 0.32)), { long: 0.95, width: 0.05, look: 'streak', tint, power: 1.9, fade: 1 - seg(t, 0.75, 1.1), seed: k * 4 })
     }
     c.fx.puffs('dust', seg(t, 0, 0.9), { n: 12, at: floor(c).setY(0.1), reach: 1, flat_: 1, size: 0.3, density: 0.45, shade: c.ground.shade, tint: c.ground.dust })
   },
@@ -118,7 +126,7 @@ const lands = {
     c.fx.sparks('holy', seg(t, 0, 1.4), { n: 50, at: floor(c).setY(0.08), reach: 1.2, flat_: 1, rise: 1.3, delay: 0.5, size: 0.022, hot: 0xffffff, cool: tint, power: 2.8 })
   },
   blow(t, c, tint) {
-    impact('charm', t, c.foe.chest(0.7), c, { weight: 1.7, tint })
+    impact('charm', t, c.foe.chest(0.7), c, { weight: 0.8, tint })
     c.fx.ring('blow', seg(t, 0, 0.5), { at: floor(c), size: 2.2, tint, power: 1.1 })
   },
 }
@@ -143,8 +151,8 @@ const looks = {
   twin: ['', '', 0xf0d9a4],
   snare: ['', 'bind', 0xc8a870],
   breath: ['gather', '', 0xf2f0dc],
-  leaves: ['leaves', '', 0x7fa53c],
-  seeker: ['gather', 'blow', 0xffdf9a],
+  leaves: ['leaves', '', 0x4a5a2a],
+  seeker: ['gather', '', 0xffdf9a],
   rebuke: ['shout', 'light', 0xffcb74],
   prayer: ['rise', '', 0xffe2a0],
   vow: ['shell', '', 0xffce7a],
