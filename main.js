@@ -95,6 +95,7 @@ import { areas } from './arenas.js'
 import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
 import './device.js'
+import { typing } from './keyboard.js'
 import { migrate } from './saves.js'
 import { learn, ready, reset, sooner, spend, unready } from './mastery.js'
 import { school, teachers, wings } from './school.js'
@@ -118,6 +119,10 @@ const pages = [
   'Market Square',
   'Dungeons',
 ]
+// The same for the narrow bar of a phone.
+const brief = ['Auction', 'Trades', 'Classes', 'Workshop', 'Market', 'Dungeons']
+const sign = (i) =>
+  i === at.classes ? emblem('academy') : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][i])
 // Where each page is in the list above.
 const at = { auction: 0, trainers: 1, classes: 2, home: 3, market: 4, portal: 5 }
 const scenes = Object.keys(at)
@@ -580,7 +585,7 @@ const stack = (id, n) =>
     ? btn('stack', `Sell ${n}? ${coins(payout(id) * n)}`, id, false, 'active')
     : btn('stack', 'Sell all', id)
 const field = (id, label, n) =>
-  `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
+  `<label>${label}<input type="number" inputmode="numeric" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
   const unit = coins(auctionValue(s, id))
@@ -655,7 +660,7 @@ function exchange() {
         t === filter && panel === 'browse' ? 'active' : '',
       ),
     ) +
-    btn('panel', 'Sell', 'sell') +
+    btn('panel', 'Sell', 'sell', false, panel === 'sell' ? 'here' : '') +
     '</div>'
   if (panel === 'sell') {
     const stock = held(s).filter(auctionable)
@@ -915,8 +920,8 @@ function battle() {
      ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${trait(dungeon, next)}</small>`
      : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
-    `${giving ? `<p class="ask">Choose who drinks ${named(giving.id)}</p>` : ''}<div class="grid">${belt || '<small>No supplies</small>'}</div>
- <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') + escape() : btn('manual', 'Auto potions' + (!s.manual && s.fight?.auto ? ' · ' + s.fight.auto : ''), '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
+    `${giving ? `<p class="ask">Choose who drinks ${named(giving.id)}${stepBack('Cancel')}</p>` : ''}<div class="grid">${belt || '<small>No supplies</small>'}</div>
+ <div class="orders">${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') + escape() : btn('manual', 'Auto potions' + (!s.manual && s.fight?.auto ? ' · ' + s.fight.auto : ''), '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
 }
@@ -1089,7 +1094,7 @@ const panels = {
     ) +
     btn('mute', volume.mute ? 'Unmute' : 'Mute') +
     title('Emberfall') +
-    '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
+    '<p class="keys">1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -1105,9 +1110,7 @@ function heading() {
   draw(
     $('header'),
     '<div class="brand">' +
-      (page === at.classes
-        ? emblem('academy')
-        : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][page])) +
+      sign(page) +
       '<div><small>Emberfall</small><h1>' +
       (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
@@ -1139,7 +1142,8 @@ function render(keep = false) {
         (!classList.contains('tile') || classList.contains('spell')) &&
         // Recruits have a button in the hall and others in the panel.
         `${document.activeElement.closest('.window') ? '.window ' : ''}[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
-  const top = $('.window')?.scrollTop || 0
+  const top = $('.window')?.scrollTop || 0,
+    slid = $('.wide .tabs')?.scrollLeft
   const drafts = keep
     ? [...document.querySelectorAll('.window input')].map((el) => [
         el.id,
@@ -1152,7 +1156,7 @@ function render(keep = false) {
     join(pages, (p, i) =>
       btn(
         'page',
-        '<kbd>' + (i + 1) + '</kbd>' + p,
+        `<kbd>${i + 1}</kbd>${sign(i)}<span>${p}</span><b>${brief[i]}</b>`,
         i,
         !!(s.fight || live.show || live.trip),
         page === i ? 'active' : '',
@@ -1170,8 +1174,14 @@ function render(keep = false) {
     gauges()
   }
   $('#overlay').innerHTML = panel
-    ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
+    ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${previous() ? stepBack('‹') : ''}${wallet()}${panels[panel]()}</section>`
     : ''
+  // On phones the tabs of the auction house are one row that scrolls sideways.
+  const tabs = $('.wide .tabs')
+  if (tabs) {
+    const on = tabs.querySelector('.active, .here')
+    tabs.scrollLeft = keep ? slid : on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2
+  }
   if (panel && keep) {
     $('.window').scrollTop = top
     for (const [id, value] of drafts) {
@@ -1197,6 +1207,14 @@ function render(keep = false) {
 }
 const number = (id) => Number($('#' + id).value)
 const trail = []
+// Whether going back leads to another panel instead of closing this one.
+const previous = () =>
+  !!trail.at(-1)?.panel ||
+  !!(panel === 'browse' && chosen) ||
+  !!(panel === 'sell' && selected)
+// Fingers have neither Escape nor a right button. Hidden from the mouse in phone.css.
+const stepBack = (label) =>
+  `<button data-a="back" class="back" aria-label="Back">${label}</button>`
 function back() {
   asking = ''
   if (bag) {
@@ -1240,6 +1258,7 @@ document.addEventListener('click', (e) => {
   // Models are clicked by code as well, but only the keyboard has the focus.
   const typed = !e.detail && document.activeElement === b
   let msg
+  if (a === 'back') return back()
   asking = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
@@ -1687,7 +1706,8 @@ setInterval(() => {
   const { ticks, results } = syncMarket(s)
   if (!ticks) return
   if (results.length) notify(results.join(' · '))
-  if (panel === 'guide') {
+  // A new field in the place of the old one would close the keyboard of a phone.
+  if (panel === 'guide' || typing()) {
     heading()
     if (bag) $('aside').innerHTML = backpack()
     save()
