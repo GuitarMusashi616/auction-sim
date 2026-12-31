@@ -1,6 +1,6 @@
 # Gameplay update
 
-Working plan for five parallel tracks. It is folded into PLAN.md and README.md and deleted after the merge. Each track owns the functions listed under it. Where a track needs something from another, the names below are fixed.
+Working plan for six parallel tracks. It is folded into PLAN.md and README.md and deleted after the merge. Each track owns the functions listed under it. Where a track needs something from another, the names below are fixed.
 
 ## A. Roles, threat and potions (rules)
 
@@ -46,6 +46,15 @@ Owns the new `audio.js`, `assets/audio`, `tools/shoot.mjs` and the sound part of
 - `audio.js` watches by itself: clicks through `data-a`, fights through `live.show` in `playback.js`, places through `view.current` in `scene.js`. `main.js` only imports it and calls `sound(name)` where an outcome cannot be seen from outside.
 - Recorded CC0 sounds and music, credited in `assets/THIRD-PARTY.txt`. Every place has music and ambience of its own, with separate pieces for fights, bosses, victory and defeat.
 - Volumes for music and effects and a mute button, stored apart from the save.
+
+## F. Performance
+
+Owns `renderer.js`, `scene.js`, `models.js`, `load.js`, `figures.js`, `wardrobe.js`, `gear.js`, `creatures.js`, `effects.js`, `moves.js`, `halls.js`, `areas/`, `engine.js`, `market.js`, and in `world.js` the frame loop, `build`, `sync` and `paintCards`. Track D only touches input and picking in `world.js`.
+
+- Measure first, then fix what costs the most: frame time, draw calls, triangles, shader passes, garbage per frame, stalls when a scene is built or a fight starts, memory that is not freed, time to the first picture, and download size.
+- The picture stays the same at the High setting. Lower settings and Automatic may give up more.
+- The rules give the same results for the same seed.
+- In `main.js` it may only change `render`, `draw`, `heading`, `save` and the timers, in small edits, because every other track works in that file. In `battle.js` and `portal.js` it reports costs instead of editing.
 
 ## For every track
 
