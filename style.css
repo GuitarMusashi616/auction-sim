@@ -1220,3 +1220,34 @@ header .bag {
   color: #9ad7ff;
   font-size: 15px;
 }
+/* Recruits and handing out potions. */
+.shade.gear {
+  background: none;
+  pointer-events: none;
+}
+.crew {
+  display: flex;
+  gap: 5px;
+  margin: 0 34px 14px 0;
+}
+.crew button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  font-size: 13px;
+}
+.crew .portrait {
+  display: block;
+  float: none;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 3px;
+}
+@media (max-width: 680px) {
+  .recruit {
+    width: 19vw;
+  }
+  .grid.worn {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  }
+}

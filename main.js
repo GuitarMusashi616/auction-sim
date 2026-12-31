@@ -312,6 +312,13 @@ function people() {
     return `<button class="person" data-a="talk" data-v="${i}"><b>${name}</b><small>‹ ${role} ›</small></button>`
   })
 }
+// Nameplates of the recruits in the portal hall. Nobody has one on a walk.
+const crew = () =>
+  seen() === s
+    ? join(team(s), (m, i) =>
+        btn('gear', `<b>${classes[m.type].name}</b><small>‹ Lv ${m.lv} ›</small>`, i, false, 'person recruit'),
+      )
+    : ''
 function workshop() {
   const keys = Object.keys(s.skills)
   if (!keys.length)
@@ -336,7 +343,7 @@ function world() {
       ? workshop()
       : seen().fight
         ? '<div class="arena"></div><div class="dock run"></div><div class="floats" aria-hidden="true"></div>'
-        : `<div class="dock">${btn('panel', dungeons[s.dungeon].name, 'map')}${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Party ' + team(s).length + '/3', 'party')}${btn('panel', 'Supplies ' + s.belt.length + '/' + beltSize, 'pack')}${entry()}</div>`
+        : `${crew()}<div class="dock">${btn('panel', dungeons[s.dungeon].name, 'map')}${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Party ' + team(s).length + '/3', 'party')}${btn('panel', 'Supplies ' + s.belt.length + '/' + beltSize, 'pack')}${entry()}</div>`
   return `<div class="world ${scene()}">${content}</div>`
 }
 // The gear warning always sits beside the Enter button.
@@ -719,7 +726,10 @@ function gear() {
     (id) =>
       `<div class="slot blocked">${tile(id, count(s, id), '', null, true, false, 'Can’t use · ' + obstacle(m, id))}${obstacle(m, id)}</div>`,
   )
+  const mates = team(s).length < 2 ? '' :
+    `<div class="crew">${join(team(s), (m, i) => btn('gear', portrait(m) + classes[m.type].name, i, false, i === member ? 'active' : ''))}</div>`
   return (
+    mates +
     title(classes[m.type].name + ' · ' + rankOf(m)) +
     row(
       portrait(m) +
@@ -943,7 +953,8 @@ function render(keep = false) {
       ? '#' + id
       : dataset?.a &&
         !classList.contains('tile') &&
-        `[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
+        // Recruits have a button in the hall and others in the panel.
+        `${document.activeElement.closest('.window') ? '.window ' : ''}[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
   const top = $('.window')?.scrollTop || 0
   const drafts = keep
     ? [...document.querySelectorAll('.window input')].map((el) => [
@@ -974,7 +985,7 @@ function render(keep = false) {
     gauges()
   }
   $('#overlay').innerHTML = panel
-    ? `<div class="shade" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
+    ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
     : ''
   if (panel && keep) {
     $('.window').scrollTop = top
@@ -993,8 +1004,9 @@ function render(keep = false) {
   $('#progress').innerHTML = s.cast
     ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
-  if (focused) $(focused)?.focus({ preventScroll: true })
-  display(scene(), seen(), panel, npc)
+  if (focused)
+    $(focused)?.focus({ preventScroll: true })
+  display(scene(), seen(), panel, panel === 'gear' ? member : npc)
   save()
 }
 const number = (id) => Number($('#' + id).value)
@@ -1046,6 +1058,7 @@ document.addEventListener('click', (e) => {
       (a === 'page' && page === n && !panel) ||
       (a === 'filter' && filter === v && panel === 'browse' && !chosen) ||
       (a === 'guide' && panel === 'guide') ||
+      (a === 'gear' && panel === 'gear') ||
       (a === 'panel' && panel === v)
     if (!repeated)
       trail.push({

@@ -256,7 +256,7 @@ function sync() {
     view.turn = performance.now() / 1000
     lastTurn = s.fight?.turn
   }
-  view.focus = panel === 'talk' ? targets[npc] : null
+  view.focus = panel === 'talk' || panel === 'gear' ? targets[npc] : null
   for (const l of labels) l.el = document.querySelector(l.selector)
   paintCards()
   document.body.classList.add('ready')
@@ -285,21 +285,27 @@ function move(e) {
   pick.setFromCamera(pointer, camera)
   let obj = pick.intersectObjects(targets, true)[0]?.object
   while (obj && !obj.userData.selector) obj = obj.parent
-  view.hover = obj
+  // A figure only answers while its button is there. It still covers whoever is
+  // behind it, so that a click never reaches the wrong one.
+  view.hover = obj && document.querySelector(obj.userData.selector) ? obj : null
   canvas.style.cursor = view.hover ? 'pointer' : 'grab'
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   move(e)
-  drag = { x: e.clientX, y: e.clientY, yaw, pitch }
+  // Figures move during a fight, so the one under the press counts.
+  const on = view.hover?.userData.selector
+  drag = { x: e.clientX, y: e.clientY, yaw, pitch, on }
   canvas.setPointerCapture(e.pointerId)
 })
 canvas.addEventListener('pointermove', move)
 canvas.addEventListener('pointercancel', () => (drag = null))
 canvas.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return
-  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 && view.hover)
-    document.querySelector(view.hover.userData.selector)?.click()
+  const slack = e.pointerType === 'touch' ? 14 : 6
+  // A click beside everyone closes a panel that leaves the scene in reach.
+  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < slack)
+    document.querySelector(drag.on || '.shade')?.click()
   drag = null
 })
 canvas.addEventListener(

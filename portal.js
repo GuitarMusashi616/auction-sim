@@ -4,7 +4,7 @@ import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { nightfall } from './halls.js'
 import { once, put, stage } from './models.js'
-import { light, place, updates, view } from './scene.js'
+import { interactive, light, place, updates, view } from './scene.js'
 import { figure } from './figures.js'
 import { live } from './playback.js'
 import { NOISE, V, bell, calm, ease, fx, seg } from './effects.js'
@@ -132,6 +132,7 @@ export function portalHall(s) {
     const x = (i - (crew.length - 1) * 0.5) * 1.32
     const made = figure(outfitFor(m), { x, z: 0.61, size: 0.904, phase: i })
     made.rig.rotation.y = -x * 0.24
+    interactive(made.rig, `.recruit[data-v="${i}"]`, made.height / made.rig.scale.y + 0.16)
     return [{ ...made, x, base: made.rig.rotation.y }]
   })
   const built = performance.now() / 1000
