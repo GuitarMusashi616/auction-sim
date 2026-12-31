@@ -101,6 +101,7 @@ import { school, teachers, wings } from './school.js'
 import { resourceOf, spells } from './spells.js'
 import { full } from './casting.js'
 import { setVolume as setSound, volume } from './audio.js'
+import { busy, byFinger, fingered, mend, touch } from './touch.js'
 
 const key = 'ember-exchange-v3'
 let s
@@ -323,9 +324,10 @@ function tile(
   hint = '',
   value = id,
 ) {
+  // Do names the action even while it is off, for the sheet in touch.js.
   const label =
     goods[id].name + ' · ' + describe(id) + (hint ? ' · ' + hint : '')
-  return `<button class="tile r${goods[id].rarity} ${active ? 'active' : ''}" data-item="${id}" aria-label="${label}${n === '' ? '' : ' × ' + n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a && !off ? 'data-a="' + a + '" data-v="' + value + '"' : 'aria-disabled="true"'}>${picture(id)}${n === '' ? '' : `<b class="qty">${n}</b>`}${cost == null ? '' : coins(cost)}</button>`
+  return `<button class="tile r${goods[id].rarity} ${active ? 'active' : ''}" data-item="${id}" aria-label="${label}${n === '' ? '' : ' × ' + n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a ? `data-do="${a}" data-v="${value}"` : ''} ${a && !off ? `data-a="${a}"` : 'aria-disabled="true"'}>${picture(id)}${n === '' ? '' : `<b class="qty">${n}</b>`}${cost == null ? '' : coins(cost)}</button>`
 }
 function stacks(items) {
   const totals = {}
@@ -343,10 +345,10 @@ const portrait = ({ type, gear }) =>
   '<canvas class="portrait" data-hero="' +
   JSON.stringify({ type, gear }).replaceAll('"', '&quot;') +
   '" width="160" height="160"></canvas>'
-function notify(t) {
+function notify(t, ms = 3400) {
   clearTimeout(timer)
   $('#toast').innerHTML = tint(t)
-  timer = setTimeout(() => ($('#toast').textContent = ''), 3400)
+  timer = setTimeout(() => ($('#toast').textContent = ''), ms)
 }
 function save() {
   try {
@@ -580,7 +582,7 @@ const stack = (id, n) =>
     ? btn('stack', `Sell ${n}? ${coins(payout(id) * n)}`, id, false, 'active')
     : btn('stack', 'Sell all', id)
 const field = (id, label, n) =>
-  `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
+  `<label>${label}<input type="number" inputmode="numeric" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
   const unit = coins(auctionValue(s, id))
@@ -900,7 +902,7 @@ function battle() {
     const off = meal && (!f.camp || f.fed)
     const held = giving?.i === i
     const hint = held
-      ? 'Click again to cancel'
+      ? `${byFinger() ? 'Tap' : 'Click'} again to cancel`
       : !off
         ? meal ? 'Use' : 'Choose who drinks'
         : f.camp ? 'Already fed' : 'Camp only'
@@ -946,7 +948,7 @@ const lasting = (list = []) =>
   join(
     list.filter((e, i) => list.findIndex((o) => o.spell === e.spell) === i),
     ({ spell, rounds }) =>
-      `<em class="last" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
+      `<em class="last" data-mark="${spell}" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
   )
 function fill(el, n, max) {
   const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
@@ -1076,7 +1078,7 @@ const panels = {
     ) +
     '</div>' +
     (graphics.choice === 'auto'
-      ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
+      ? `<small>Lowers itself on slow ${byFinger() ? 'devices' : 'computers'}. Now ${graphics.level}.</small>`
       : '') +
     title('Sound') +
     join(
@@ -1089,7 +1091,10 @@ const panels = {
     ) +
     btn('mute', volume.mute ? 'Unmute' : 'Mute') +
     title('Emberfall') +
-    '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
+    (byFinger()
+      ? '<p>Tap an item for its details and what you can do with it. Hold it where a tap already acts, at the auction and in fights.</p><p>One finger turns the view, two fingers zoom, a double tap resets it. Your phone’s back button closes what is open.</p>'
+      : '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p>') +
+    '<p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -1130,9 +1135,12 @@ function render(keep = false) {
   where = wave + '-' + camp
   giving = follow(s, giving)
   const { id, dataset, classList } = document.activeElement || {}
+  // A field in use has to stay, or the keyboard of the phone closes.
+  const typing = keep && byFinger() && document.activeElement?.closest('.window input')
   // Tiles would reopen their tooltip on focus.
   const focused =
     keep &&
+    !document.activeElement?.closest('.sheet') &&
     (id
       ? '#' + id
       : dataset?.a &&
@@ -1169,9 +1177,11 @@ function render(keep = false) {
     draw($('.run'), dock)
     gauges()
   }
-  $('#overlay').innerHTML = panel
+  const html = panel
     ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
     : ''
+  if (typing) mend($('#overlay'), html)
+  else $('#overlay').innerHTML = html
   if (panel && keep) {
     $('.window').scrollTop = top
     for (const [id, value] of drafts) {
@@ -1193,16 +1203,30 @@ function render(keep = false) {
   if (focused)
     ($(focused) || (giving && $('.give')))?.focus({ preventScroll: true })
   display(scene(), seen(), panel, panel === 'gear' ? member : npc)
+  sheet.refresh()
   save()
 }
 const number = (id) => Number($('#' + id).value)
 const trail = []
+// How often back finds something to undo, for the back button of a phone.
+function steps() {
+  let n = (bag ? 1 : 0) + (giving && !panel ? 1 : 0),
+    now = { panel, chosen, selected }
+  for (let i = trail.length; now.panel; n++) {
+    if (now.panel === 'browse' && now.chosen) now = { ...now, chosen: '' }
+    else if (now.panel === 'sell' && now.selected) now = { ...now, selected: '' }
+    else now = trail[--i] || {}
+  }
+  return n
+}
 function back() {
+  if (sheet.close()) return
   asking = ''
   if (bag) {
     bag = false
     $('aside').hidden = true
     tip.hidden = true
+    sheet.refresh()
     return
   } else if (giving && !panel) return letGo()
   else if (panel === 'browse' && chosen) chosen = ''
@@ -1225,9 +1249,13 @@ function letGo() {
 }
 const onBelt = (i) =>
   ($(`.run [data-a="use"][data-v="${i}"]`) || $('.run [data-a="use"]'))?.focus()
+// Phones ask for this menu on a long press as well, and only a mouse means to go back.
 document.addEventListener('contextmenu', (e) => {
+  const mouse = (e.pointerType || document.documentElement.dataset.input) === 'mouse'
+  // A long press on a field selects and pastes.
+  if (!mouse && e.target.matches?.('input[type="number"]')) return
   e.preventDefault()
-  back()
+  if (mouse) back()
 })
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]')
@@ -1286,6 +1314,7 @@ document.addEventListener('click', (e) => {
     bag = !bag
     $('aside').hidden = !bag
     if (bag) $('aside').innerHTML = backpack()
+    sheet.refresh()
     return
   } else if (a === 'use') {
     if (potion(s.belt[n])) giving = pickUp(s, giving, n)
@@ -1422,6 +1451,8 @@ document.addEventListener('click', (e) => {
     $('.window .grid + *')?.scrollIntoView({ block: 'start' })
 })
 document.addEventListener('keydown', (e) => {
+  // The keypad of a phone has no other way to close.
+  if (e.key === 'Enter' && byFinger() && e.target.type === 'number') e.target.blur()
   if (
     !e.ctrlKey &&
     !e.altKey &&
@@ -1443,7 +1474,7 @@ document.addEventListener('keydown', (e) => {
 })
 setInterval(() => {
   if (!s.cast) return
-  const msg = finish(s, Date.now())
+  const msg = !busy() && finish(s, Date.now())
   if (msg) {
     notify(msg)
     render(true)
@@ -1492,12 +1523,12 @@ function pulse() {
   if (show) {
     advance(show)
     gauges()
-    if (!over(show) || pressing) return
+    if (!over(show) || pressing || busy()) return
     advance(show, show.time)
     live.show = null
     if (!s.fight) return conclude()
   }
-  if (!s.fight || s.fight.camp || pressing || loading()) return
+  if (!s.fight || s.fight.camp || pressing || busy() || loading()) return
   if (!show && performance.now() < quiet) return
   round()
 }
@@ -1582,13 +1613,14 @@ function loop() {
   const { show } = live
   setTimeout(loop, show ? Math.min(100, Math.max(8, 1000 * wait(show))) : 60)
 }
+const tip = document.body.appendChild(document.createElement('div'))
+tip.className = 'tip'
+tip.hidden = true
+const sheet = touch({ state: () => s, explain, coins, notify, steps, back })
 pause(900)
 loop()
 render()
 
-const tip = document.body.appendChild(document.createElement('div'))
-tip.className = 'tip'
-tip.hidden = true
 // Lists stats and users. The gear screen adds the change from the worn item.
 function compare(id) {
   const { slot, stats } = goods[id]
@@ -1625,23 +1657,27 @@ const appraise = (id) =>
     ([label, n]) => `<span>${label}</span>${coins(n)}`,
   ) +
   '</div>'
+// What there is to know about the item or spell of a tile.
+function explain(el, hint = el.dataset.hint) {
+  const { item: id, spell } = el.dataset
+  return spell
+    ? about({ ...el.dataset, hint }, s, panel === 'gear' && team(s)[member])
+    : named(id) +
+        '<small>' +
+        kindOf(id) +
+        '</small>' +
+        (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
+        // Damaged gear cannot be sold before it is repaired.
+        (el.closest('.damaged') ? '' : appraise(id)) +
+        (hint ? '<small>' + hint + '</small>' : '')
+}
 function inspect(e) {
-  const el = e.target.closest('.tile')
+  const el = !fingered(e) && e.target.closest('.tile')
   if (!el) {
     tip.hidden = true
     return
   }
-  const { item: id, hint, spell } = el.dataset
-  tip.innerHTML = spell
-    ? about(el.dataset, s, panel === 'gear' && team(s)[member])
-    : named(id) +
-      '<small>' +
-      kindOf(id) +
-      '</small>' +
-      (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
-      // Damaged gear cannot be sold before it is repaired.
-      (el.closest('.damaged') ? '' : appraise(id)) +
-      (hint ? '<small>' + hint + '</small>' : '')
+  tip.innerHTML = explain(el)
   tip.hidden = false
   const r = el.getBoundingClientRect()
   tip.style.left =
@@ -1661,11 +1697,11 @@ for (const name of ['pointerover', 'focusin'])
   document.addEventListener(name, inspect)
 for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
   document.addEventListener(name, () => (tip.hidden = true), true)
-// A tap has no hover, so spells and talents explain themselves after a click too.
+// The redraw after a click hides the tooltip, and spells and talents bring it back.
 document.addEventListener('click', (e) => {
   const id = e.target.closest('.spell')?.dataset.spell
   const el = id && $(`.window [data-spell="${id}"]`)
-  if (el) inspect({ target: el })
+  if (el) inspect({ target: el, pointerType: e.pointerType })
 })
 
 document.addEventListener('input', ({ target }) => {
@@ -1684,12 +1720,14 @@ document.addEventListener('input', ({ target }) => {
   save()
 })
 setInterval(() => {
+  if (busy()) return
   const { ticks, results } = syncMarket(s)
   if (!ticks) return
   if (results.length) notify(results.join(' · '))
   if (panel === 'guide') {
     heading()
     if (bag) $('aside').innerHTML = backpack()
+    sheet.refresh()
     save()
   } else render(true)
 }, 1000)
