@@ -3,7 +3,7 @@
 import * as T from './assets/engine.js'
 import { accent, glow, group, piece, shadow, stage, stain } from './models.js'
 import { interactive, light, place, sky, updates, view } from './scene.js'
-import { figure } from './figures.js'
+import { figure, files } from './figures.js'
 import { goods } from './items.js'
 import { piece as arm } from './gear.js'
 import { outfitFor } from './wardrobe.js'
@@ -15,16 +15,16 @@ export const needs = {
   home: ['halls_workshop', 'halls_stations'],
   market: ['halls_market'],
   portal: ['halls_gate'],
-  vanguard: ['halls_guild', 'halls_classes'],
-  mystic: ['halls_guild', 'halls_classes', 'halls_stations'],
-  shadow: ['halls_guild', 'halls_classes'],
+  vanguard: ['halls_guild', 'halls_classes', 'gear'],
+  mystic: ['halls_guild', 'halls_classes', 'halls_stations', 'gear'],
+  shadow: ['halls_guild', 'halls_classes', 'gear'],
 }
 // Gear by kind and rank, as recruits wear it.
 function wearing(list, weaponRune) {
   const gear = Object.fromEntries(list.split(' ').map((id) => [goods[id].slot, id]))
   return weaponRune ? { ...gear, weaponRune } : gear
 }
-const merchant = {
+export const residents = {
   auction: [
     ['gob', 'coat', 'a32625', 'Gavel'],
     ['vex', 'robe', '156058', ''],
@@ -58,6 +58,8 @@ const merchant = {
     outfitFor({ type: 5, gear: wearing('dagger_4 jerkin_4 hood_4 bands_4', 'venom_4') }),
   ],
 }
+// The files of the people who work in a place.
+export const staff = (room) => (residents[room] || []).flatMap(files)
 // Craft stations by profession, and the professions taught in each hall.
 const stations = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar', 'Rack']
 // How high above each station its crystal floats.
@@ -202,8 +204,8 @@ function square() {
     clouds: 0.62,
   })
 }
-function residents(room) {
-  const list = merchant[room]
+function welcome(room) {
+  const list = residents[room]
   // Soft light from the viewer's side keeps faces readable in warm rooms.
   if (room !== 'market') light(0, 2.35, room === 'auction' ? 3.3 : 3.7, 0xffe6cc, room === 'auction' ? 13 : 17, 7.5)
   // Class trainers have no counter in front of them and stand further apart.
@@ -229,5 +231,5 @@ export function interior(room, s) {
   else if (room === 'market') square()
   else if (room === 'home') workshop(s)
   else guild(room)
-  if (merchant[room]) residents(room)
+  if (residents[room]) welcome(room)
 }

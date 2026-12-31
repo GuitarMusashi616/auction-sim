@@ -102,17 +102,21 @@ export function passage(at) {
     fx.shine(V(at.x + 0.6, 1.4, at.z + 0.6), 0x9ccbe8, 13 * open, 6)
   }
 }
-// The height of the steps in front of the portal, measured once per scene.
-function footing() {
+// The height of the steps in front of the portal, measured once.
+let steps
+function measure() {
   const ray = new T.Raycaster(),
     down = V(0, -1, 0)
   stage.updateMatrixWorld(true)
   const solid = []
   stage.traverse((o) => o.isMesh && !o.material.transparent && solid.push(o))
-  const heights = Array.from({ length: 30 }, (_, i) => {
+  return Array.from({ length: 30 }, (_, i) => {
     ray.set(V(0, 1.1, 0.8 - i * 0.13), down)
     return ray.intersectObjects(solid, false)[0]?.point.y || 0
   })
+}
+function footing() {
+  const heights = (steps ??= measure())
   return (z) => {
     const f = Math.max(0, Math.min(28.99, (0.8 - z) / 0.13)),
       i = Math.floor(f)
@@ -135,13 +139,15 @@ export function portalHall(s) {
     interactive(made.rig, `.recruit[data-v="${i}"]`, made.height / made.rig.scale.y + 0.16)
     return [{ ...made, x, base: made.rig.rotation.y }]
   })
-  const built = performance.now() / 1000
+  // Set by the first frame, because shaders may take a while to compile.
+  let built
   const dusk = live.dusk
   live.dusk = false
   updates.push(() => {
     fx.clear()
     const { trip } = live
     const now = performance.now() / 1000
+    built ??= now
     if (!trip) {
       if (dusk) shade(1 - seg(now - built, 0, 0.7))
       else view.veil = 0

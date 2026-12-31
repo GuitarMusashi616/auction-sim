@@ -3,7 +3,7 @@
 // attacker's place and, for models without clips, how the body bends. Contact
 // moments come from playback.js.
 import * as T from './assets/engine.js'
-import { V, bell, calm, clamp, ease, flash, fx, rnd, rush, seg } from './effects.js'
+import { V, bell, calm, clamp, ease, flash, fx, rnd, rush, seg, warmers } from './effects.js'
 import { group, once } from './models.js'
 const steel = 0xffe2b0
 export const pose = () => ({
@@ -732,6 +732,9 @@ function sweep(t, c, o) {
   if (boss) c.fx.ring('wave', seg(q, 0.06, 0.7), { at: V(-2.2, 0, 0.1), size: 3.4, tint: cool, power: 1.5 })
   fx.shine(from.clone().lerp(front, run).add(V(0, 0.9, 1)), cool, 18 * big * flash(seg(q, -0.02, 0.7)), 10)
 }
+warmers.push(() => {
+  for (const make of [arrow, maul]) fx.prop('warm' + make.name, make).position.set(0, -9, 0)
+})
 // Two or more plain attacks in one turn, each with its own effects.
 const again = (move, gap) => (t, c, o) => {
   c.hits.forEach((hit, k) => {

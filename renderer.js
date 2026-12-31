@@ -42,6 +42,7 @@ const shader = (uniforms, fragmentShader) =>
 // Shadows spread with the distance to whatever casts them. A few samples find the
 // casters, then a spiral of samples, turned at every pixel, blurs the edge. Samples
 // follow the slope of the surface, or tilted cloth and roofs would shade themselves.
+// The small maps of the low level get a third of the samples.
 function softenShadows() {
   const chunk = T.ShaderChunk.shadowmap_pars_fragment
   const from = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')
@@ -59,8 +60,10 @@ function softenShadows() {
     ) +
     `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       float spin = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+      bool brief = shadowMapSize.x < 1500.0;
       float reach = 0.011 * shadowRadius, nearest = 0.0, found = 0.0;
       for ( int i = 0; i < 8; i ++ ) {
+        if ( brief && i > 3 ) break;
         float a = float( i ) * 2.3999632 + spin;
         vec2 off = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * reach * vec2( cos( a ), sin( a ) );
         float depth = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + off ) );
@@ -68,13 +71,15 @@ function softenShadows() {
       }
       if ( found > 0.0 ) {
         float wide = clamp( ( shadowCoord.z - nearest / found ) * 0.12 * shadowRadius, 1.6 / shadowMapSize.x, reach );
+        float count = brief ? 6.0 : 18.0;
         shadow = 0.0;
         for ( int i = 0; i < 18; i ++ ) {
+          if ( brief && i > 5 ) break;
           float a = float( i ) * 2.3999632 + spin;
-          vec2 off = sqrt( ( float( i ) + 0.5 ) / 18.0 ) * wide * vec2( cos( a ), sin( a ) );
+          vec2 off = sqrt( ( float( i ) + 0.5 ) / count ) * wide * vec2( cos( a ), sin( a ) );
           shadow += texture2DCompare( shadowMap, shadowCoord.xy + off, shadowCoord.z + min( 0.0, dot( off, slope ) ) );
         }
-        shadow /= 18.0;
+        shadow /= count;
       }
     ` +
     chunk.slice(to)
@@ -229,7 +234,7 @@ export function setGraphics(choice) {
   } catch {}
   if (!renderer) return
   scale = 1
-  slow = 0
+  rest()
   apply(choice === 'auto' ? starting() : choice)
 }
 // Browsers without a graphics card draw on the processor. They start at the bottom.
@@ -239,20 +244,32 @@ function starting() {
   const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
   return /swiftshader|llvmpipe|software|basic render/i.test(name) ? 'low' : 'high'
 }
-let slow = 0,
-  settle = 0
-// On automatic, slow frames lower the level first and the resolution after that.
-// Changing scenes and hidden tabs do not count.
-export const rest = () => (settle = performance.now() + 1200)
+let settle = 0,
+  spent = 0,
+  strikes = 0,
+  times = []
+// On automatic, slow frames lower the level first and the resolution after that. It
+// never goes up again by itself, so the picture cannot flicker between levels. Changing
+// scenes and hidden tabs do not count.
+export const rest = (ms = 1200) => {
+  settle = performance.now() + ms
+  spent = strikes = times.length = 0
+}
 export function pace(ms, elapsed) {
   if (graphics.choice !== 'auto' || document.hidden || ms < settle) return
+  spent += elapsed
+  times.push(elapsed)
+  if (spent < 800 || times.length < 5) return
+  // The middle one of about a second of frames, so that a single hitch changes nothing.
+  const usual = times.sort((a, b) => a - b)[times.length >> 1]
+  spent = times.length = 0
   const limit = graphics.level === 'high' ? 24 : graphics.level === 'medium' ? 30 : 50
-  slow = elapsed > limit ? slow + (elapsed > 50 ? 3 : 1) : Math.max(0, slow - 1)
-  if (slow < 60) return
-  slow = 0
-  settle = ms + 1500
-  const next = order[order.indexOf(graphics.level) + 1]
-  if (next) apply(next)
+  const crawling = usual > limit * 2.5
+  strikes = usual > limit ? strikes + 1 : 0
+  if (strikes < 2 && !crawling) return
+  rest()
+  const next = crawling ? 'low' : order[order.indexOf(graphics.level) + 1]
+  if (next && next !== graphics.level) apply(next)
   else if (scale > 0.61) {
     scale *= 0.77
     resize()
@@ -264,8 +281,12 @@ export function createRenderer(canvas) {
     antialias: false,
     powerPreference: 'high-performance',
   })
+  // Asking for errors makes the page wait for every shader, so only tools/shoot.mjs does.
+  renderer.debug.checkShaderErrors = location.hostname === '127.0.0.1'
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
+  // Draw asks for new shadows once a frame. The scene is drawn more often than that.
+  renderer.shadowMap.autoUpdate = false
   // The chain below does its own tone mapping. This one serves portraits.
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.45
@@ -273,33 +294,138 @@ export function createRenderer(canvas) {
   resize()
   return renderer
 }
+// The material a mesh casts its shadow with. Meshes with bones get one of their own,
+// because a material that serves both kinds looks for its shader again at each turn.
+const sides = [T.BackSide, T.FrontSide, T.DoubleSide]
+const casters = new Map(),
+  cuts = new WeakMap()
+function caster(o) {
+  const { material, isSkinnedMesh, customDepthMaterial } = o
+  const side = material.shadowSide ?? sides[material.side],
+    cut = material.alphaToCoverage ? 0.5 : material.alphaTest
+  // Cut-out materials each have a picture, so they cannot share.
+  const [store, key] = cut ? [cuts, material] : [casters, side + ' ' + !!isSkinnedMesh]
+  if (!customDepthMaterial && !store.has(key))
+    store.set(key, new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }))
+  const shade = customDepthMaterial || store.get(key)
+  if (isSkinnedMesh) o.customDepthMaterial = shade
+  return Object.assign(shade, { side, map: cut ? material.map : null, alphaTest: cut })
+}
+const solid = (o) => {
+  const m = o.material
+  return o.isMesh && !m.transparent && !m.alphaTest && !o.userData.airy
+}
+// Compiles everything that drawing a new scene takes, without holding up the page. A
+// shader that is used before it is ready stops everything until it is.
+export function prime(stage, camera) {
+  const worn = new Map()
+  stage.traverse((o) => o.material && worn.set(o, o.material))
+  // Compiles the scene as one of the passes draws it. Meshes without a material are
+  // passed over.
+  const compile = (choose) => {
+    const picks = [...worn.keys()].map((o) => [o, choose(o) || null])
+    for (const [o, material] of picks) o.material = material
+    renderer.compile(stage, camera)
+    for (const [o, material] of worn) o.material = material
+  }
+  const { fog } = stage
+  const passes = [shrink, spread]
+  // Shaders differ between a target and the screen.
+  renderer.setRenderTarget(scene)
+  // What takes neither light nor fog keeps its shader from the last scene.
+  compile(({ material: m }) =>
+    (m.isMeshStandardMaterial || m.lights || m.fog || !renderer.properties.get(m).currentProgram) && m)
+  if (levels[graphics.level].occlusion) {
+    const { normalMaterial, gtaoMaterial, pdMaterial } = shading(stage, camera)
+    compile((o) => solid(o) && normalMaterial)
+    passes.push(gtaoMaterial, pdMaterial)
+  }
+  stage.fog = null
+  compile((o) => o.isMesh && o.castShadow && caster(o))
+  stage.fog = fog
+  for (const material of passes) {
+    quad.material = material
+    renderer.compile(quad, flat)
+  }
+  renderer.setRenderTarget(finished)
+  quad.material = finish
+  renderer.compile(quad, flat)
+  renderer.setRenderTarget(null)
+  const textures = new Set([...worn.values()].flatMap(images))
+  // A lost graphics card never finishes, so there is an end to waiting.
+  const end = performance.now() + 15000
+  return new Promise((done) => {
+    // Textures go over in small portions in the meantime.
+    const look = () => {
+      const from = performance.now()
+      for (const texture of textures) {
+        if (performance.now() - from > 6) break
+        renderer.initTexture(texture)
+        textures.delete(texture)
+      }
+      if ((!textures.size && compiled()) || from > end) done()
+      else setTimeout(look, 4)
+    }
+    look()
+  })
+}
+export const compiled = () => renderer.info.programs.every((p) => p.isReady())
+const images = (material) =>
+  [...Object.values(material), ...Object.values(material.uniforms ?? {}).map((u) => u.value)].filter(
+    (t) => t?.isTexture && !t.isRenderTargetTexture && t.image,
+  )
+function shading(stage, camera) {
+  if (occlusion) return occlusion
+  const { occlusion: size } = levels[graphics.level]
+  occlusion = new Occlusion(stage, camera, 4, 4)
+  occlusion.output = T.GTAOPass.OUTPUT.Off
+  // Cloth has no back, so without this the wall behind it would show through.
+  occlusion.normalMaterial.side = T.DoubleSide
+  occlusion.updateGtaoMaterial({
+    radius: 0.42,
+    distanceExponent: 1.4,
+    thickness: 0.8,
+    scale: 1.25,
+    samples: 16,
+  })
+  occlusion.updatePdMaterial({ radius: 6, samples: 12, rings: 2 })
+  occlusion.setSize(
+    Math.max(1, Math.round(width() * size)),
+    Math.max(1, Math.round(height() * size)),
+  )
+  return occlusion
+}
+// Surfaces that need a picture of the scene before it is drawn. Drawn from within, they
+// would make every material look for its shader twice.
+export const mirrors = []
+// Keeps meshes with bones together, for the reason given above.
+const grouped = (a, b) =>
+  (a.object.isSkinnedMesh ? 1 : 0) - (b.object.isSkinnedMesh ? 1 : 0) || a.z - b.z || a.id - b.id
+// Draws the stage again within a frame. Nothing has moved, so matrices and bones stay as
+// they are. The renderer uploads bones once for each frame number.
+function again(stage, render) {
+  stage.matrixWorldAutoUpdate = false
+  renderer.info.render.frame--
+  render()
+  stage.matrixWorldAutoUpdate = true
+}
 export function draw(stage, camera, look = {}) {
   const level = levels[graphics.level]
   look = { ...neutral, ...look }
+  renderer.shadowMap.needsUpdate = true
+  const { frame } = renderer.info.render
+  for (const o of mirrors) if (o.parent === stage) o.reflect(renderer, stage, camera)
   renderer.setRenderTarget(scene)
-  renderer.render(stage, camera)
+  const main = () => renderer.render(stage, camera)
+  if (renderer.info.render.frame === frame) main()
+  else again(stage, main)
   if (level.occlusion) {
-    if (!occlusion) {
-      occlusion = new Occlusion(stage, camera, 4, 4)
-      occlusion.output = T.GTAOPass.OUTPUT.Off
-      // Cloth has no back, so without this the wall behind it would show through.
-      occlusion.normalMaterial.side = T.DoubleSide
-      occlusion.updateGtaoMaterial({
-        radius: 0.42,
-        distanceExponent: 1.4,
-        thickness: 0.8,
-        scale: 1.25,
-        samples: 16,
-      })
-      occlusion.updatePdMaterial({ radius: 6, samples: 12, rings: 2 })
-      occlusion.setSize(
-        Math.max(1, Math.round(width() * level.occlusion)),
-        Math.max(1, Math.round(height() * level.occlusion)),
-      )
-    }
+    shading(stage, camera)
     occlusion.scene = stage
     occlusion.camera = camera
-    occlusion.render(renderer, null, scene)
+    renderer.setOpaqueSort(grouped)
+    again(stage, () => occlusion.render(renderer, null, scene))
+    renderer.setOpaqueSort(null)
   }
   halves.forEach((half, i) => {
     const from = i ? halves[i - 1] : scene

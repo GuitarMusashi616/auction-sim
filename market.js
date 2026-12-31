@@ -19,6 +19,12 @@ export function book(s,id,side) {
     .sort((a,b)=>(side==='sell'?a.price-b.price:b.price-a.price) || a.key-b.key)
 }
 const best = (s,id,side) => book(s,id,side).find(o=>o.owner!=='You')?.price || 0
+// Units on one side of the book. Unlike book, this neither copies nor sorts.
+function depth(s,id,side) {
+  let sum=0
+  for(const o of s.market.orders) if(o.id===id && o.side===side) sum+=o.qty
+  return sum
+}
 export const ask = (s,id) => best(s,id,'sell')
 export const bid = (s,id) => best(s,id,'buy')
 const opposite = side => side==='sell'?'buy':'sell'
@@ -103,7 +109,6 @@ export function trade(s,id,side,qty,price=0) {
 const mapItems=fn=>Object.fromEntries(ids.map(id=>[id,fn(id)]))
 const gold=n=>Math.max(1,Math.round(n))
 const pick=(s,list)=>list[Math.floor(rand(s)*list.length)]
-const amount=orders=>orders.reduce((sum,o)=>sum+o.qty,0)
 
 export function initMarket(s) {
   const agents=[]
@@ -181,11 +186,15 @@ function gather(s,a) {
   // Re-evaluate after every trip so the first crews can exhaust a bounty.
   let target,bestScore=.82
   for(const id of materials){
-    const demand=book(s,id,'buy')
-    const supply=amount(book(s,id,'sell'))+count(a,id)
+    let wanted=0,offer=0
+    for(const o of s.market.orders) if(o.id===id && o.side==='buy') {
+      wanted+=o.qty
+      offer=Math.max(offer,o.price)
+    }
+    const supply=depth(s,id,'sell')+count(a,id)
     const base=ITEMS[id].base
-    const expected=Math.max(fair[id]*.88,demand[0]?.price||0)
-    const score=expected/base*(1+Math.min(.65,amount(demand)*base/45))/
+    const expected=Math.max(fair[id]*.88,offer)
+    const score=expected/base*(1+Math.min(.65,wanted*base/45))/
       (1+supply*base/32)*(id===a.home?1.38:1)*(.6+rand(s)*.8)
     if(score>bestScore){target=id;bestScore=score}
   }
@@ -223,7 +232,7 @@ export function tickMarket(s){
   for(const a of m.agents) if(a.role==='Gatherer') gather(s,a)
   for(const id of ids){
     const base=ITEMS[id].base
-    const buys=amount(book(s,id,'buy')), sells=amount(book(s,id,'sell'))
+    const buys=depth(s,id,'buy'), sells=depth(s,id,'sell')
     const traded=m.volume[id]?m.turnover[id]/m.volume[id]:m.fair[id]
     const pressure=(buys-sells)/(buys+sells+3)
     // Past fills and unmet demand guide tomorrow's reservation prices.

@@ -329,8 +329,9 @@ export function fight(s) {
     score = [],
     floats = [],
     gifts = 0
-  const built = now()
+  let built
   updates.push((t) => {
+    built ??= now()
     fx.clear()
     if (live.show && live.show !== show) {
       show = live.show
@@ -530,10 +531,11 @@ function camp(s) {
   })
   const answers = heroes.map((u, i) => u && answer(u, i, 0.72))
   const direct = director()
-  const built = now()
+  let built
   let floats = [],
     lane = 0
   updates.push((t) => {
+    built ??= now()
     fx.clear()
     for (const show of answers) show?.(t)
     for (const g of live.gifts) {
