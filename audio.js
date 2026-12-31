@@ -149,7 +149,7 @@ export function sound(name, { wait = 0, rate = 1, gain = 1, side = 0 } = {}) {
 // Two players, one for the music and one for the ambience below it. Both remember
 // where each piece stopped and go on from there.
 const fade = 1
-const kept = 3
+const kept = 2
 function deck(kind, bus, list, level) {
   const places = new Map(),
     order = []
@@ -167,7 +167,7 @@ function deck(kind, bus, list, level) {
     source.stop(t + fade + 0.05)
     current = null
   }
-  // Decoded music is large, so only the last few pieces stay.
+  // Decoded music is large, so only the last two pieces stay.
   function keep(path) {
     if (order.includes(path)) order.splice(order.indexOf(path), 1)
     order.push(path)
