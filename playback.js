@@ -81,9 +81,10 @@ export function perform(before, after) {
     left = fight.hp
   const doomed = !(after.fight.hp > 0)
   const strikes = events.filter((e) => e.kind === 'strike')
-  let drunk = []
+  // Drinks and taunts that come before the next strike.
+  let early = []
   for (const [k, e] of events.entries()) {
-    if (['health', 'mana'].includes(e.kind)) drunk.push(e)
+    if (['health', 'mana', 'taunt'].includes(e.kind)) early.push(e)
     if (e.kind !== 'strike') continue
     const m = party[e.by]
     const help = events[k + 1]?.by === e.by && events[k + 1].kind !== 'strike'
@@ -91,10 +92,10 @@ export function perform(before, after) {
       : null
     if (end != null) {
       // The monster is down. Whatever else the rules did shows as it falls.
-      const late = [...drunk, help].filter(Boolean)
+      const late = [...early, help].filter(Boolean)
       late.forEach((e, j) => cue(end + 0.3 + 0.15 * j, e))
-      cue(end + 0.8, { kind: 'spend', i: e.by, n: e.cost })
-      drunk = []
+      cue(end + 0.8, { kind: 'spend', i: e.by, n: e.cost, threat: e.threat })
+      early = []
       continue
     }
     const type = goods[m.gear.weapon]?.type
@@ -115,9 +116,9 @@ export function perform(before, after) {
       help: help && t + when,
     }
     beats.push(beat)
-    drunk.forEach((e, j) => cue(t + 0.04 + 0.12 * j, e))
-    drunk = []
-    cue(t + 0.24, { kind: 'spend', i: e.by, n: e.cost })
+    early.forEach((e, j) => cue(t + 0.04 + 0.12 * j, e))
+    early = []
+    cue(t + 0.24, { kind: 'spend', i: e.by, n: e.cost, threat: e.threat })
     if (help) cue(beat.help, help)
     // A move with two cuts deals its damage in two parts.
     let rest = e.n
@@ -166,6 +167,7 @@ export function perform(before, after) {
   for (const e of events.filter((e) => e.kind === 'poison'))
     cue(t + time - 0.12 + 0.05 * e.i, e)
   t += time
+  for (const e of events.filter((e) => e.kind === 'focus')) cue(t, e)
   const wiped = after.party.every((m) => !(m.hp > 0))
   return finish(wiped ? t + defeat : t, wiped ? 'loss' : null)
 
@@ -200,6 +202,8 @@ export function tell(show, e) {
   if (e.foe) fight.hp = Math.max(0, fight.hp - e.n) || 0
   if (e.kind === 'venom') fight.poison = e.left
   if (e.kind === 'spend') m.mana -= e.n
+  if (e.kind === 'spend' || e.kind === 'taunt') m.threat = e.threat
+  if (e.kind === 'focus' || e.kind === 'taunt') fight.focus = e.i
   if (e.kind === 'health' || e.kind === 'heal')
     m.hp = Math.min(total.health, m.hp + e.n)
   if (e.kind === 'mana') m.mana = Math.min(total.mana, m.mana + e.n)

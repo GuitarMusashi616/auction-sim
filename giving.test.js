@@ -10,7 +10,7 @@ const [weak, strong] = potions('health')
 const [dew] = potions('mana')
 const meal = potions('food')[0]
 const member = (type) => {
-  const m = { type, tier: 0, lv: 5, gear: {}, drunk: [] }
+  const m = { type, tier: 0, lv: 5, gear: {} }
   const { health, mana } = stats(m)
   return Object.assign(m, { hp: health, mana })
 }
@@ -56,6 +56,9 @@ test('members who cannot drink say why', () => {
   assert.equal(refusal(mage, 'mana'), undefined)
   warrior.hp = 1
   assert.equal(refusal(warrior, 'health'), undefined)
+  warrior.wait = 3
+  assert.equal(refusal(warrior, 'health'), '3 rounds')
+  warrior.wait = 0
   const seen = { ...warrior }
   warrior.hp = 0
   assert.equal(refusal(warrior, 'health'), 'Fallen')
