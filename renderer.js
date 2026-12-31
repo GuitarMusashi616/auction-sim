@@ -264,6 +264,8 @@ export function createRenderer(canvas) {
     antialias: false,
     powerPreference: 'high-performance',
   })
+  // Asking for errors makes the page wait for every shader.
+  renderer.debug.checkShaderErrors = false
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   // Draw asks for new shadows once a frame. The scene is drawn more often than that.
@@ -275,6 +277,100 @@ export function createRenderer(canvas) {
   resize()
   return renderer
 }
+// The material a mesh casts its shadow with, chosen as the shadow pass does it.
+const sides = [T.BackSide, T.FrontSide, T.DoubleSide]
+const casters = new Map()
+function caster({ customDepthMaterial, material }) {
+  const side = material.shadowSide ?? sides[material.side],
+    cut = material.alphaToCoverage ? 0.5 : material.alphaTest,
+    map = cut ? material.map : null
+  const key = [side, cut > 0, map?.channel].join()
+  if (!casters.has(key))
+    casters.set(key, new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }))
+  return Object.assign(customDepthMaterial || casters.get(key), { side, map, alphaTest: cut })
+}
+const solid = (o) => {
+  const m = o.material
+  return o.isMesh && !m.transparent && !m.alphaTest && !o.userData.airy
+}
+// Compiles everything that drawing a new scene takes, without holding up the page. A
+// shader that is used before it is ready stops everything until it is.
+export function prime(stage, camera) {
+  const worn = new Map()
+  stage.traverse((o) => o.material && worn.set(o, o.material))
+  // Compiles the scene as one of the passes draws it. Meshes without a material are
+  // passed over.
+  const compile = (choose) => {
+    const picks = [...worn.keys()].map((o) => [o, choose(o) || null])
+    for (const [o, material] of picks) o.material = material
+    renderer.compile(stage, camera)
+    for (const [o, material] of worn) o.material = material
+  }
+  const { fog } = stage
+  const passes = [shrink, spread]
+  // Shaders differ between a target and the screen.
+  renderer.setRenderTarget(scene)
+  renderer.compile(stage, camera)
+  if (levels[graphics.level].occlusion) {
+    const { normalMaterial, gtaoMaterial, pdMaterial } = shading(stage, camera)
+    compile((o) => solid(o) && normalMaterial)
+    passes.push(gtaoMaterial, pdMaterial)
+  }
+  stage.fog = null
+  compile((o) => o.isMesh && o.castShadow && caster(o))
+  stage.fog = fog
+  for (const material of passes) {
+    quad.material = material
+    renderer.compile(quad, flat)
+  }
+  renderer.setRenderTarget(finished)
+  quad.material = finish
+  renderer.compile(quad, flat)
+  renderer.setRenderTarget(null)
+  const textures = new Set([...worn.values()].flatMap(images))
+  // A lost graphics card never finishes, so there is an end to waiting.
+  const end = performance.now() + 15000
+  return new Promise((done) => {
+    // Textures go over in small portions in the meantime.
+    const look = () => {
+      const from = performance.now()
+      for (const texture of textures) {
+        if (performance.now() - from > 6) break
+        renderer.initTexture(texture)
+        textures.delete(texture)
+      }
+      if ((!textures.size && compiled()) || from > end) done()
+      else setTimeout(look, 4)
+    }
+    look()
+  })
+}
+export const compiled = () => renderer.info.programs.every((p) => p.isReady())
+const images = (material) =>
+  [...Object.values(material), ...Object.values(material.uniforms ?? {}).map((u) => u.value)].filter(
+    (t) => t?.isTexture && !t.isRenderTargetTexture && t.image,
+  )
+function shading(stage, camera) {
+  if (occlusion) return occlusion
+  const { occlusion: size } = levels[graphics.level]
+  occlusion = new Occlusion(stage, camera, 4, 4)
+  occlusion.output = T.GTAOPass.OUTPUT.Off
+  // Cloth has no back, so without this the wall behind it would show through.
+  occlusion.normalMaterial.side = T.DoubleSide
+  occlusion.updateGtaoMaterial({
+    radius: 0.42,
+    distanceExponent: 1.4,
+    thickness: 0.8,
+    scale: 1.25,
+    samples: 16,
+  })
+  occlusion.updatePdMaterial({ radius: 6, samples: 12, rings: 2 })
+  occlusion.setSize(
+    Math.max(1, Math.round(width() * size)),
+    Math.max(1, Math.round(height() * size)),
+  )
+  return occlusion
+}
 export function draw(stage, camera, look = {}) {
   const level = levels[graphics.level]
   look = { ...neutral, ...look }
@@ -282,24 +378,7 @@ export function draw(stage, camera, look = {}) {
   renderer.shadowMap.needsUpdate = true
   renderer.render(stage, camera)
   if (level.occlusion) {
-    if (!occlusion) {
-      occlusion = new Occlusion(stage, camera, 4, 4)
-      occlusion.output = T.GTAOPass.OUTPUT.Off
-      // Cloth has no back, so without this the wall behind it would show through.
-      occlusion.normalMaterial.side = T.DoubleSide
-      occlusion.updateGtaoMaterial({
-        radius: 0.42,
-        distanceExponent: 1.4,
-        thickness: 0.8,
-        scale: 1.25,
-        samples: 16,
-      })
-      occlusion.updatePdMaterial({ radius: 6, samples: 12, rings: 2 })
-      occlusion.setSize(
-        Math.max(1, Math.round(width() * level.occlusion)),
-        Math.max(1, Math.round(height() * level.occlusion)),
-      )
-    }
+    shading(stage, camera)
     occlusion.scene = stage
     occlusion.camera = camera
     // Nothing has moved since, so matrices and bones stay as they are. The renderer
