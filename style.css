@@ -602,14 +602,17 @@ progress {
 .meter i,
 .meter s {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  /* Scaling is cheaper than a new width, which lays out the page in every frame. */
+  transform: scaleX(0);
+  transform-origin: left;
   background: linear-gradient(#8fc065, #4f8a3a 48%, #3b6d2c 52%, #2c5422);
-  transition: width 0.16s ease-out;
+  transition: transform 0.16s ease-out;
 }
 /* What a blow just took, before it drains away. */
 .meter s {
   background: #e9d3a4;
-  transition: width 0.5s ease-in 0.32s;
+  transition: transform 0.5s ease-in 0.32s;
 }
 .meter.low i {
   background: linear-gradient(#e0834d, #b34a26 48%, #92361a 52%, #6d2612);
@@ -726,10 +729,11 @@ progress {
 }
 .threat i {
   display: block;
-  width: 0;
   height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
   background: #d79a3f;
-  transition: width 0.3s ease-out;
+  transition: transform 0.3s ease-out;
 }
 .target .threat i {
   background: #e2563a;

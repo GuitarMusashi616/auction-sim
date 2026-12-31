@@ -92,9 +92,11 @@ import { follow, pickUp, potion, refusal } from './giving.js'
 import { enter, march, step, manaCost, pull, retreat, hearthLeft } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
+import { pane, view } from './scene.js'
 import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
-import './device.js'
+import { patch, replace } from './patch.js'
+import { handheld } from './device.js'
 import { migrate } from './saves.js'
 import { learn, ready, reset, sooner, spend, unready } from './mastery.js'
 import { school, teachers, wings } from './school.js'
@@ -348,13 +350,30 @@ function notify(t) {
   $('#toast').innerHTML = tint(t)
   timer = setTimeout(() => ($('#toast').textContent = ''), 3400)
 }
+// Writing takes a while on a phone, so it waits for a quiet moment. Every action is
+// over by then, so nothing is ever saved half. Hidden pages may be closed at any time
+// and do not wait.
+let unsaved = false,
+  erased = false
+const later = window.requestIdleCallback
+  ? (f) => requestIdleCallback(f, { timeout: 1000 })
+  : (f) => setTimeout(f, 200)
 function save() {
+  if (!unsaved) later(write)
+  unsaved = true
+  if (document.hidden) write()
+}
+function write() {
+  if (!unsaved || erased) return
+  unsaved = false
   try {
     localStorage.setItem(key, JSON.stringify(s))
   } catch {
     notify('Storage unavailable. Progress is temporary.')
   }
 }
+addEventListener('pagehide', write)
+document.addEventListener('visibilitychange', () => document.hidden && write())
 function people() {
   const group = faces[scene()]
   return join(group, ([name, role], i) => {
@@ -614,11 +633,14 @@ function tally() {
   input.max = stock
   button.disabled = !quote || s.gold < quote.total
   button.dataset.v = quote?.total ?? ''
-  button.innerHTML = quote
-    ? 'Buy · ' + coins(quote.total)
-    : Number(input.value) > stock
-      ? stock + ' available'
-      : 'Buy'
+  draw(
+    button,
+    quote
+      ? 'Buy · ' + coins(quote.total)
+      : Number(input.value) > stock
+        ? stock + ' available'
+        : 'Buy',
+  )
 }
 // Brings the other fields of the sell panel in step with the one typed in.
 function scale(typed) {
@@ -627,7 +649,7 @@ function scale(typed) {
   for (const id of ['qty', 'min', 'buy'])
     if (typed && id !== typed.id) $('#' + id).value = lotTotal(lot, id)
   const each = (id) => coins(Math.round(lot[id]))
-  $('#each').innerHTML = `Each · Bid ${each('min')} · Buyout ${each('buy')}`
+  draw($('#each'), `Each · Bid ${each('min')} · Buyout ${each('buy')}`)
 }
 const shelves = {
   Weapons: ['weapon'],
@@ -949,20 +971,22 @@ const lasting = (list = []) =>
       `<em class="last" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
   )
 function fill(el, n, max) {
-  const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
+  const width = `scaleX(${Math.max(0, Math.min(1, n / max))})`
   // The pale bar behind follows more slowly and shows what was just lost.
   for (const bar of el.querySelectorAll('i, s'))
-    if (bar.style.width !== width) bar.style.width = width
+    if (bar.style.transform !== width) bar.style.transform = width
   el.classList.toggle('low', n / max < 0.3)
   draw(el.querySelector('span'), n + ' / ' + max)
 }
+// Whose turn it is right now.
+const turnOf = ({ beats, clock: { t } }) =>
+  beats.find((b) => t >= b.start && t < b.start + b.time)
 // Brings the health panels up to what the screen has shown so far.
 function gauges() {
   const { fight: f, dungeon, parties } = seen(),
     { show } = live
   if (!f) return
-  const t = show?.clock.t
-  const turn = show?.beats.find((b) => t >= b.start && t < b.start + b.time)
+  const turn = show && turnOf(show)
   document.querySelectorAll('.ally').forEach((el, i) => {
     const m = parties[dungeon][i],
       max = stats(m)
@@ -984,8 +1008,8 @@ function gauges() {
         (m.hp ? marks(m) + lasting(m.boons) : '') +
         (rest ? `<em class="rest" title="Rounds until the next potion">${rest}</em>` : ''),
     )
-    el.querySelector('.threat i').style.width =
-      (f.camp || !m.hp ? 0 : 100 * pull(parties[dungeon], f.focus, i)) + '%'
+    el.querySelector('.threat i').style.transform =
+      `scaleX(${f.camp || !m.hp ? 0 : pull(parties[dungeon], f.focus, i)})`
     el.classList.toggle('target', target)
     el.classList.toggle('dead', !m.hp)
     el.classList.toggle('acting', turn?.by === i)
@@ -1092,7 +1116,7 @@ const panels = {
     '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
     btn('reset', 'Start over'),
 }
-// Replaces only what changed, so buttons survive the rounds of a fight.
+// For small parts and for those that change as a whole. The others use patch.
 const drawn = new WeakMap()
 function draw(el, html) {
   if (drawn.get(el) === html) return
@@ -1102,7 +1126,7 @@ function draw(el, html) {
 const speaker = (off) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'}"/></svg>`
 function heading() {
-  draw(
+  patch(
     $('header'),
     '<div class="brand">' +
       (page === at.classes
@@ -1121,6 +1145,25 @@ function heading() {
   $('.book').setAttribute('aria-label', 'Spell book')
   $('.mute').setAttribute('aria-label', volume.mute ? 'Unmute' : 'Mute')
 }
+// Tells the scene when a panel hides all of it, which happens on phones only. The
+// question waits for the next frame, when the page is laid out anyway.
+let asked
+function cover() {
+  if (!handheld) return
+  if (!panel && !bag) view.covered = false
+  if (asked) return
+  asked = requestAnimationFrame(() => {
+    asked = 0
+    view.covered = [$('.window'), bag && $('aside')].some((el) => {
+      if (!el) return false
+      const { left, top, right, bottom } = el.getBoundingClientRect()
+      return left < 1 && top < 1 && right > pane.w - 1 && bottom > pane.h - 1
+    })
+  })
+}
+addEventListener('resize', cover)
+// The panel that is drawn.
+let open = ''
 function render(keep = false) {
   if (panel !== 'report' && !live.show && !live.trip) s.report = guests = null
   if (panel === 'gear' && !team(s)[member]) panel = 'party'
@@ -1165,35 +1208,62 @@ function render(keep = false) {
   document.body.classList.toggle('giving', !!giving)
   if (seen().fight) {
     const [arena, dock] = battle()
-    draw($('.arena'), arena)
-    draw($('.run'), dock)
+    patch($('.arena'), arena)
+    patch($('.run'), dock)
     gauges()
   }
-  $('#overlay').innerHTML = panel
+  const sheet = panel
     ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
     : ''
+  const same = panel === open
+  if (same) patch($('#overlay'), sheet)
+  else replace($('#overlay'), sheet)
+  open = panel
+  // What is new begins at the top, with nothing typed and nothing in focus.
+  if (panel && same && !keep) {
+    if (top) $('.window').scrollTop = 0
+    for (const input of document.querySelectorAll('.window input'))
+      input.value = input.defaultValue
+    if (document.activeElement.closest('.window')) document.activeElement.blur()
+  }
   if (panel && keep) {
-    $('.window').scrollTop = top
-    for (const [id, value] of drafts) {
+    if ($('.window').scrollTop !== top) $('.window').scrollTop = top
+    for (const [id, typed] of drafts) {
       const input = document.getElementById(id)
-      if (
-        input &&
-        (!id.startsWith('bid') || Number(value) > Number(input.value))
-      )
-        input.value = value
+      if (!input) continue
+      const { defaultValue } = input
+      const value =
+        id.startsWith('bid') && Number(typed) <= Number(defaultValue)
+          ? defaultValue
+          : typed
+      if (input.value !== value) input.value = value
     }
   }
   tally()
   scale()
   $('aside').hidden = !bag
-  if (bag) $('aside').innerHTML = backpack()
-  $('#progress').innerHTML = s.cast
-    ? `<div>${s.cast.salvage ? 'Disenchanting ' : ''}${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
-    : ''
-  if (focused)
+  if (bag) patch($('aside'), backpack())
+  draw(
+    $('#progress'),
+    s.cast
+      ? `<div>${s.cast.salvage ? 'Disenchanting ' : ''}${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+      : '',
+  )
+  const { activeElement: still } = document
+  if (focused && !still.matches(focused))
     ($(focused) || (giving && $('.give')))?.focus({ preventScroll: true })
+  // A tile bought from with the mouse does not stay in focus, or the space bar would
+  // buy another.
+  if (still.matches('.tile:not(.spell, :focus-visible)')) still.blur()
   display(scene(), seen(), panel, panel === 'gear' ? member : npc)
+  cover()
   save()
+  // The mouse did not enter a tile that stayed, but its tooltip may be out of date.
+  const over =
+    same &&
+    document.documentElement.dataset.input === 'mouse' &&
+    $('.window .tile:hover, aside .tile:hover')
+  if (over) inspect({ target: over })
 }
 const number = (id) => Number($('#' + id).value)
 const trail = []
@@ -1203,6 +1273,7 @@ function back() {
     bag = false
     $('aside').hidden = true
     tip.hidden = true
+    cover()
     return
   } else if (giving && !panel) return letGo()
   else if (panel === 'browse' && chosen) chosen = ''
@@ -1285,7 +1356,8 @@ document.addEventListener('click', (e) => {
   if (a === 'bag') {
     bag = !bag
     $('aside').hidden = !bag
-    if (bag) $('aside').innerHTML = backpack()
+    if (bag) patch($('aside'), backpack())
+    cover()
     return
   } else if (a === 'use') {
     if (potion(s.belt[n])) giving = pickUp(s, giving, n)
@@ -1305,6 +1377,7 @@ document.addEventListener('click', (e) => {
   } else if (a === 'reset') {
     if (confirm('Erase your progress and start again?')) {
       localStorage.removeItem(key)
+      erased = true
       location.reload()
     }
     return
@@ -1442,7 +1515,7 @@ document.addEventListener('keydown', (e) => {
     panel === 'book' ? back() : $('.book').click()
 })
 setInterval(() => {
-  if (!s.cast) return
+  if (!s.cast || pressing) return
   const msg = finish(s, Date.now())
   if (msg) {
     notify(msg)
@@ -1471,27 +1544,38 @@ function hand(give) {
         })
   })
 }
-// Rounds wait while a button is held, because a redraw would swallow the click.
-let pressing = false
-document.addEventListener(
-  'pointerdown',
-  (e) => (pressing = !!e.target.closest('button')),
-)
+// Whatever happens by itself waits while a button is held, because a redraw could
+// swallow the click. After a touch the click comes a moment later.
+let pressing = false,
+  releasing
+document.addEventListener('pointerdown', (e) => {
+  clearTimeout(releasing)
+  pressing = !!e.target.closest('button')
+})
 for (const name of ['pointerup', 'pointercancel'])
-  document.addEventListener(name, () => setTimeout(() => (pressing = false)))
+  document.addEventListener(name, (e) => {
+    clearTimeout(releasing)
+    releasing = setTimeout(
+      () => (pressing = false),
+      e.pointerType === 'touch' ? 60 : 0,
+    )
+  })
 let quiet = 0
 const pause = (ms) => (quiet = performance.now() + ms)
 // Models load for a while after opening the page. Without 3D the fight goes on.
 const loading = () =>
   performance.now() < 20000 && !document.body.matches('.ready, .fallback')
+let acting
 // One look at the clock. Rounds run on timers instead of frames, because hidden
 // tabs draw no frames.
 function pulse() {
   const { show, trip } = live
   if (trip) return walk(trip)
   if (show) {
-    advance(show)
-    gauges()
+    const told = advance(show),
+      turn = turnOf(show)
+    if (told.length || turn !== acting) gauges()
+    acting = turn
     if (!over(show) || pressing) return
     advance(show, show.time)
     live.show = null
@@ -1684,12 +1768,13 @@ document.addEventListener('input', ({ target }) => {
   save()
 })
 setInterval(() => {
+  if (pressing) return
   const { ticks, results } = syncMarket(s)
   if (!ticks) return
   if (results.length) notify(results.join(' · '))
   if (panel === 'guide') {
     heading()
-    if (bag) $('aside').innerHTML = backpack()
+    if (bag) patch($('aside'), backpack())
     save()
   } else render(true)
 }, 1000)
