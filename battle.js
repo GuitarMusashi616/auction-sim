@@ -532,7 +532,10 @@ function camp(s) {
     direct({ x: 0, z: 0, push: 0.8 }, 0)
     float(floats, (n) => heroes[n.i])
     floats = floats.filter((n) => n.age() < 1.3)
-    shade(1 - seg(now() - built, 0, 0.6))
+    // A hearthstone closes the camp from here.
+    const { trip } = live
+    if (trip) shade(seg(trip.clock.t, trip.time - 0.8, trip.time - 0.05), s.dungeon)
+    else shade(1 - seg(now() - built, 0, 0.6))
   })
 }
 function bonfire(pit) {

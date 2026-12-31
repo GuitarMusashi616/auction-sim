@@ -125,6 +125,14 @@ goods.pearl = { name: 'Abyssal pearl', base: 60, rarity: 2 }
 goods.scale = { name: 'Wyrm scale', base: 160, rarity: 3 }
 goods.heart = { name: 'Ember heart', base: 400, rarity: 4 }
 goods.junk = { name: 'Cracked fang', base: 1, rarity: 0 }
+// What disenchanting leaves behind, one for each rank. Nobody sells them and no
+// monster carries them.
+export const essences = ['ash', 'filings', 'thread', 'glass', 'light']
+goods.ash = { name: 'Rune ash', base: 3, rarity: 0 }
+goods.filings = { name: 'Bright filings', base: 8, rarity: 1 }
+goods.thread = { name: 'Echo thread', base: 18, rarity: 2 }
+goods.glass = { name: 'Dream glass', base: 32, rarity: 3 }
+goods.light = { name: 'Captive light', base: 55, rarity: 4 }
 
 // Stats are the values of a Novice uncommon item and inputs its ingredients.
 // Names run from Novice to Master.
@@ -419,6 +427,8 @@ const masterworks = [
 ].map((row) => row.split(' '))
 const catalysts = [null, 'crystal', ...reagents]
 const crystals = [0, 0, 1, 2, 3]
+// Every enchant binds this much of its rank's essence.
+const bound = [1, 1, 2, 2, 2]
 // Crafted rarity for the cheapest recipe, the rest, and masterworks.
 const crafted = [
   [1, 1, 2],
@@ -445,6 +455,7 @@ function ingredients(kind, rank, masterwork) {
   // Crystals and reagents go into equipment, never into supplies.
   const gear = !(slot in yields)
   if (gear && crystals[rank]) out.crystal = crystals[rank]
+  if (hosts[slot]) out[essences[rank]] = bound[rank]
   if (masterwork) {
     const extra = (gear && catalysts[rank]) || Object.keys(inputs)[0]
     out[extra] = (out[extra] || 0) + 1
@@ -504,6 +515,23 @@ for (let rank = 0; rank < 5; rank++)
       formulas.push({ id, j, rank, inputs, scale, place, of: list.length })
     })
   }
+// The hearthstone has no slot, no rank and no other versions. It closes the
+// Enchanting recipes of the last rank.
+const stone = { light: 14, crystal: 14, heart: 1 }
+goods.hearthstone = {
+  name: 'Hearthstone',
+  base: Math.ceil(cost(stone) * markup[4]),
+  rarity: 4,
+  masterwork: true,
+}
+formulas.push({
+  id: 'hearthstone',
+  j: 5,
+  rank: 4,
+  inputs: stone,
+  place: 7,
+  of: 8,
+})
 // Plain goods sold by the merchants.
 export const starters = Object.entries({
   sword: 'Worn sword',

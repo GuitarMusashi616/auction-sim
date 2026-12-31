@@ -26,7 +26,7 @@ import {
   use,
   personal,
 } from './supplies.js'
-import { enter, manaCost, march, step } from './combat.js'
+import { enter, hearthLeft, manaCost, march, retreat, step } from './combat.js'
 import { findGear, odds } from './loot.js'
 import { repair, repairCost } from './crafts.js'
 import { labor, list, start, wages } from './town.js'
@@ -318,6 +318,55 @@ test('a victory pays out and leaves all worn gear damaged until it is repaired',
   repair(s)
   assert.deepEqual(s.broken, [])
 })
+test('a retreat from camp brings everything home but clears nothing', () => {
+  const s = crew([0, 5, 4], ['stew_0', 'draught_0'], ['sword_0', 'dagger_0'])
+  add(s, 'dew', 1)
+  equip(s, 2, 'dew')
+  s.rerolls[0] = 2
+  s.inv = { hearthstone: 2 }
+  const { gold } = s
+  const refuse = (now) => {
+    const before = JSON.stringify(s)
+    retreat(s, now)
+    assert.equal(JSON.stringify(s), before)
+  }
+  refuse(0)
+  enter(s)
+  refuse(0)
+  clear(s)
+  // The fallen come home as well, as after a victory.
+  team(s)[1].hp = 0
+  s.inv.hearthstone = 0
+  refuse(0)
+  s.inv.hearthstone = 2
+  retreat(s, 1000)
+  assert.equal(s.fight, null)
+  const { won, fled, fallen, loot, gear, belt } = s.report
+  assert.deepEqual([won, fled, fallen], [false, true, [5]])
+  assert.equal(count(s, 'hearthstone'), 1)
+  assert.ok(s.report.gold > 0 && s.gold === gold + s.report.gold)
+  for (const { id, qty } of loot) assert.ok(count(s, id) >= qty)
+  assert.deepEqual(gear.toSorted(), ['dagger_0', 'sword_0'])
+  assert.deepEqual(s.broken.toSorted(), ['dagger_0', 'sword_0'])
+  for (const id of ['stew_0', 'draught_0', 'dew']) {
+    assert.equal(count(s, id), 1)
+    assert.ok(belt.includes(id))
+  }
+  assert.deepEqual([s.belt, s.parties[0]], [[], []])
+  assert.equal(s.cleared, 0)
+  assert.equal(s.rerolls[0], 2)
+  // The next stone has to wait half an hour, also across a reload.
+  s.parties[0] = [{ type: 0, tier: 2, lv: 9, gear: {} }]
+  enter(s)
+  clear(s)
+  assert.equal(hearthLeft(reload(s), 1000), 1800000)
+  refuse(1800999)
+  // A clock set back never locks it for longer than that.
+  assert.equal(hearthLeft(s, -1e9), 1800000)
+  retreat(s, 1801000)
+  assert.equal(s.fight, null)
+  assert.equal(count(s, 'hearthstone'), 0)
+})
 test('reloading resumes the same run at the same point', () => {
   const s = crew([0, 4, 1], ['stew_0', 'draught_0'], ['sword_0', 'staff_0'])
   enter(s)
@@ -438,7 +487,14 @@ test('random play conserves every coin and item', () => {
           const before = [...s.belt]
           if (rand(s) < 0.3) use(s, Math.floor(rand(s) * 8))
           if (lucky && s.fight.hp > 0) s.fight.hp = 1
-          if (s.fight.camp) march(s)
+          if (s.fight.camp && rand(s) < 0.2) {
+            // Half of the parties have no stone and stay.
+            const stone = rand(s) < 0.5
+            s.hearth = 0
+            if (stone) add(s, 'hearthstone', 1)
+            retreat(s, 1e6)
+            assert.equal(!s.fight, stone)
+          } else if (s.fight.camp) march(s)
           else step(s)
           if (rand(s) < 0.1) s = reload(s)
           const after = s.fight ? s.belt : s.report.belt
@@ -450,7 +506,7 @@ test('random play conserves every coin and item', () => {
           purse += s.report.gold
           for (const { id, qty } of s.report.loot) change(id, qty)
         }
-        if (s.report && !s.report.won)
+        if (s.report && !s.report.won && !s.report.fled)
           for (const id of [...s.report.gear, ...s.report.belt]) change(id, -1)
         s.report = null
       }
@@ -588,4 +644,19 @@ test('old shops refresh once while preserving active bids and existing hires', (
   assert.ok(s.stock.bottle && !s.stock.herb)
   const saved = reload(s)
   assert.deepEqual(migrate(saved), reload(s))
+})
+test('a save from before the hearthstone gets one at auction and keeps its bids', () => {
+  const s = start(0)
+  s.lots = s.lots.filter((l) => l.id !== 'hearthstone')
+  delete s.hearth
+  const lot = s.lots[3]
+  Object.assign(lot, { bid: lot.min, due: s.day + 2 })
+  const { lots, stock, gold } = reload(s)
+  migrate(s)
+  assert.deepEqual(s.lots.slice(0, -1), lots)
+  assert.equal(s.lots.at(-1).id, 'hearthstone')
+  assert.deepEqual([s.stock, s.gold, s.hearth], [stock, gold, 0])
+  // Once bought it stays gone until the auction restocks it.
+  s.lots.pop()
+  assert.deepEqual(migrate(reload(s)), reload(s))
 })
