@@ -12,7 +12,7 @@ A single-player fantasy trading and crafting game with five destinations with re
 - You start with 1 gold (100 silver). Buy the stew recipe from Pippa and get grain and wild herb at the auction house. Ivy sells empty bottles for Alchemy in Market Square. Each potion takes one bottle. Click the workshop cauldron to cook. Only learned recipes appear at stations.
 - Each rank offers four to eight paid recipes. Two are available immediately and the rest unlock over the next 30 skill points. Starred masterworks cost the most and are the strongest. From Journeyman they need a rare reagent, but you can always train without them. Orange always gives one skill point, yellow has an 85% chance, green has a 50% chance and gray gives no points.
 - Train Apprentice at 50 skill for 25 silver, Journeyman at 100 for 75 silver, Expert at 150 for 2 gold and Master at 200 for 5 gold. The trainer reveals each rank’s recipes after training.
-- Every four completed crafts or new dungeon tier unlocks a profession slot, up to six, using the higher of those two totals.
+- Every four completed crafts or new dungeon tier unlocks a profession slot, up to all seven, using the higher of those two totals.
 - Press B to open your backpack.
 - Border colors show rarity: white common, green uncommon, blue rare, purple epic and orange legendary.
 - Hover or focus an item for details. Click its tile to buy or sell one at a merchant. Caravan work at the counter pays eight silver once per market tick.

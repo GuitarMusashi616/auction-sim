@@ -76,10 +76,12 @@ function workshop(s) {
   if (keys.length <= 3)
     for (const k of [-1, 1])
       place('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
+  // All seven fit with four in the back row.
+  const wide = keys.length > 6 ? 4 : 3
   keys.forEach((id, i) => {
-    const row = Math.floor(i / 3),
-      cols = Math.min(3, keys.length - row * 3)
-    const x = ((i % 3) - (cols - 1) * 0.5) * 1.95,
+    const row = Math.floor(i / wide),
+      cols = Math.min(wide, keys.length - row * wide)
+    const x = ((i % wide) - (cols - 1) * 0.5) * (cols > 3 ? 1.6 : 1.95),
       z = keys.length <= 3 ? 0.38 : row ? 1.5 : -1.12
     const { rank } = s.skills[id]
     const rig = group(x, 0, z, (keys.length > 3 ? 0.74 : 1) + rank * 0.04)

@@ -261,6 +261,16 @@ test('profession slots, timed casts, rank gates, study and gray recipes', () => 
   assert.ok(recipe(s, 'stew_1').ready)
   assert.equal(recipe(s, 'stew_0').chance, 0)
 })
+test('a seasoned player can learn every profession', () => {
+  const s = start()
+  s.made = 16
+  for (const j of jobs.keys()) train(s, j)
+  assert.equal(Object.keys(s.skills).length, 6)
+  s.made = 400
+  for (const j of jobs.keys()) train(s, j)
+  assert.equal(Object.keys(s.skills).length, jobs.length)
+  assert.equal(slots(s), jobs.length)
+})
 test('every profession can train through Master without a skill dead end', () => {
   for (const j of jobs.keys()) {
     const s = start()

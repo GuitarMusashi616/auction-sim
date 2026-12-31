@@ -54,7 +54,7 @@ export function visiblePlans(s, j, trainer) {
 }
 export const held = (s) => ids.filter((id) => count(s, id) > 0)
 export const slots = (s) =>
-  Math.min(6, 2 + Math.max(s.cleared, Math.floor(s.made / 4)))
+  Math.min(jobs.length, 2 + Math.max(s.cleared, Math.floor(s.made / 4)))
 export function train(s, j) {
   const skill = s.skills[j],
     rank = skill ? skill.rank + 1 : 0

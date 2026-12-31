@@ -890,6 +890,15 @@ h3 {
     white-space: normal;
     width: 29vw;
   }
+  /* Two rows of stations leave room for their names only. */
+  .benches:has(:nth-child(4)) button {
+    width: 23vw;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .benches:has(:nth-child(4)) small {
+    display: none;
+  }
   .arena {
     inset: 150px 2% auto;
     flex-wrap: wrap;
