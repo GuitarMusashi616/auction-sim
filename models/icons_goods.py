@@ -818,6 +818,102 @@ def bottle_(_=0):
     return out + cork(0.275, 0.044) + cord(0.165, 0.062, cloth("cdb78a")) + ring(-0.236, 0.13, mat("wet", "5f9a84", light="e0fff0"), 0.02, 0.012)
 
 
+# Essences and the hearthstone
+def ash(_=0):
+    """Pale ash in a clay dish, with a sherd of the rune that burned."""
+    clay = mat("stone", "8a4f34", shade="35160d", light="d89a72")
+    out = lathe([(0.001, -0.13), (0.15, -0.13), (0.17, -0.115), (0.29, -0.02), (0.315, 0.025), (0.3, 0.04), (0.275, 0.025), (0.2, -0.05), (0.001, -0.07)], clay, 48, smooth=34, sharp=70)
+    grey = mat("stone", "6f6b6a", shade="221f22", light="b8b2ac")
+    out += crumple(lathe([(0.27, 0.01), (0.2, 0.06), (0.1, 0.125), (0.03, 0.155), (0.001, 0.16)], grey, 56, smooth=26, sharp=80), 0.022, 11, 3)
+    rng = random.Random(3)
+    for i in range(26):
+        a, r = rng.uniform(math.pi, TAU), rng.uniform(0.08, 0.24)
+        out += stone_((math.cos(a) * r, math.sin(a) * r, 0.155 - r * 0.55), rng.uniform(0.012, 0.026), grey, i + 3, (1, 1, 0.7))
+    sherd = slab([(-0.09, -0.12), (0.08, -0.12), (0.1, 0.05), (0.03, 0.13), (-0.02, 0.07), (-0.08, 0.1)], 0.045, mat("stone", "2f2a2c", light="8a7f7a"), 4, 0.004)
+    sherd += glyph([[(-0.5, -0.5), (0.0, 0.4), (0.45, -0.4)], [(0.0, 0.4), (0.0, -0.8)]], 0.075, mat("gem", "ff9a4a", glow="ff6a1c", power=1.3), -0.026, 0.008)
+    return out + move(sherd, (0.07, -0.03, 0.19), (-12, 20, 0), 1.15)
+
+
+def filings(_=0):
+    """Curls and chips of metal, as a lathe or a file leaves them."""
+    metals = [mat("steel", "c8d0d8", light="ffffff"), mat("gold", "d8a24a", light="fff0b0"), mat("steel", "8f9aa8", light="e8f4ff")]
+    rng = random.Random(12)
+
+    def curl(turns, r, long, wide, m):
+        line = [(math.cos(TAU * turns * t) * r * (1 - 0.35 * t), math.sin(TAU * turns * t) * r * (1 - 0.35 * t), long * (t - 0.5)) for t in np.linspace(0, 1, int(18 * turns))]
+        return tube(line, [(wide * 0.3, 0.004), (wide, 0.005), (wide, 0.005), (wide * 0.2, 0.003)], m, 8, smooth=False, side=(0, 0, 1), power=4)
+
+    out = []
+    for at, turn, turns, r, long, wide, k in (
+        ((-0.02, 0.02, 0.1), (20, 38, 0), 3.2, 0.085, 0.42, 0.034, 0),
+        ((-0.2, -0.05, -0.06), (0, -62, 20), 2.6, 0.075, 0.3, 0.03, 1),
+        ((0.2, -0.06, -0.07), (10, 70, -25), 2.8, 0.07, 0.3, 0.028, 2),
+        ((0.02, -0.17, -0.1), (0, 84, 12), 2.2, 0.062, 0.24, 0.026, 1),
+        ((0.09, 0.1, 0.0), (-20, -30, 0), 2.4, 0.075, 0.3, 0.03, 0),
+    ):
+        out += move(curl(turns, r, long, wide, metals[k]), at, turn)
+    for i in range(110):
+        a, r = rng.uniform(0, TAU), 0.33 * math.sqrt(rng.random())
+        x, y, z = math.cos(a) * r, math.sin(a) * r * 0.75, -0.17 + 0.13 * (1 - r / 0.33) * rng.random()
+        s = rng.uniform(0.014, 0.034)
+        chip = plate([(-s, -s * 0.5), (s * 0.8, -s * 0.7), (s, s * 0.3), (-s * 0.2, s * 0.8)], 0.006, metals[i % 3], 0.0015)
+        out += move(chip, (x, y, z), (rng.uniform(-80, 80), rng.uniform(-80, 80), rng.uniform(0, 360)))
+    return out
+
+
+def thread(_=0):
+    """A spool of silver thread that shines a little by itself."""
+    wood_ = mat("wood", "6a4028", light="d09a68")
+    out = [x for z in (-0.25, 0.21) for x in lathe([(0.02, z), (0.17, z), (0.185, z + 0.012), (0.185, z + 0.028), (0.17, z + 0.04), (0.02, z + 0.04)], wood_, 40, sharp=50)]
+    out += lathe([(0.055, -0.3), (0.06, -0.29), (0.06, 0.29), (0.045, 0.3), (0.001, 0.3)], wood_, 20)
+    silver = mat("silk", "b9c8dc", shade="3a4660", light="ffffff", glow="8fb4e8", power=0.35)
+    out += lathe([(0.1, -0.21), (0.14, -0.2), (0.155, -0.1), (0.16, 0.0), (0.155, 0.1), (0.14, 0.2), (0.1, 0.21)], silver, 40)
+    # Wound in two layers that cross.
+    for k, turns in ((0, 23), (1, -9)):
+        line = [(math.cos(TAU * turns * t + k) * (0.152 + 0.01 * math.sin(math.pi * t) + 0.006 * k), math.sin(TAU * turns * t + k) * (0.152 + 0.01 * math.sin(math.pi * t) + 0.006 * k), -0.2 + 0.4 * t) for t in np.linspace(0, 1, abs(turns) * 30)]
+        out += tube(line, [0.0085], silver, 6, smooth=False)
+    bright_ = mat("silk", "e4eeff", light="ffffff", glow="b4d0ff", power=0.9)
+    return out + tube([(0.12, -0.11, 0.06), (0.2, -0.16, 0.02), (0.29, -0.14, -0.08), (0.24, -0.16, -0.2), (0.31, -0.15, -0.29), (0.4, -0.12, -0.25), (0.37, -0.12, -0.17)], [0.0095], bright_, 8, steps=60)
+
+
+def glass_drop(_=0):
+    """Glass that fell molten into water: a heavy drop with a curled tail."""
+    line = [(-0.13, 0, -0.21), (-0.11, 0, -0.14), (-0.05, 0, -0.02), (0.05, 0, 0.12), (0.16, 0, 0.23), (0.28, 0, 0.21), (0.3, 0, 0.09), (0.21, 0, 0.05), (0.18, 0, 0.12)]
+    sizes = [0.07, 0.16, 0.18, 0.1, 0.055, 0.042, 0.035, 0.026, 0.01]
+    out = tube(line, sizes, glass("a8b8e8"), 40, steps=80, sharp=80)
+    # Smoke and a warm grain are frozen inside.
+    path, wide = curve(line, 80), np.interp(np.linspace(0, 1, 80), np.linspace(0, 1, 9), sizes)
+    for k, m in enumerate((liquid("3a4a9a", "b8c8ff"), liquid("a8561e", "ffd8a0"), liquid("2a5a9a", "c0e8ff"))):
+        turn = [(p[0] + math.cos(i * 0.13 + k * 2.1) * w * 0.4, -math.sin(i * 0.13 + k * 2.1) * w * 0.4, p[2] - math.cos(i * 0.13 + k * 2.1) * w * 0.4) for i, (p, w) in enumerate(zip(path[7:60], wide[7:60]))]
+        out += tube(turn, [(0.004, 0.004), (0.05, 0.022), (0.045, 0.02), (0.012, 0.008), (0.003, 0.003)], m, 12, smooth=False)
+    return out
+
+
+def light_(_=0):
+    """A small light shut in a brass cage."""
+    m = brass()
+    core = mat("gem", "fff4d0", light="ffffff", glow="ffd890", power=9.0)
+    out = ball(0.12, core, (0, 0, -0.02), 30) + ball(0.2, glass("fff6e4"), (0, 0, -0.02), 40)
+    out += around(tube([(0.05, 0, 0.215), (0.16, 0, 0.13), (0.222, 0, -0.03), (0.16, 0, -0.19), (0.05, 0, -0.27)], [(0.0135, 0.02)], m, 10, steps=30, side=(0, 1, 0), power=3), 4, 45)
+    out += ring(-0.17, 0.165, m, 0.03, 0.014)
+    out += lathe([(0.001, -0.31), (0.04, -0.3), (0.075, -0.27), (0.08, -0.245), (0.03, -0.235)], m, 28, sharp=50)
+    out += lathe([(0.03, 0.17), (0.085, 0.18), (0.09, 0.21), (0.05, 0.245), (0.03, 0.28), (0.001, 0.285)], m, 28, sharp=50)
+    out += tube([(math.cos(a) * 0.055, 0, 0.335 + math.sin(a) * 0.055) for a in np.linspace(0, TAU, 26, endpoint=False)], [0.012], m, 8, closed=True, smooth=False)
+    return out
+
+
+def hearthstone(_=0):
+    """The keystone of a hearth, black with soot, its carved fire still warm."""
+    shape = outline([(-0.17, -0.25), (0.17, -0.25)], [(0.17, -0.25), (0.29, 0.21)], [(0.29, 0.21), (0.15, 0.265), (0, 0.28), (-0.15, 0.265), (-0.29, 0.21)], [(-0.29, 0.21), (-0.17, -0.25)])
+    rock = mat("stone", "4a4240", shade="100c0e", light="a8988c")
+    out = slab(shape, 0.24, rock, 5, 0.016)
+    hot = mat("gem", "ffb45a", light="fff0b8", glow="ff7a1c", power=1.7)
+    arch = [(math.cos(a) * 0.62, 0.05 + math.sin(a) * 0.62) for a in np.linspace(math.pi, 0, 13)]
+    flame = curve([(0, -0.6), (-0.27, -0.42), (-0.24, -0.12), (-0.06, 0.08), (0.03, 0.4), (0.1, 0.1), (0.27, -0.14), (0.25, -0.44)], 26, True)
+    out += glyph([[(-0.62, -0.72), *arch, (0.62, -0.72)], [(-0.76, -0.75), (0.76, -0.75)], [*flame, flame[0]]], 0.2, hot, -0.128, 0.0125)
+    return out
+
+
 # Places
 def bank(_=0):
     wall, roof = mat("stone", "b8aa92", light="f4e8cc"), mat("stone", "4a6a70", light="a8ccc8")
@@ -902,4 +998,5 @@ SINGLES = dict(
     ore=ore, coal=coal, crystal=crystal, flax=flax, hide=pelt, grain=grain, herb=herb, pearl=pearl, scale=scale, heart=heart, junk=junk,
     bread=bread, water=water, salve=vial(("c01c34", "ff8a80")), dew=vial(("2a50d0", "a0d0ff")), bottle=bottle_,
     bank=bank, castle=castle, anvil=anvil, stall=stall, portal=portal, bag=sack,
+    ash=ash, filings=filings, thread=thread, glass=glass_drop, light=light_, hearthstone=hearthstone,
 )  # fmt: skip

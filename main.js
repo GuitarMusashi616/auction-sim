@@ -835,7 +835,9 @@ function escape() {
   const n = count(s, 'hearthstone'),
     left = Math.ceil(hearthLeft(s, Date.now()) / 60000)
   const sure = asking === 'retreat'
-  const label = left ? 'ready in ' + left + ' min' : n || 'no hearthstone'
+  const label = left
+    ? 'ready in ' + left + ' min'
+    : (n || 'no') + ' hearthstone' + (n > 1 ? 's' : '')
   return (
     btn(
       'retreat',
