@@ -10,6 +10,7 @@ The static app uses browser ES modules. The [player guide](README.md) describes 
 - `dungeons.js` holds the tables for dungeons, enemies, waves and mercenary tiers. Balance changes belong here.
 - `party.js` covers offers, hiring, rerolls, equipment rules and member stats. `supplies.js` covers the belt, meals and potions, and `loot.js` the drops.
 - `combat.js` plays a run round by round, from entering to victory or defeat.
+- `touch.js` holds what fingers use: the item sheet, holding, and the back button of a phone. [MOBILE.md](MOBILE.md) has the decisions.
 - `giving.js` keeps track of the potion that waits for someone to drink it.
 - `spells.js` and `talents.js` hold the tables of the classes. `mastery.js` covers class levels, learning and loadouts, `casting.js` spells in fights, `charms.js` how they look and `school.js` their panels.
 - `sounds.js` says what is heard when, and `audio.js` plays it.

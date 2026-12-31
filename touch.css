@@ -94,7 +94,7 @@ html[data-input='touch'] #toast {
 }
 @keyframes rise {
   from {
-    transform: translateY(40px);
+    transform: translateY(12px);
     opacity: 0;
   }
 }
