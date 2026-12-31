@@ -32,34 +32,6 @@ addEventListener(
   { capture: true, passive: true },
 )
 
-// Brings an element up to date without replacing the field someone is typing in, which
-// would close the keyboard and move the cursor.
-export function mend(el, html) {
-  const fresh = el.cloneNode(false)
-  fresh.innerHTML = html
-  blend(el, fresh)
-}
-function blend(old, fresh) {
-  // Rows of lots that are gone leave first, so that the others keep their place.
-  for (const child of [...old.children]) {
-    const field = child.matches('input') ? child : child.querySelector('input[id]')
-    if (field?.id && !fresh.querySelector('#' + field.id)) child.remove()
-  }
-  const list = [...fresh.childNodes]
-  list.forEach((next, i) => {
-    const now = old.childNodes[i]
-    if (!now) return old.append(next)
-    if (now.nodeName !== next.nodeName || now.id !== next.id) return now.replaceWith(next)
-    if (!next.attributes) return now.nodeValue === next.nodeValue || (now.nodeValue = next.nodeValue)
-    for (const { name } of [...now.attributes]) if (!next.hasAttribute(name)) now.removeAttribute(name)
-    for (const { name, value } of next.attributes)
-      if (now.getAttribute(name) !== value) now.setAttribute(name, value)
-    if (now.matches('input') && now !== document.activeElement) now.value = now.defaultValue
-    blend(now, next)
-  })
-  while (old.childNodes.length > list.length) old.lastChild.remove()
-}
-
 const verbs = {
   buy: 'Buy one',
   dump: 'Sell one',
@@ -221,7 +193,7 @@ export function touch({ state, explain, coins, notify, steps, back }) {
       return `<div class="facts"><div><span class="name">${name}</span><small>${el.querySelector('small').textContent} · ${life} health</small>${mood}${marks}</div></div>`
     }
     const kind = ['mana', 'rage', 'energy'].find((k) => el.querySelector('.meter.' + k))
-    const threat = Math.round(parseFloat(el.querySelector('.threat i').style.width) || 0)
+    const threat = Math.round(100 * parseFloat(el.querySelector('.threat i').style.transform.slice(7)) || 0)
     return `<div class="facts"><canvas class="portrait" width="160" height="160"></canvas><div><span class="name">${name}</span><small>${el.querySelector('.threat small').textContent} · ${life} health${kind ? ` · ${power} ${kind}` : ''}</small><div class="line"><span class="share">${threat}%</span><div><b>Threat</b><small>Enemies attack whoever has the most. At 100% this member is the target.</small></div></div>${marks}</div></div>`
   }
   const notes = {

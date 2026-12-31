@@ -3,7 +3,7 @@
 // people fill the space that header, docks and panels leave free. Ordinary windows do not
 // use any of this.
 import * as T from './assets/engine.js'
-import { clamp, view } from './scene.js'
+import { clamp, pane, view } from './scene.js'
 // On is whether this window needs it, and tall whether people regroup to stand closer.
 // Focal, x and y are in pixels and describe the lens in use.
 export const frame = { on: false, tall: false, focal: 0, x: 0, y: 0 }
@@ -19,8 +19,8 @@ export const refresh = () => (stale = true)
 // The next picture takes its place at once instead of gliding there.
 export const settleNow = () => (stale = jump = true)
 export function reshape() {
-  const aspect = innerWidth / innerHeight
-  frame.on = aspect < 1.2 || innerHeight < 500
+  const aspect = pane.w / pane.h
+  frame.on = aspect < 1.2 || pane.h < 500
   frame.tall = aspect < 0.85
   settleNow()
 }
@@ -46,7 +46,7 @@ function measure() {
       watcher?.observe(el)
     }
     const r = el.getBoundingClientRect()
-    if (r.width && r.height && r.bottom > 0 && r.top < innerHeight)
+    if (r.width && r.height && r.bottom > 0 && r.top < pane.h)
       covers.push([r.left, r.top, r.right, r.bottom])
   }
 }
@@ -74,8 +74,8 @@ function outline(eye, look, cast) {
 }
 // Where the lens may be centered so that nobody is covered or cut off.
 function places(boxes, focal, head) {
-  const w = innerWidth,
-    h = innerHeight,
+  const w = pane.w,
+    h = pane.h,
     edge = 5,
     list = []
   const left = Math.min(...boxes.map((b) => b[0])) * focal,
@@ -107,7 +107,7 @@ function solve({ eye, look, cast, head = 0, close = 1 }) {
   const boxes = outline(eye, look, cast)
   const far = eye.distanceTo(look)
   // Nobody comes closer than about three meters of view.
-  let most = (Math.min(innerWidth, innerHeight * 0.95) * far * close) / 2.9,
+  let most = (Math.min(pane.w, pane.h * 0.95) * far * close) / 2.9,
     least = most * 0.2,
     found = places(boxes, least, head)
   if (!found.length) return
@@ -128,8 +128,8 @@ function solve({ eye, look, cast, head = 0, close = 1 }) {
       list = share === 1 ? found : places(boxes, focal, head)
     const y = list.reduce((sum, p) => sum + p[1], 0) / list.length
     for (const p of list) {
-      const off = Math.abs(p[0] + middle * focal - innerWidth / 2) / innerWidth
-      const score = share - 0.9 * off - (0.4 * Math.abs(p[1] - y)) / innerHeight
+      const off = Math.abs(p[0] + middle * focal - pane.w / 2) / pane.w
+      const score = share - 0.9 * off - (0.4 * Math.abs(p[1] - y)) / pane.h
       if (score > top) {
         top = score
         best = { focal, x: p[0], y: p[1] }
@@ -144,14 +144,14 @@ export function compose(shot, alpha) {
   if (stale) {
     stale = false
     measure()
-    const next = [covers, innerWidth, innerHeight].join()
+    const next = [covers, pane.w, pane.h].join()
     if (jump || shot !== solved || next !== known) {
       known = next
       solved = shot
       // Without any room, such as behind a panel that covers everything, the last view stays.
       const found = solve(shot)
       if (found) Object.assign(goal, found)
-      else if (!goal.focal) Object.assign(goal, { focal: innerWidth * 1.4, x: innerWidth / 2, y: innerHeight / 2 })
+      else if (!goal.focal) Object.assign(goal, { focal: pane.w * 1.4, x: pane.w / 2, y: pane.h / 2 })
     }
   }
   // The page may take a few frames to settle into its new shape.
@@ -173,8 +173,8 @@ const up = new T.Vector3(0, 1, 0)
 // Gives a camera the lens. Free from 0 to 1 brings its center back to the middle of the
 // screen, and longer multiplies the focal length.
 export function lens(camera, { free = 0, longer = 1 } = {}) {
-  const w = innerWidth,
-    h = innerHeight
+  const w = pane.w,
+    h = pane.h
   camera.aspect = w / h
   camera.fov = T.MathUtils.radToDeg(2 * Math.atan(h / 2 / ((frame.focal * longer) / view.orbit.zoom)))
   camera.setViewOffset(w, h, (w / 2 - frame.x) * (1 - free), (h / 2 - frame.y) * (1 - free), w, h)
@@ -183,13 +183,15 @@ export function lens(camera, { free = 0, longer = 1 } = {}) {
 export function under(x, y, half) {
   let edge = 0
   for (const c of covers)
-    if (c[0] < x + half && c[2] > x - half && (c[1] + c[3]) / 2 < Math.max(y, innerHeight * 0.3)) edge = Math.max(edge, c[3])
+    if (c[0] < x + half && c[2] > x - half && (c[1] + c[3]) / 2 < Math.max(y, pane.h * 0.3)) edge = Math.max(edge, c[3])
   return edge
 }
 // Moves nameplates apart that would overlap and keeps them on the screen. Each has the
 // middle of its lower edge at x and y. A finger needs 44 pixels.
 export function spread(plates) {
   const gap = 4
+  // Sideways, the bar with the places stands at the left edge.
+  const west = Math.max(0, ...covers.filter((c) => c[0] < 1 && c[3] - c[1] > pane.h * 0.9 && c[2] < pane.w / 2).map((c) => c[2]))
   for (let round = 0; round < 10; round++) {
     for (let i = 0; i < plates.length; i++)
       for (let k = i + 1; k < plates.length; k++) {
@@ -212,8 +214,8 @@ export function spread(plates) {
       }
     for (const p of plates) {
       if (!p.el) continue
-      p.x = clamp(p.x, p.wide / 2 + 4, innerWidth - p.wide / 2 - 4)
-      p.y = clamp(p.y, under(p.x, p.y, p.wide / 2) + p.tall + 2, innerHeight - 4)
+      p.x = clamp(p.x, west + p.wide / 2 + 4, pane.w - p.wide / 2 - 4)
+      p.y = clamp(p.y, under(p.x, p.y, p.wide / 2) + p.tall + 2, pane.h - 4)
     }
   }
 }

@@ -1,6 +1,7 @@
 // Plays sounds and music. It watches the clicks, the fight on screen and the current
 // place by itself, and sounds.js says what belongs to what. Without audio in the
 // browser nothing here does anything.
+import { handheld } from './device.js'
 import { live } from './playback.js'
 import { view } from './scene.js'
 import { plans } from './crafts.js'
@@ -48,12 +49,24 @@ function wake() {
     ctx = null
   }
 }
-for (const name of ['pointerdown', 'pointerup', 'keydown', 'click'])
+for (const name of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
   addEventListener(name, wake, true)
 function build() {
   const Context = window.AudioContext || window.webkitAudioContext
   if (!Context) return
+  // Phones on silent stay silent, and other apps may go on playing.
+  if (handheld && navigator.audioSession)
+    try {
+      navigator.audioSession.type = 'ambient'
+    } catch {}
   const made = new Context()
+  // Calls and the lock screen interrupt the sound. The next touch wakes it, and what
+  // happened in between is not told afterwards.
+  made.onstatechange = () => {
+    if (made.state === 'running') return
+    before = null
+    crossing = 0
+  }
   // Catches the peaks when many sounds fall together.
   main = made.createDynamicsCompressor()
   main.threshold.value = -8
@@ -78,6 +91,19 @@ document.addEventListener('visibilitychange', () => {
   before = null
   crossing = 0
 })
+// A minute of music takes 23 MB once decoded, which is a lot for a phone. At half the
+// rate it takes half, and small speakers lose little. Loops stay without a gap, unlike
+// those of an audio element.
+const long = /\/(music|ambience)\//
+let coarse
+function decoder(path) {
+  if (!handheld || !long.test(path)) return ctx
+  try {
+    return (coarse ||= new OfflineAudioContext(2, 1, 24000))
+  } catch {
+    return ctx
+  }
+}
 // Files, decoded once. A file that fails is tried again the next time.
 const buffers = new Map()
 function fetched(path) {
@@ -86,7 +112,7 @@ function fetched(path) {
       path,
       fetch(path)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(Error(r.status))))
-        .then((data) => new Promise((yes, no) => ctx.decodeAudioData(data, yes, no)))
+        .then((data) => new Promise((yes, no) => decoder(path).decodeAudioData(data, yes, no)))
         .then((buffer) => (buffers.set(path, buffer), buffer))
         .catch(() => (buffers.delete(path), null)),
     )
@@ -149,7 +175,7 @@ export function sound(name, { wait = 0, rate = 1, gain = 1, side = 0 } = {}) {
 // Two players, one for the music and one for the ambience below it. Both remember
 // where each piece stopped and go on from there.
 const fade = 1
-const kept = 2
+const kept = handheld ? 1 : 2
 function deck(kind, bus, list, level) {
   const places = new Map(),
     order = []

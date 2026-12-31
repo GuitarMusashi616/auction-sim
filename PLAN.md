@@ -3,6 +3,7 @@
 The static app uses browser ES modules. The [player guide](README.md) describes the gameplay loop and save format.
 
 - `main.js` handles navigation, dialogue, render timers, local saves and input.
+- `patch.js` redraws panels by changing only what differs, so focus, scroll position, typed values and clicks survive. `main.js` saves in quiet moments and whenever the page is hidden.
 - `core.js` and `market.js` simulate the wholesale market and supply the seeded random generator.
 - `town.js` manages retail lots, copper balances, daily events, caravan work and merchant counters.
 - `items.js` derives every good from tables: rarity, slots, classes, weapon types, stats, value and ingredients. `forge` adds other versions of a kind, such as plain or found gear.

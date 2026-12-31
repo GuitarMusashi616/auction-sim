@@ -129,6 +129,7 @@ function halls(stage) {
     const joined = join(pieces)
     const add = (mesh) => {
       mesh.matrixAutoUpdate = false
+      mesh.userData.joined = true
       return put(stage, mesh)
     }
     for (let i = 0, k; i < pieces.length; i = k) {

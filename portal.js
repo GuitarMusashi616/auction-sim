@@ -4,7 +4,7 @@ import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { nightfall } from './halls.js'
 import { once, put, stage } from './models.js'
-import { interactive, light, place, updates, view } from './scene.js'
+import { interactive, light, pane, place, updates, view } from './scene.js'
 import { figure } from './figures.js'
 import { frame, orbit } from './framing.js'
 import { live } from './playback.js'
@@ -107,15 +107,38 @@ export function passage(at) {
 // The height of the steps in front of the portal, measured once.
 let steps
 function measure() {
-  const ray = new T.Raycaster(),
-    down = V(0, -1, 0)
+  const at = Array.from({ length: 30 }, (_, i) => 0.8 - i * 0.13),
+    heights = at.map(() => -1)
+  const box = new T.Box3(),
+    way = new T.Box3(V(0, -1, at.at(-1)), V(0, 1.1, at[0])),
+    [a, b, c] = [V(), V(), V()]
   stage.updateMatrixWorld(true)
-  const solid = []
-  stage.traverse((o) => o.isMesh && !o.material.transparent && solid.push(o))
-  return Array.from({ length: 30 }, (_, i) => {
-    ray.set(V(0, 1.1, 0.8 - i * 0.13), down)
-    return ray.intersectObjects(solid, false)[0]?.point.y || 0
+  stage.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.joined || o.userData.airy || o.material.transparent) return
+    const { geometry: g, matrixWorld } = o,
+      { position } = g.attributes
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!box.copy(g.boundingBox).applyMatrix4(matrixWorld).intersectsBox(way)) return
+    const corner = (v, i) => v.fromBufferAttribute(position, g.index ? g.index.getX(i) : i).applyMatrix4(matrixWorld)
+    // One look at each triangle, because every ray would look at all of them.
+    for (let i = 0; i < (g.index ?? position).count; i += 3) {
+      corner(a, i)
+      corner(b, i + 1)
+      corner(c, i + 2)
+      const area = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+      // Rays from above pass the undersides.
+      const under = matrixWorld.determinant() * area > 0
+      if (!area || under || Math.min(a.x, b.x, c.x) > 0 || Math.max(a.x, b.x, c.x) < 0) continue
+      at.forEach((z, k) => {
+        const p = ((c.x - b.x) * (z - c.z) - (b.z - c.z) * c.x) / area,
+          q = ((a.x - c.x) * (z - c.z) - (c.z - a.z) * c.x) / area
+        if (p < 0 || q < 0 || p + q > 1) return
+        const y = p * a.y + q * b.y + (1 - p - q) * c.y
+        if (y <= 1.1) heights[k] = Math.max(heights[k], y)
+      })
+    }
   })
+  return heights.map((y) => (y > -1 ? y : 0))
 }
 function footing() {
   const heights = (steps ??= measure())
@@ -213,7 +236,7 @@ export function portalHall(s) {
     fx.sparks('pull', (now * 0.7) % 1, { n: 60, at: V(middle.x, middle.y, middle.z + 0.2), inward: 1, flat_: 0, reach: 2.6, delay: 0.7, size: 0.016, hot: 0xffffff, cool: 0x9fcbe6, power: 2.4 * near })
     // The camera follows them up the steps and into the light.
     const { yaw = 0, pitch = 0, zoom = 1 } = view.orbit || {},
-      wide = Math.max(1, 1.61 / (innerWidth / innerHeight))
+      wide = Math.max(1, 1.61 / (pane.w / pane.h))
     const far = 6.68 * zoom * wide,
       keep = 1 - near
     const { eye, look } = frame.on

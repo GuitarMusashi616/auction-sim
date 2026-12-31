@@ -9,7 +9,8 @@ import { glow, once, piece, put, stage } from './models.js'
 // a scene is rebuilt. On phones, framing.js needs to know who should be visible: arrange
 // moves people to their places for an upright screen or any other and sets shot to
 // { eye, look, cast, head, roof }. Key is the light that casts shadows and fill the even light
-// that people and other models without baked light receive.
+// that people and other models without baked light receive. Covered is true while a
+// panel hides the whole scene, which then hardly moves.
 export const view = {
   current: null,
   hover: null,
@@ -22,7 +23,11 @@ export const view = {
   look: {},
   key: null,
   fill: null,
+  covered: false,
 }
+// The size of the window. Asking the browser for it can lay out the page again, so
+// world.js notes it down.
+export const pane = { w: globalThis.innerWidth, h: globalThis.innerHeight }
 export const pointer = new T.Vector2()
 export const updates = [],
   targets = [],

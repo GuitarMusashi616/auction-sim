@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 // The scenes only run in a browser, so nothing else here would notice a module
@@ -43,4 +43,24 @@ test('every imported name exists and is used', async () => {
       }
     }
   }
+})
+test('the page asks for every module at once', () => {
+  const found = ['main.js']
+  for (const file of found)
+    for (const [, from] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)(?: [^'"]*? from)? '(\.[^']+)'/gm)) {
+      const path = join(dirname(file), from)
+      if (!found.includes(path)) found.push(path)
+    }
+  const page = readFileSync('index.html', 'utf8')
+  const listed = [...page.matchAll(/"modulepreload" href="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(listed.sort(), found.sort())
+})
+// These start before any module runs, so a name that is gone would go unnoticed.
+test('the first files of the page are those of the auction house', () => {
+  const [, names] = readFileSync('index.html', 'utf8').match(/of '([^']+)'\.split/)
+  const list = names.split(' ')
+  for (const name of list)
+    assert.ok(existsSync(`assets/${name}.glb`) || existsSync(`assets/${name}.bin`), name)
+  const [, needed] = readFileSync('halls.js', 'utf8').match(/^  auction: \['(halls_[^\]]+)'\]/m)
+  for (const name of needed.split("', '")) assert.ok(list.includes(name), name)
 })
