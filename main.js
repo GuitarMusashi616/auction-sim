@@ -1072,8 +1072,8 @@ function heading() {
       '</h1></div></div>' +
       wallet() +
       btn('book', emblem('spellbook') + '<span>Spells</span>', pupil, false, 'bag book') +
-      btn('guide', 'Menu') +
-      btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag'),
+      btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag') +
+      btn('guide', 'Menu'),
   )
   $('.bag:not(.book)').setAttribute('aria-label', 'Backpack')
   $('.book').setAttribute('aria-label', 'Spell book')
