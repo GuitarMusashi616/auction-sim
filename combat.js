@@ -24,8 +24,8 @@ import {
   weakness,
 } from './casting.js'
 import { lesson, practice, taught } from './mastery.js'
-import { effectsOf, strength } from './spells.js'
-import { talentBonus } from './talents.js'
+import { amountOf, effectsOf } from './spells.js'
+import { pointsIn, raised, talentBonus } from './talents.js'
 
 // Class skills. Guard and toxin always work and the others cost mana. Taunt is
 // the number of rounds between two taunts, and basic scales the attacks of a
@@ -259,8 +259,10 @@ function hit(s, m, own, strike, { x, crit = 0, pure = false, times = 1 }) {
   if (times > 1) strike.parts = parts
   f.damage += strike.n
   f.crit ||= strike.crit
-  const poison = (skill(m).poison || 0) * (1 + talentBonus(m, 'skill') / 100)
-  const toxin = (own.poison + own.attack * poison) * venom
+  let poison = own.attack * (skill(m).poison || 0)
+  if (poison)
+    poison += Math.max((poison * talentBonus(m, 'skill')) / 100, pointsIn(m, 'skill'))
+  const toxin = (own.poison + poison) * venom
   f.venom += toxin
   strike.threat = menace(m, strike.n + toxin / (1 - linger))
   drain(s, m, own, strike)
@@ -274,7 +276,7 @@ function conjure(s, m, kit, id) {
   const strike = { by: team(s).indexOf(m), kind: 'strike', n: 0, cast: true, cost, threat: threat(m), spell: id }
   s.fight.events.push(strike)
   const e = effectsOf(id, m.ranks[id]).find((e) => e.do === 'hit')
-  hit(s, m, own, strike, e ? { ...e, x: strength(m, id, e) } : { x: basic })
+  hit(s, m, own, strike, e ? { ...e, x: amountOf(m, id, e, own.attack) / own.attack } : { x: basic })
   apply(s, m, kit, id, strike)
   settle(m, strike)
 }
@@ -306,7 +308,11 @@ function act(s, m, kit) {
   const strike = { by, kind: 'strike', n: 0, cast, cost, threat: threat(m) }
   f.events.push(strike)
   if (cast && amount) {
-    let n = Math.round(own.attack * amount * more)
+    let n = raised(
+      own.attack * amount,
+      talentBonus(m, 'skill'),
+      pointsIn(m, 'skill'),
+    )
     const heals = trick === skills.heal,
       ally = heals ? weakest : ward
     if (heals) {

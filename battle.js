@@ -246,7 +246,8 @@ function float(list, unit) {
     // Names are wider than numbers.
     const edge = n.style === 'spend' ? 62 : 40
     // Out fast, hang, then drift away.
-    const rise = 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
+    // Names stay above the numbers over the same head.
+    const rise = (n.style === 'spend' ? 26 : 0) + 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
     const swell = calm() ? 1 : 1 + 0.75 * (1 - seg(age, 0, 0.13)) ** 2
     n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, edge, w - edge).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
     n.el.style.opacity = Math.min(1, age * 14) * (1 - seg(age, 0.78, 1.15))

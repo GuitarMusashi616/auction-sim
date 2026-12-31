@@ -72,8 +72,8 @@ test('spells and talents are a clear but bounded advantage', () => {
     const label = dungeons[d].name + ': ' + gains[d]
     assert.ok(high > 0.03 && high < 0.24, label)
     // Closer fights feel the difference more.
-    assert.ok(middle > 0.03 && middle < 0.34, label)
-    assert.ok(low > -0.01 && low < 0.36, label)
+    assert.ok(middle > 0.03 && middle < 0.33, label)
+    assert.ok(low > -0.01 && low < 0.35, label)
     // Even a learned party loses now and then.
     assert.ok(learned[d][0].rate < 0.95, label)
   }

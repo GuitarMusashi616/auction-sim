@@ -10,7 +10,7 @@ import {
 } from './items.js'
 import { dungeons, duties, level, tiers } from './dungeons.js'
 import { welcome } from './mastery.js'
-import { talentBonus } from './talents.js'
+import { pointsIn, raised, talentBonus } from './talents.js'
 
 // Mercenaries stay with the dungeon they were hired for, so every dungeon keeps
 // its own party and offers. A contract ends with the run.
@@ -141,9 +141,10 @@ export function stats(m) {
   const mastery = 1 + m.lv / 20
   for (const k of ['attack', 'health']) total[k] *= mastery
   for (const k of ['attack', 'health', 'armor']) total[k] *= role[k]
-  for (const k of ['attack', 'health', 'armor', 'mana'])
-    total[k] *= 1 + talentBonus(m, k) / 100
   for (const k of ['crit', 'dodge']) total[k] += talentBonus(m, k)
-  for (const k of statNames) total[k] = Math.round(total[k])
+  for (const k of statNames)
+    total[k] = ['attack', 'health', 'armor', 'mana'].includes(k)
+      ? raised(total[k], talentBonus(m, k), pointsIn(m, k))
+      : Math.round(total[k])
   return total
 }
