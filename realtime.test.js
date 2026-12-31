@@ -25,19 +25,22 @@ test('every item has its own illustration', () => {
   assert.equal(new Set(images).size, all.length)
   assert.throws(() => picture('nothing'))
 })
-test('depleted material, gear and rare lots take 10, 15 and 30 minutes to fully recover', () => {
+test('depleted material, gear, rare lots and hearthstones take 10, 15, 30 and 120 minutes to recover', () => {
   const s = start(0)
   s.gold = 1e7
   for (const [id, minutes] of [
     ['grain', 10],
     ['rifle_1', 15],
     ['crystal', 30],
+    ['hearthstone', 120],
   ]) {
     const lots = () => s.lots.filter((l) => l.id === id)
     const cap = capacity(s, id)
     for (const l of lots()) purchase(s, l.key, 0, true)
     assert.equal(lots().length, 0)
     const end = s.updated + minutes * 60000
+    // One look settles at most half an hour.
+    while (s.updated + 6e5 < end) syncMarket(s, s.updated + 6e5)
     syncMarket(s, end - 1)
     assert.equal(lots().length, cap - 1)
     syncMarket(s, end)
