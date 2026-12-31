@@ -278,6 +278,7 @@ export function touch({ state, explain, coins, notify, steps, back }) {
 
   // Holding. The timer only starts here, so lists still scroll under the finger.
   let press = null,
+    held = null,
     swallow = false
   const drop = () => {
     clearTimeout(press?.timer)
@@ -287,24 +288,41 @@ export function touch({ state, explain, coins, notify, steps, back }) {
     'pointerdown',
     (e) => {
       swallow = false
+      held = null
       drop()
       if (e.pointerType === 'mouse' || !e.isPrimary) return
       const key = aim(e.target)
       if (!key) return
-      const timer = setTimeout(() => {
-        press = null
+      const ripe = () => {
+        drop()
+        held = { at: e.timeStamp, fresh: !shown }
         swallow = true
         navigator.vibrate?.(12)
         learned()
         open(key)
-      }, 350)
-      press = { x: e.clientX, y: e.clientY, timer }
+      }
+      const { clientX: x, clientY: y, timeStamp: at } = e
+      press = { x, y, at, ripe, timer: setTimeout(ripe, 350) }
     },
     true,
   )
   addEventListener(
     'pointermove',
     (e) => press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10 && drop(),
+    true,
+  )
+  // On a slow frame the timer and the finger leaving can arrive in the wrong order, so
+  // the time of the events has the last word.
+  addEventListener(
+    'pointerup',
+    (e) => {
+      if (press && e.timeStamp - press.at >= 350) press.ripe()
+      else if (held?.fresh && e.timeStamp - held.at < 330) {
+        swallow = false
+        close()
+      }
+      held = null
+    },
     true,
   )
   for (const name of ['pointerup', 'pointercancel', 'blur']) addEventListener(name, drop, true)

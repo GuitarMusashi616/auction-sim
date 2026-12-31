@@ -11,6 +11,11 @@ html[data-input='touch'] body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+/* Nameplates that the camera moves off the screen would make phones widen the page, and
+   then nothing is where a finger lands. */
+html[data-input='touch'] main {
+  overflow: clip;
+}
 html[data-input='touch'] :is(button, .window, aside, .sheet) {
   touch-action: manipulation;
 }
@@ -133,9 +138,15 @@ html[data-input='touch'] #toast {
   flex: 1;
   min-width: 0;
 }
+/* Keeps the words clear of the close button. */
+.facts > :last-child::before {
+  content: '';
+  float: right;
+  width: 44px;
+  height: 34px;
+}
 .sheet .name {
   display: block;
-  margin-right: 44px;
   font: 20px/1.2 Georgia, serif;
 }
 .facts:not([class*=' r']) .name {
