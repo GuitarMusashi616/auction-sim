@@ -28,7 +28,7 @@ function play(seed, d, seen) {
     cleared: d,
     fight: null,
     parties: dungeons.map(() => []),
-    offers: [],
+    offers: dungeons.map(() => []),
     rerolls: dungeons.map(() => 0),
     manual: seed % 5 === 0,
   }
@@ -109,8 +109,7 @@ if (process.env.RECORD)
     '{\n' + [...dungeons.keys()].map((d) => `"${d}": [\n${trace(d).map((r) => JSON.stringify(r)).join(',\n')}\n]`).join(',\n') + '\n}\n',
   )
 
-// The fixture was written by the code from before rounds were recorded.
-test('seeded runs in every dungeon match the rules from before playback', () => {
+test('seeded runs in every dungeon match the recorded results', () => {
   const expected = JSON.parse(readFileSync(file))
   for (const d of dungeons.keys()) assert.deepEqual(trace(d), expected[d])
 })
@@ -150,11 +149,25 @@ test('the recorded events add up to everything a round changed', () => {
           const drunk = sum(of('mana').filter((e) => e.i === i))
           const spent = sum(of('strike').filter((e) => e.by === i), 'cost')
           assert.equal(Math.min(mana, old.mana + drunk) - spent, m.mana)
+          const told = f.events.findLast(
+            (e) => e.threat != null && (e.by ?? e.i) === i,
+          )
+          assert.equal(told?.threat ?? old.threat, m.threat)
         }
+        // The enemy strikes whoever it was seen to threaten, unless a warrior
+        // taunts it or that member falls.
+        let { focus } = before.fight
+        for (const e of f.events) {
+          if (['taunt', 'focus'].includes(e.kind)) focus = e.i
+          if (['hit', 'crit', 'dodge'].includes(e.kind) && !e.sweep)
+            assert.equal(e.i, focus)
+        }
+        assert.equal(focus, f.focus)
       })
   assert.deepEqual([...kinds].sort(), [
     'crit',
     'dodge',
+    'focus',
     'heal',
     'health',
     'hit',
@@ -162,6 +175,7 @@ test('the recorded events add up to everything a round changed', () => {
     'poison',
     'shield',
     'strike',
+    'taunt',
     'venom',
   ])
 })
@@ -184,8 +198,9 @@ test('playback ends exactly where the rules did and shows every event once', () 
         assert.equal(told.length, show.cues.length)
         assert.equal(show.fight.hp, f.hp)
         if (f.hp) assert.equal(show.fight.poison, f.poison)
+        assert.equal(show.fight.focus, f.focus)
         for (const [i, m] of party.entries())
-          for (const key of ['hp', 'mana', 'shield', 'poison'])
+          for (const key of ['hp', 'mana', 'shield', 'poison', 'threat'])
             assert.equal(show.party[i][key], m[key], key)
         // One turn after another, and every blow inside its own.
         for (const [i, b] of show.beats.entries()) {

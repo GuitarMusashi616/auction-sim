@@ -1,10 +1,10 @@
 // Seeded dungeon runs for balance.test.js. The game itself does not load this.
 import { add, rand } from './core.js'
 import { classes, formulas, goods, hosts, proficient } from './items.js'
-import { dungeons, level } from './dungeons.js'
+import { duties, dungeons, level } from './dungeons.js'
 import { equip, stats, team } from './party.js'
-import { beltSize, drink, eat, pack } from './supplies.js'
-import { enter, march, step } from './combat.js'
+import { beltSize, drink, eat, pack, sip, thirsty } from './supplies.js'
+import { enter, manaCost, march, step } from './combat.js'
 
 const pick = (s, list) => list[Math.floor(rand(s) * list.length)]
 // The order in which a kit fills its slots.
@@ -67,15 +67,34 @@ const blank = (seed, dungeon) => ({
   cleared: dungeon,
   fight: null,
   parties: dungeons.map(() => []),
-  offers: [],
+  offers: dungeons.map(() => []),
   rerolls: dungeons.map(() => 0),
 })
-// Plays one run. Each member has a tier and a type. Without kit they fight bare.
-export function run(seed, d, tier, { kit, belt = true, types, slots } = {}) {
+// A player who hands out potions in time, first to whoever is under attack.
+function help(s) {
+  const party = team(s)
+  const low = (m) => m.hp / stats(m).health
+  const list = party
+    .filter((m) => thirsty(m, 'health') && low(m) < (m === party[s.fight.focus] ? 0.6 : 0.45))
+    .sort((a, b) => low(a) - low(b))
+  for (const m of list) sip(s, m, 'health')
+  for (const m of party)
+    if (stats(m).mana && m.mana < manaCost(m) && thirsty(m, 'mana'))
+      sip(s, m, 'mana')
+}
+// Plays one run. Each member has a tier and a type, by default a random class for
+// each of the roles. Without kit they fight bare. Hand turns automatic potions off.
+export function run(
+  seed,
+  d,
+  tier,
+  { kit, belt = true, types, slots, roles = Object.keys(duties), hand } = {},
+) {
   const s = blank(seed, d)
-  types ??= Array.from({ length: 3 }, () =>
-    Math.floor(rand(s) * classes.length),
-  )
+  s.manual = !!hand
+  const able = (role) =>
+    [...classes.keys()].filter((type) => classes[type].duty === role)
+  types ??= roles.map((role) => pick(s, able(role)))
   s.parties[d] = types.map((type) => ({
     type,
     tier,
@@ -116,6 +135,7 @@ export function run(seed, d, tier, { kit, belt = true, types, slots } = {}) {
       march(s)
     }
     rounds[f.wave] = f.round + 1
+    if (hand) help(s)
     step(s)
   }
   return { ...s.report, types, used, rounds, s }

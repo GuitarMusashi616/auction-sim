@@ -1,20 +1,23 @@
 import { rand, add, count, log } from './core.js'
 import { classes, goods, weapons } from './items.js'
-import { dungeons, foeFor, foes, grit, waves } from './dungeons.js'
-import { stats, team } from './party.js'
-import { sip } from './supplies.js'
+import { dungeons, duties, foeFor, foes, grit, waves } from './dungeons.js'
+import { duty, missing, post, stats, team } from './party.js'
+import { cooldown, sip } from './supplies.js'
 import { spoils } from './loot.js'
 
-// Class skills. Guard and toxin always work and the others cost mana. Threat
-// draws attacks, and basic scales the attacks of a caster without a spell.
+// Class skills. Guard and toxin always work and the others cost mana. Taunt is
+// the number of rounds between two taunts, and basic scales the attacks of a
+// caster without a spell.
 const skills = {
-  guard: { threat: 3, armor: 0.2 },
-  heal: { basic: 0.6, amount: 0.33 },
-  aim: { basic: 0.8, power: 1.5, crit: 30 },
-  shield: { basic: 0.8, power: 1, threat: 1.5, amount: 0.8 },
-  burst: { basic: 0.6, power: 1.6 },
-  toxin: { poison: 0.23 },
+  guard: { taunt: 4, armor: 0.1 },
+  heal: { basic: 0.6, amount: 1.5 },
+  aim: { basic: 0.85, power: 1.6, crit: 45 },
+  shield: { basic: 0.8, power: 1, amount: 1.6 },
+  burst: { basic: 0.6, power: 1.7 },
+  toxin: { poison: 0.12 },
 }
+// Healing and shields cause less threat than damage.
+const help = 0.2
 const skill = (m) => skills[classes[m.type].skill]
 export const manaCost = (m) => 3 + Math.round(m.lv * 0.35)
 const alive = (s) => team(s).filter((m) => m.hp > 0)
@@ -22,13 +25,19 @@ const alive = (s) => team(s).filter((m) => m.hp > 0)
 const linger = 0.4
 // Enemies grow stronger every round after this one, so no fight can drag on.
 const patience = 10
+// How far a member must exceed the threat of the one under attack to take over.
+const margin = 1.2
+// Rounds between two automatic potions, for the whole party together.
+const lull = 5
 
 export function enter(s) {
   const party = team(s)
   if (!party.length || s.fight) return
+  // Tanks walk in front.
+  party.sort((a, b) => (duty(b) === 'tank') - (duty(a) === 'tank'))
   for (const m of party) {
     const { health, mana } = stats(m)
-    Object.assign(m, { hp: health, mana, shield: 0, poison: 0, drunk: [] })
+    Object.assign(m, { hp: health, mana, shield: 0, poison: 0, wait: 0 })
   }
   s.fight = { turn: 0, gold: 0, loot: [], cheer: 0 }
   spawn(s, 0)
@@ -38,9 +47,8 @@ function spawn(s, wave) {
   const kind = foeFor(s.dungeon, wave)
   // No two enemies of a kind are equally strong.
   const vigor = 1 + dungeons[s.dungeon].swing * (rand(s) * 2 - 1)
-  const opening = wave === 0 ? (dungeons[s.dungeon].openingHealth ?? 1) : 1
   const hp = Math.round(
-    opening * health * foes[kind].health * waves[wave].health * vigor,
+    health * foes[kind].health * waves[wave].health * vigor,
   )
   Object.assign(s.fight, {
     wave,
@@ -55,8 +63,11 @@ function spawn(s, wave) {
     damage: 0,
     crit: false,
     target: null,
+    auto: 0,
     events: [],
   })
+  for (const m of team(s)) Object.assign(m, { threat: 0, taunt: 0 })
+  s.fight.focus = front(s)
 }
 // Leaves the camp for the next wave.
 export function march(s) {
@@ -64,7 +75,8 @@ export function march(s) {
 }
 function rest(s) {
   Object.assign(s.fight, { camp: true, cheer: 0, fed: false, events: [] })
-  for (const m of team(s)) Object.assign(m, { shield: 0, poison: 0, drunk: [] })
+  for (const m of team(s))
+    Object.assign(m, { shield: 0, poison: 0, wait: 0, threat: 0 })
 }
 // Every kill pays. Equipment and supplies only come home after a victory or a
 // retreat.
@@ -97,6 +109,8 @@ function conclude(s, won, fled = false) {
   s.belt = []
   s.parties[s.dungeon] = []
   s.fight = null
+  // The next party finds every role on offer again.
+  if (missing(s.offers[s.dungeon]).length) post(s, s.dungeon)
   const end = won ? ' cleared' : fled ? ' · Retreated' : ' · Party lost'
   log(s, dungeons[s.dungeon].name + end)
 }
@@ -114,7 +128,9 @@ export function retreat(s, now) {
 // Every round leaves a list of events in the order they happened, which the scene
 // plays back. By is the member who acts and i the member it happens to:
 //   health, mana  i drinks a potion worth n
-//   strike        by attacks for n, with miss, crit, cast and the mana it cost
+//   taunt         i forces the enemy to turn around
+//   strike        by attacks for n, with miss, crit, cast, the mana it cost and the
+//                 threat by has afterward
 //   heal, shield  by casts n on i
 //   venom         poison takes n from the enemy and left remains
 //   hit, crit     the enemy takes n from i, of which a shield absorbs some, and
@@ -122,6 +138,59 @@ export function retreat(s, now) {
 //                 one that reaches everybody
 //   dodge         i avoids a blow
 //   poison        poison takes n from i and left remains
+//   focus         the enemy will attack i next
+const threat = (m) => m.threat || 0
+const menace = (m, n) =>
+  (m.threat = Math.round(threat(m) + n * duties[duty(m)].threat))
+// A tank leads the party into a wave, or else the toughest member.
+function front(s) {
+  const party = team(s)
+  const tough = (m) => (duty(m) === 'tank' ? 1e9 : 0) + stats(m).health
+  return party.indexOf(alive(s).reduce((a, b) => (tough(b) > tough(a) ? b : a)))
+}
+// How close a member is to being attacked, from 0 to 1.
+export function pull(party, focus, i) {
+  if (i === focus) return 1
+  const limit = threat(party[focus] || {}) * margin
+  return threat(party[i]) && Math.min(1, threat(party[i]) / (limit || 1))
+}
+// The enemy stays with one member until another exceeds the margin.
+function look(s) {
+  const f = s.fight,
+    party = team(s)
+  const top = alive(s).reduce((a, b) => (threat(b) > threat(a) ? b : a))
+  const held = party[f.focus]
+  if (held?.hp > 0 && threat(top) <= threat(held) * margin) return
+  f.focus = party.indexOf(top)
+  f.events.push({ i: f.focus, kind: 'focus' })
+}
+// A taunt matches the highest threat and turns the enemy at once.
+function taunt(s, m) {
+  const f = s.fight
+  if (!skill(m).taunt || m.taunt || duty(team(s)[f.focus]) === 'tank') return
+  m.taunt = skill(m).taunt
+  m.threat = Math.max(...alive(s).map(threat))
+  f.focus = team(s).indexOf(m)
+  f.events.push({ i: f.focus, kind: 'taunt', threat: m.threat })
+}
+// Without a hand to help, one member drinks at a time, the neediest first.
+function quench(s, kit) {
+  const f = s.fight
+  if (s.manual || f.auto) return
+  const share = (m) => m.hp / kit.get(m).health
+  const hurt = alive(s)
+    .filter((m) => share(m) < 0.35)
+    .sort((a, b) => share(a) - share(b))
+  const spent = alive(s).filter((m) => kit.get(m).mana && m.mana < manaCost(m))
+  for (const [slot, list] of Object.entries({ health: hurt, mana: spent }))
+    for (const m of list) {
+      const drunk = sip(s, m, slot)
+      if (!drunk) continue
+      f.auto = lull
+      f.events.push({ i: team(s).indexOf(m), kind: slot, n: drunk.power })
+      return
+    }
+}
 // One member's turn. Spells need mana. Heals and shields wait until they help.
 function act(s, m, kit) {
   const f = s.fight,
@@ -132,26 +201,32 @@ function act(s, m, kit) {
   const { armor = 0, dodge = 0 } = foes[f.foe]
   const share = (ally) => ally.hp / kit.get(ally).health
   const weakest = alive(s).sort((a, b) => share(a) - share(b))[0]
+  // A shield goes to whoever is about to be attacked, then to the weakest.
+  const ward = [team(s)[f.focus], weakest].find((m) => m.hp > 0 && !m.shield)
   const useful =
     trick === skills.heal
       ? share(weakest) < 0.75
       : trick === skills.shield
-        ? !weakest.shield
+        ? !!ward
         : own.mana > 0
   const cast = useful && m.mana >= manaCost(m)
   const by = team(s).indexOf(m),
     cost = cast ? manaCost(m) : 0
   m.mana -= cost
-  const strike = { by, kind: 'strike', n: 0, cast, cost }
+  taunt(s, m)
+  const strike = { by, kind: 'strike', n: 0, cast, cost, threat: threat(m) }
   f.events.push(strike)
   if (cast && amount) {
     let n = Math.round(own.attack * amount)
-    if (trick === skills.heal) {
-      n = Math.min(n, kit.get(weakest).health - weakest.hp)
-      weakest.hp += n
-    } else weakest.shield = n
+    const heals = trick === skills.heal,
+      ally = heals ? weakest : ward
+    if (heals) {
+      n = Math.min(n, kit.get(ally).health - ally.hp)
+      ally.hp += n
+    } else ally.shield = n
+    strike.threat = menace(m, n * help)
     f.events.push({
-      i: team(s).indexOf(weakest),
+      i: team(s).indexOf(ally),
       kind: classes[m.type].skill,
       n,
       by,
@@ -170,7 +245,9 @@ function act(s, m, kit) {
   strike.crit = lucky
   f.damage += strike.n
   f.crit ||= lucky
-  f.venom += (own.poison + own.attack * poison) * venom
+  const toxin = (own.poison + own.attack * poison) * venom
+  f.venom += toxin
+  strike.threat = menace(m, strike.n + toxin / (1 - linger))
 }
 function wound(s, m, raw, own, manner) {
   const f = s.fight,
@@ -192,12 +269,6 @@ function wound(s, m, raw, own, manner) {
   const kind = lucky ? 'crit' : 'hit'
   f.events.push({ i, kind, n, absorbed, venom: left, ...manner })
 }
-// A threatening member is hit more often.
-function aim(s, targets) {
-  const threat = (m) => skill(m).threat || 1
-  let roll = rand(s) * targets.reduce((n, m) => n + threat(m), 0)
-  return targets.find((m) => (roll -= threat(m)) < 0) || targets[0]
-}
 // One round. The party acts first, then the enemy strikes back.
 export function step(s) {
   const f = s.fight
@@ -214,21 +285,10 @@ export function step(s) {
   })
   const kit = new Map(team(s).map((m) => [m, stats(m)]))
   for (const own of kit.values()) own.attack *= 1 + f.cheer / 100
-  for (const m of alive(s)) {
-    const { health, mana } = kit.get(m)
-    const drinks = s.manual
-      ? []
-      : [
-          m.hp < health * 0.4 && 'health',
-          mana && m.mana < manaCost(m) && 'mana',
-        ]
-    for (const slot of drinks) {
-      const drunk = slot && sip(s, m, slot)
-      if (drunk)
-        f.events.push({ i: team(s).indexOf(m), kind: slot, n: drunk.power })
-    }
-    act(s, m, kit)
-  }
+  // Older saves have no threat in a fight that already began.
+  f.focus ??= front(s)
+  quench(s, kit)
+  for (const m of alive(s)) act(s, m, kit)
   f.damage += f.poison
   const left = Math.round(f.poison * linger + f.venom)
   if (f.poison || left) f.events.push({ kind: 'venom', n: f.poison, left })
@@ -249,10 +309,10 @@ export function step(s) {
   for (let n = 0; n < strikes; n++) {
     const targets = alive(s)
     if (!targets.length) break
-    const target = aim(s, targets)
-    f.target ??= team(s).indexOf(target)
+    if (!(team(s)[f.focus].hp > 0)) look(s)
+    f.target ??= f.focus
     const wide = !!sweep && f.round % sweep === 0
-    for (const m of wide ? targets : [target])
+    for (const m of wide ? targets : [team(s)[f.focus]])
       wound(s, m, raw, kit.get(m), { blow: n, sweep: wide })
   }
   for (const m of alive(s))
@@ -262,5 +322,11 @@ export function step(s) {
       m.poison = Math.round(n * linger)
       f.events.push({ i: team(s).indexOf(m), kind: 'poison', n, left: m.poison })
     }
-  if (!alive(s).length) conclude(s, false)
+  f.auto = Math.max(0, (f.auto || 0) - 1)
+  for (const m of team(s)) {
+    m.wait = Math.max(0, cooldown(m) - 1)
+    m.taunt = Math.max(0, (m.taunt || 0) - 1)
+  }
+  if (alive(s).length) look(s)
+  else conclude(s, false)
 }

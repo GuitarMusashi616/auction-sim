@@ -175,6 +175,7 @@ const words = {
   health: (e) => ['heal', '+' + e.n],
   mana: (e) => ['mana', '+' + e.n],
   shield: (e) => ['shield', e.n],
+  taunt: () => ['taunt', 'Taunt'],
 }
 function numbers(show) {
   const list = []

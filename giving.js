@@ -2,7 +2,7 @@
 // Pick is { id, i }, the potion and its place on the belt.
 import { goods } from './items.js'
 import { stats } from './party.js'
-import { thirsty } from './supplies.js'
+import { cooldown, thirsty } from './supplies.js'
 // Automatic drinking takes potions off the belt, so the others move up. Returns
 // the pick at its new place, or null when no potion of the kind is left.
 export function follow(s, pick) {
@@ -23,6 +23,8 @@ export function refusal(m, slot, shown = m) {
   const max = stats(m)[slot]
   if (!max) return 'No mana'
   const left = slot === 'mana' ? m.mana : m.hp
-  return left < max ? 'Waiting' : 'Full'
+  if (left >= max) return 'Full'
+  const rounds = cooldown(m)
+  return rounds ? rounds + (rounds > 1 ? ' rounds' : ' round') : 'Waiting'
 }
 export const potion = (id) => ['health', 'mana'].includes(goods[id]?.slot)

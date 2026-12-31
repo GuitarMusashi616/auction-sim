@@ -8,7 +8,7 @@ import {
   slotNames,
   statNames,
 } from './items.js'
-import { dungeons, level, tiers } from './dungeons.js'
+import { dungeons, duties, level, tiers } from './dungeons.js'
 
 // Mercenaries stay with the dungeon they were hired for, so every dungeon keeps
 // its own party and offers. A contract ends with the run.
@@ -24,12 +24,36 @@ function offer(s, d, tier, type) {
     gear: {},
   }
 }
-// Three offers of different classes, from the lowest to the highest tier.
-export function post(s, d) {
-  const pool = classes.map((_, i) => i)
-  s.offers[d] = tiers.map((_, tier) =>
-    offer(s, d, tier, pool.splice(Math.floor(rand(s) * pool.length), 1)[0]),
+export const duty = (m) => classes[m.type].duty
+const pick = (s, list) => list[Math.floor(rand(s) * list.length)]
+const recruit = (s, d, tier, role) =>
+  offer(
+    s,
+    d,
+    tier,
+    pick(s, [...classes.keys()].filter((type) => classes[type].duty === role)),
   )
+// Three offers from the lowest to the highest tier, one for each role.
+export function post(s, d) {
+  const roles = Object.keys(duties)
+  s.offers[d] = tiers.map((_, tier) => {
+    const role = pick(s, roles)
+    roles.splice(roles.indexOf(role), 1)
+    return recruit(s, d, tier, role)
+  })
+}
+// The roles that nobody in a list has.
+export const missing = (list) =>
+  Object.keys(duties).filter((role) => !list.some((m) => duty(m) === role))
+// Whoever takes the place of a hired recruit mostly has a role the party still
+// lacks, and one that nobody else on offer has if possible.
+function wanted(s, i) {
+  const roles = Object.keys(duties)
+  if (rand(s) < 0.25) return roles
+  const others = missing(s.offers[s.dungeon].filter((_, k) => k !== i))
+  const lacking = missing(team(s))
+  const both = lacking.filter((role) => others.includes(role))
+  return [both, lacking, others, roles].find((list) => list.length)
 }
 export function choose(s, d) {
   if (!s.fight && dungeons[d] && d <= s.cleared) s.dungeon = d
@@ -40,12 +64,7 @@ export function hire(s, i) {
   if (s.fight || !m || party.length >= 3 || s.gold < m.cost) return
   s.gold -= m.cost
   party.push(m)
-  s.offers[s.dungeon][i] = offer(
-    s,
-    s.dungeon,
-    i,
-    Math.floor(rand(s) * classes.length),
-  )
+  s.offers[s.dungeon][i] = recruit(s, s.dungeon, i, pick(s, wanted(s, i)))
 }
 // Each reroll costs more. The count resets when the dungeon is cleared.
 const rerolls = [0.1, 0.3, 0.8]
@@ -101,8 +120,9 @@ export function dismiss(s, i) {
     unequip(s, i, slot)
   team(s).splice(i, 1)
 }
-// Everything a member brings to a fight, from level, class and gear.
+// Everything a member brings to a fight, from level, class, role and gear.
 export function stats(m) {
+  const role = duties[duty(m)]
   const total = Object.fromEntries(statNames.map((k) => [k, 0]))
   const base = {
     attack: m.gear.weapon ? 4 + m.lv : 1,
@@ -117,6 +137,7 @@ export function stats(m) {
   // Experienced fighters get more out of the same gear.
   const mastery = 1 + m.lv / 20
   for (const k of ['attack', 'health']) total[k] *= mastery
+  for (const k of ['attack', 'health', 'armor']) total[k] *= role[k]
   for (const k of statNames) total[k] = Math.round(total[k])
   return total
 }

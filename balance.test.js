@@ -16,6 +16,24 @@ const results = dungeons.map(({ rank }, d) => ({
   boosted: sample(runs, d, 0, { kit: kits[rank + 1] }),
   common: sample(runs, d, 2, { kit: plain, belt: false }),
   bare: sample(200, d, 2, {}),
+  hand: sample(runs, d, 2, { kit: kits[rank], hand: true }),
+  // Parties that leave out a role, or have nothing but damage.
+  noTank: sample(runs, d, 2, {
+    kit: kits[rank],
+    roles: ['healer', 'damage', 'damage'],
+  }),
+  noHealer: sample(runs, d, 2, {
+    kit: kits[rank],
+    roles: ['tank', 'damage', 'damage'],
+  }),
+  reckless: sample(runs, d, 2, {
+    kit: kits[rank],
+    roles: ['damage', 'damage', 'damage'],
+  }),
+  twoTanks: sample(runs, d, 2, {
+    kit: kits[rank],
+    roles: ['tank', 'tank', 'healer'],
+  }),
 }))
 const bands = {
   high: [0.65, 0.85],
@@ -24,6 +42,8 @@ const bands = {
   boosted: [0.45, 0.75],
   common: [0, 0.05],
   bare: [0, 0],
+  noTank: [0.08, 0.5],
+  noHealer: [0.4, 0.65],
 }
 test('win rates stay within the balance targets of every dungeon', () => {
   for (const [d, result] of results.entries())
@@ -45,15 +65,33 @@ test('underpowered parties fall at different points', () => {
     )
   }
 })
-test('no class is useless or required', () => {
-  for (const [d, { high }] of results.entries())
-    for (const [type, { name }] of classes.entries()) {
-      const rate = (list) => list.filter((r) => r.won).length / list.length
-      const has = (r) => r.types.includes(type)
-      const label = name + ' in ' + dungeons[d].name
-      assert.ok(rate(high.runs.filter(has)) > 0.5, label)
-      assert.ok(rate(high.runs.filter((r) => !has(r))) > 0.55, label)
+test('every class is worth hiring within its role', () => {
+  for (const [d, { high }] of results.entries()) {
+    const rates = classes.map((_, type) => {
+      const list = high.runs.filter((r) => r.types.includes(type))
+      return list.filter((r) => r.won).length / list.length
+    })
+    for (const [type, { name, duty }] of classes.entries()) {
+      const label = name + ' in ' + dungeons[d].name + ': ' + rates[type]
+      const peers = rates.filter((_, i) => classes[i].duty === duty)
+      assert.ok(rates[type] > 0.58, label)
+      assert.ok(Math.max(...peers) - rates[type] < 0.16, label)
     }
+  }
+})
+test('no other mix of roles beats one of each', () => {
+  for (const [d, r] of results.entries())
+    for (const party of ['noTank', 'noHealer', 'reckless', 'twoTanks'])
+      assert.ok(
+        r[party].rate < r.high.rate - 0.07,
+        `${dungeons[d].name}, ${party}: ${r[party].rate}`,
+      )
+})
+test('handing out potions beats automatic drinking', () => {
+  const mean = (party) =>
+    results.reduce((n, r) => n + r[party].rate, 0) / results.length
+  assert.ok(mean('hand') > mean('high') + 0.02)
+  for (const { hand, high } of results) assert.ok(hand.rate >= high.rate - 0.01)
 })
 test('waves take a few rounds and the boss somewhat longer', () => {
   for (const { high } of results) {

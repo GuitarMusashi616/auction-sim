@@ -52,26 +52,30 @@ export const weapons = {
   wand: { spread: 0.12, ranged: true },
 }
 // Members store an index into this list. Only classes with bonus mana cast, and
-// combat.js defines what each skill does.
+// combat.js defines what each skill does. The table of duties in dungeons.js holds
+// what a duty means for the stats.
 export const classes = [
   {
     name: 'Orc warrior',
+    duty: 'tank',
     skill: 'guard',
-    role: 'Draws attacks',
+    role: 'Taunts enemies',
     armor: ['mail', 'plate'],
     weapons: ['sword', 'axe'],
     bonus: { health: 9 },
   },
   {
     name: 'Troll shaman',
+    duty: 'healer',
     skill: 'heal',
     role: 'Heals allies',
     armor: ['cloth'],
     weapons: ['staff', 'mace'],
-    bonus: { mana: 15 },
+    bonus: { mana: 40 },
   },
   {
     name: 'Elf ranger',
+    duty: 'damage',
     skill: 'aim',
     role: 'Aimed critical shots',
     armor: ['leather'],
@@ -80,6 +84,7 @@ export const classes = [
   },
   {
     name: 'Dwarf paladin',
+    duty: 'tank',
     skill: 'shield',
     role: 'Shields allies',
     armor: ['mail', 'plate'],
@@ -88,6 +93,7 @@ export const classes = [
   },
   {
     name: 'Human mage',
+    duty: 'damage',
     skill: 'burst',
     role: 'Burst spells',
     armor: ['cloth'],
@@ -96,6 +102,7 @@ export const classes = [
   },
   {
     name: 'Gnome rogue',
+    duty: 'damage',
     skill: 'toxin',
     role: 'Dodges and poisons',
     armor: ['leather'],
