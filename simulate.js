@@ -4,6 +4,9 @@ import { classes, formulas, goods, hosts, proficient } from './items.js'
 import { duties, dungeons, level } from './dungeons.js'
 import { equip, stats, team } from './party.js'
 import { beltSize, drink, eat, pack, sip, thirsty } from './supplies.js'
+import { hurdle, novices, practice, spellSlots, spend, totals } from './mastery.js'
+import { gatesOf, spellsOf } from './spells.js'
+import { talentsOf } from './talents.js'
 import { enter, manaCost, march, step } from './combat.js'
 
 const pick = (s, list) => list[Math.floor(rand(s) * list.length)]
@@ -70,6 +73,29 @@ const blank = (seed, dungeon) => ({
   offers: dungeons.map(() => []),
   rerolls: dungeons.map(() => 0),
 })
+// Gives a member what its class has learned by some level. Spells are what to take
+// along in order and talents where the points go first. By default both are random
+// picks of what is open.
+function teach(s, m, { level, spells: wish, talents: tree, force }) {
+  const mixed = (list) => {
+    const rest = [...list]
+    return list.map(() => rest.splice(Math.floor(rand(s) * rest.length), 1)[0])
+  }
+  const known = spellsOf(m.type).filter((id) => gatesOf(id)[0] <= level)
+  m.ranks = Object.fromEntries(
+    known.map((id) => [id, gatesOf(id).filter((gate) => gate <= level).length]),
+  )
+  const chosen = wish?.[m.type] ?? mixed(known)
+  m.spells = chosen.filter((id) => m.ranks[id]).slice(0, spellSlots(m))
+  const book = { gold: Infinity, mastery: novices(), parties: [] }
+  practice(book, [m.type], totals[level])
+  for (let left = tree === null ? 0 : level - 1; left > 0; left--) {
+    const open = talentsOf(m.type).filter((id) => !hurdle(book, id))
+    const first = (tree?.[m.type] || []).find((id) => open.includes(id))
+    spend(book, first ?? pick(s, open))
+  }
+  m.talents = force?.[m.type] ?? book.mastery[m.type].talents
+}
 // A player who hands out potions in time, first to whoever is under attack.
 function help(s) {
   const party = team(s)
@@ -88,7 +114,7 @@ export function run(
   seed,
   d,
   tier,
-  { kit, belt = true, types, slots, roles = Object.keys(duties), hand } = {},
+  { kit, belt = true, types, slots, roles = Object.keys(duties), hand, lore } = {},
 ) {
   const s = blank(seed, d)
   s.manual = !!hand
@@ -101,6 +127,7 @@ export function run(
     lv: level(d, tier),
     gear: {},
   }))
+  if (lore) for (const m of s.parties[d]) teach(s, m, lore)
   const used = []
   for (const [i, type] of types.entries())
     for (const id of kit

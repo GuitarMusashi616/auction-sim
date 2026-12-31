@@ -12,7 +12,7 @@ export const novices = () =>
 
 // Experience from one level to the next, and in total up to a level.
 const step = (level) => 10 * Math.round((20 + 14 * level + 1.6 * level ** 2) / 10)
-const totals = [0, 0]
+export const totals = [0, 0]
 for (let n = 1; n < highest; n++) totals.push(totals[n] + step(n))
 export const classLevel = (s, type) =>
   totals.findLastIndex((n) => (s.mastery?.[type].xp || 0) >= n)
@@ -32,10 +32,24 @@ export const lesson = (d, boss) => worth[d] * (boss ? 2 : 1)
 export function practice(s, types, amount) {
   if (!s.mastery) return
   for (const type of new Set(types)) {
-    const record = s.mastery[type]
-    record.xp = Math.min(totals[highest], record.xp + amount)
+    const record = s.mastery[type],
+      gained = Math.min(amount, totals[highest] - record.xp)
+    if (s.fight && gained) {
+      s.fight.taught ??= {}
+      s.fight.taught[type] ??= { from: classLevel(s, type), xp: 0 }
+      s.fight.taught[type].xp += gained
+    }
+    record.xp += gained
   }
 }
+// What the classes learned during the run, for the report.
+export const taught = (s) =>
+  Object.entries(s.fight.taught).map(([type, { from, xp }]) => ({
+    type: Number(type),
+    xp,
+    from,
+    to: classLevel(s, Number(type)),
+  }))
 
 // What the trainer has to say about a spell: its next rank and why it has to wait.
 export function offerOf(s, id) {
