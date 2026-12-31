@@ -21,17 +21,23 @@ const stock = Object.assign({}, ...counters)
 export const price = (id) => Math.ceil((goods[id].base * retail * 110) / 100)
 export const payout = (id) =>
   Math.floor(goods[id].base * retail * (id === 'junk' ? 0.85 : 0.32))
-export function shop(s, id, buy) {
+export function shop(s, id, buy, qty = 1) {
+  if (!Number.isSafeInteger(qty) || qty < 1) return
   if (buy) {
-    if (!Object.hasOwn(stock, id) || !s.stock[id] || s.gold < price(id)) return
-    s.stock[id]--
-    s.gold -= price(id)
+    if (!Object.hasOwn(stock, id) || !(s.stock[id] >= qty)) return
+    if (s.gold < price(id) * qty) return
+    s.stock[id] -= qty
+    s.gold -= price(id) * qty
   } else {
-    if (!count(s, id)) return
-    s.gold += payout(id)
+    if (count(s, id) < qty) return
+    s.gold += payout(id) * qty
   }
-  add(s, id, buy ? 1 : -1)
-  return (buy ? 'Bought ' : 'Sold ') + goods[id].name
+  add(s, id, buy ? qty : -qty)
+  return (
+    (buy ? 'Bought ' : 'Sold ') +
+    (qty > 1 ? qty + ' × ' : '') +
+    goods[id].name
+  )
 }
 // Work that is always available once per market tick, so nobody can go broke.
 export const wages = 800
@@ -113,6 +119,10 @@ export function worth(s, id) {
   const swing = trade ? s.market.fair[trade] / ITEMS[trade].base : 1
   return goods[id].base * swing
 }
+// What an item is worth at auction in copper, and what its ingredients are.
+export const auctionValue = (s, id) => Math.round(worth(s, id) * retail)
+export const materialCost = (s, inputs) =>
+  Object.entries(inputs).reduce((sum, [id, n]) => sum + auctionValue(s, id) * n, 0)
 function demand(s, id) {
   const trade = wholesale(id)
   if (!trade) return 0
@@ -271,6 +281,22 @@ export function purchaseUnits(s, id, qty, shown) {
   add(s, id, qty)
   return 'Bought ' + qty + ' × ' + goods[id].name
 }
+// Merchants take anything. Auctioneers have no use for junk.
+export const auctionable = (id) => id !== 'junk'
+// A lot being written up. Its prices are per unit, so the quantity scales them.
+export const draft = (id) => ({
+  id,
+  qty: 1,
+  min: Math.round(goods[id].base * retail * 0.75),
+  buy: Math.round(goods[id].base * retail * 1.2),
+})
+export const lotTotal = (lot, key) =>
+  key === 'qty' ? lot.qty : Math.max(1, Math.round(lot[key] * lot.qty))
+// Takes what was typed into one field, where prices are for the whole lot.
+export function amend(lot, key, n) {
+  if (!Number.isSafeInteger(n) || n < 1) return
+  lot[key] = key === 'qty' ? n : n / lot.qty
+}
 export function list(s, id, qty, min, buy) {
   if (
     ![qty, min, buy].every(
@@ -278,7 +304,7 @@ export function list(s, id, qty, min, buy) {
     ) ||
     qty > count(s, id) ||
     min >= buy ||
-    id === 'junk'
+    !auctionable(id)
   )
     return 'Check quantity and prices. Buyout must exceed the opening bid.'
   add(s, id, -qty)

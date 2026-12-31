@@ -91,6 +91,10 @@ export function recipe(s, id) {
     color: ['orange', 'yellow', 'green', 'gray'][tier],
     chance: [100, 85, 50, 0][tier],
     duration: [4000, 3000, 2000, 1000][tier],
+    // How many the ingredients in the backpack are enough for.
+    most: Math.min(
+      ...Object.entries(p.inputs).map(([k, n]) => Math.floor(count(s, k) / n)),
+    ),
     ready:
       gap >= 0 &&
       skill.rank >= p.rank &&
@@ -98,24 +102,34 @@ export function recipe(s, id) {
       Object.entries(p.inputs).every(([k, n]) => count(s, k) >= n),
   }
 }
-export function cast(s, id, now) {
+// A batch takes as long as a single craft.
+export function cast(s, id, now, qty = 1) {
   if (s.cast) return
   const p = recipe(s, id)
-  if (!p.ready) return
-  for (const [k, n] of Object.entries(p.inputs)) add(s, k, -n)
-  s.cast = { id, start: now, end: now + p.duration, chance: p.chance }
+  if (!p.ready || !Number.isSafeInteger(qty) || qty < 1 || qty > p.most) return
+  for (const [k, n] of Object.entries(p.inputs)) add(s, k, -n * qty)
+  s.cast = { id, start: now, end: now + p.duration, qty }
 }
 export function finish(s, now) {
   if (!s.cast || now < s.cast.end) return
-  const { id, chance } = s.cast,
-    skill = s.skills[plans[id].j]
+  const { id, qty = 1 } = s.cast,
+    { j } = plans[id]
   s.cast = null
-  add(s, id, 1)
-  s.made++
-  const gained = chance === 100 || (chance > 0 && rand(s) * 100 < chance)
-  if (gained) skill.level++
+  add(s, id, qty)
+  s.made += qty
+  // Every item rolls at the skill reached so far, as if made one by one.
+  let gained = 0
+  for (let i = 0; i < qty; i++) {
+    const { chance } = recipe(s, id)
+    if (chance < 100 && (!chance || rand(s) * 100 >= chance)) continue
+    s.skills[j].level++
+    gained++
+  }
   const message =
-    'Made ' + goods[id].name + (gained ? ' · ' + jobs[plans[id].j] + ' +1' : '')
+    'Made ' +
+    (qty > 1 ? qty + ' × ' : '') +
+    goods[id].name +
+    (gained ? ' · ' + jobs[j] + ' +' + gained : '')
   log(s, message)
   return message
 }

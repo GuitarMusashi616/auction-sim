@@ -15,6 +15,13 @@ import {
   list,
   cancelListing,
   shop,
+  payout,
+  auctionValue,
+  materialCost,
+  auctionable,
+  draft,
+  lotTotal,
+  amend,
 } from './town.js'
 import { add, rand } from './core.js'
 import {
@@ -45,6 +52,19 @@ test('currency, limited merchant stock, timed refill and sale discount', () => {
   assert.ok(s.gold < startingGold)
   advance(s)
   assert.equal(s.stock.bottle, 1)
+})
+test('merchants buy a whole stack for the same coins as one by one', () => {
+  const s = start(0)
+  add(s, 'ore', 12)
+  add(s, 'junk', 3)
+  const before = JSON.stringify(s)
+  for (const qty of [13, 0, -1, 1.5, NaN]) assert.ok(!shop(s, 'ore', false, qty))
+  assert.equal(JSON.stringify(s), before)
+  assert.equal(shop(s, 'ore', false, 12), 'Sold 12 × Iron ore')
+  assert.equal(shop(s, 'junk', false), 'Sold Cracked fang')
+  assert.equal(shop(s, 'junk', false, 2), 'Sold 2 × Cracked fang')
+  assert.equal(s.gold, startingGold + 12 * payout('ore') + 3 * payout('junk'))
+  assert.deepEqual([s.inv.ore, s.inv.junk], [0, 0])
 })
 test('bulk bids reserve copper once and buyout credits the deposit', () => {
   const s = start(),
@@ -147,6 +167,35 @@ test('unit orders never draw from a lot holding the player’s bid', () => {
   purchase(s, cheap.key, 0, true)
   assert.equal(s.gold, startingGold - 1000 - 1100)
   assert.equal(s.inv.grain, 6)
+})
+test('lot prices follow the quantity and keep a typed price per unit', () => {
+  const lot = draft('ore')
+  const totals = () => ['qty', 'min', 'buy'].map((k) => lotTotal(lot, k))
+  const [, min, buy] = totals()
+  amend(lot, 'qty', 2)
+  assert.deepEqual(totals(), [2, 2 * min, 2 * buy])
+  amend(lot, 'qty', 3)
+  amend(lot, 'min', 100)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
+  amend(lot, 'qty', 6)
+  assert.deepEqual(totals(), [6, 200, 6 * buy])
+  // Rounding on the way never adds up.
+  for (const qty of [1, 7, 2, 3]) amend(lot, 'qty', qty)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
+  // A field that is empty or half typed changes nothing.
+  for (const n of [0, -1, 1.5, NaN])
+    for (const k of ['qty', 'min', 'buy']) amend(lot, k, n)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
+})
+test('auction value and material cost follow the market', () => {
+  const s = start(0)
+  s.market.fair.grain = 6
+  s.market.fair.herb = 5
+  assert.equal(auctionValue(s, 'grain'), 60)
+  assert.equal(materialCost(s, { grain: 2, herb: 1 }), 170)
+  assert.deepEqual(['junk', 'ore'].map(auctionable), [false, true])
+  add(s, 'junk', 1)
+  assert.match(list(s, 'junk', 1, 1, 2), /^Check/)
 })
 test('losing bids refunded, winning bids and sales settle once', () => {
   const s = start()
@@ -279,6 +328,61 @@ test('skill rolls award at most one point, with no fractional XP', () => {
       assert.equal(s.skills[0].level, level + Number(roll < chance))
     }
   }
+})
+// A cook who knows stew and holds ingredients for the given number of them.
+function kitchen(n, level = 1) {
+  const s = start(0)
+  train(s, 0)
+  study(s, 'stew_0')
+  s.skills[0].level = level
+  add(s, 'grain', n)
+  add(s, 'herb', n)
+  return s
+}
+test('a batch takes the time of one craft and uses its ingredients at the start', () => {
+  const s = kitchen(7)
+  add(s, 'herb', 5)
+  const { most, duration } = recipe(s, 'stew_0')
+  assert.equal(most, 7)
+  for (const qty of [8, 0, -1, 1.5, NaN]) cast(s, 'stew_0', 0, qty)
+  assert.ok(!s.cast)
+  cast(s, 'stew_0', 100, most)
+  assert.deepEqual(s.cast, {
+    id: 'stew_0',
+    start: 100,
+    end: 100 + duration,
+    qty: 7,
+  })
+  assert.deepEqual([s.inv.grain, s.inv.herb], [0, 5])
+  finish(s, 99 + duration)
+  assert.equal(s.inv.stew_0, undefined)
+  assert.equal(finish(s, 100 + duration), 'Made 7 × Hearty stew · Cooking +7')
+  assert.ok(!finish(s, 1e9))
+  assert.deepEqual([s.inv.stew_0, s.made, s.skills[0].level], [7, 7, 8])
+  assert.equal(recipe(s, 'stew_0').most, 0)
+})
+test('a batch gives the same progress as crafting one by one', () => {
+  for (const seed of [1, 42, 900]) {
+    const batch = kitchen(80),
+      single = kitchen(80)
+    batch.seed = single.seed = seed
+    cast(batch, 'stew_0', 0, 80)
+    finish(batch, 5000)
+    for (let i = 0; i < 80; i++) {
+      cast(single, 'stew_0', 0)
+      finish(single, 5000)
+    }
+    for (const k of ['inv', 'skills', 'made', 'seed'])
+      assert.deepEqual(batch[k], single[k])
+    // Gray recipes teach nothing, so the skill stops there.
+    assert.equal(batch.skills[0].level, 41)
+  }
+})
+test('crafts from saves without an amount finish as one item', () => {
+  const s = kitchen(0)
+  s.cast = { id: 'stew_0', start: 0, end: 4000, chance: 100 }
+  assert.equal(finish(s, 4000), 'Made Hearty stew · Cooking +1')
+  assert.deepEqual([s.inv.stew_0, s.made, s.skills[0].level], [1, 1, 2])
 })
 test('unaffordable lessons and promotions leave coins and skills unchanged', () => {
   const s = start()

@@ -1101,6 +1101,27 @@ button.tile:focus-visible {
   max-width: min(230px, 94vw);
   border-radius: 4px;
 }
+#each {
+  margin: 4px 0 10px;
+}
+.value {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: 1px 14px;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  color: #c6bfad;
+  font-size: 13px;
+}
+.value .coins {
+  justify-self: end;
+}
+.value em {
+  width: 10px;
+  height: 10px;
+}
 .formula,
 .slot {
   display: flex;
@@ -1115,6 +1136,13 @@ button.tile:focus-visible {
 }
 .slot > * {
   width: 100%;
+}
+.slot .coins {
+  justify-content: center;
+}
+.slot button:not(.tile) {
+  padding: 3px 2px;
+  font-size: 12px;
 }
 .grid.worn {
   grid-template-columns: repeat(6, 1fr);

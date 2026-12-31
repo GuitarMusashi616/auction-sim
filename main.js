@@ -10,7 +10,6 @@ import {
   ids,
   proficient,
   rarities,
-  retail,
   slotNames,
   statNames,
 } from './items.js'
@@ -28,6 +27,7 @@ import {
   cast,
   finish,
   recipe,
+  plans,
   repair,
   repairCost,
   discount,
@@ -47,10 +47,15 @@ import {
   openLots,
   quoteUnits,
   purchaseUnits,
+  auctionable,
+  draft,
+  lotTotal,
+  amend,
   list,
   cancelListing,
   trend,
-  worth,
+  auctionValue,
+  materialCost,
 } from './town.js'
 import { dungeons, foeFor, foes, level, tiers } from './dungeons.js'
 import {
@@ -176,6 +181,11 @@ let page = s.fight || s.report ? 4 : 0,
   member = 0,
   chosen = '',
   bidding = false,
+  // The stack about to be sold to a merchant, and when it was picked.
+  pile = '',
+  picked = 0,
+  // The lot in the sell panel, with prices per unit.
+  lot = {},
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 // The rules finish a round before the screen shows it. This is the state on
@@ -425,12 +435,13 @@ const workbench = () =>
       )
     : '<p>Nothing to repair.</p>')
 function cookbook(learn) {
-  const skill = s.skills[j]
+  const skill = s.skills[j],
+    verb = j === 0 ? 'Cook' : 'Craft'
   return (
     title(jobs[j] + ' · ' + ranks[skill.rank]) +
     `<p>Skill ${skill.level}${gates[skill.rank + 1] ? ' / ' + gates[skill.rank + 1] : ''}</p>` +
     (join(visiblePlans(s, j, learn), ({ id }) => {
-      const { level, rank, color, chance, fee, duration, inputs, ready } =
+      const { level, rank, color, chance, fee, duration, inputs, ready, most } =
           recipe(s, id),
         known = s.known.includes(id),
         locked = skill.level < level || skill.rank < rank
@@ -443,7 +454,8 @@ function cookbook(learn) {
           ? known
             ? 'Known'
             : btn('study', coins(fee), id, locked || s.gold < fee)
-          : btn('cast', j === 0 ? 'Cook' : 'Craft', id, !ready || s.cast),
+          : btn('cast', verb, id, !ready || s.cast) +
+              btn('castall', verb + ' all · ' + most, id, !ready || s.cast),
       )
     }) || '<p>Learn a recipe from your trainer first.</p>') +
     (!learn && j === 1 ? repairs() : '')
@@ -476,18 +488,24 @@ function store() {
     (npc ? repairs() : '') +
     title('Sell from backpack') +
     (grid(
-      join(held(s), (id) =>
-        tile(id, count(s, id), 'dump', payout(id), false, false, 'Sell one'),
-      ),
+      join(held(s), (id) => {
+        const n = count(s, id)
+        return `<div class="slot">${tile(id, n, 'dump', payout(id), false, false, 'Sell one')}${n > 1 ? stack(id, n) : ''}</div>`
+      }),
     ) || '<p>Empty</p>') +
     btn('labor', 'Caravan work　+ ' + coins(wages), '', s.worked === s.day)
   )
 }
+// The first click only asks, because a whole stack is easy to sell by mistake.
+const stack = (id, n) =>
+  pile === id
+    ? btn('stack', `Sell ${n}? ${coins(payout(id) * n)}`, id, false, 'active')
+    : btn('stack', 'Sell all', id)
 const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
-  const unit = coins(Math.round(worth(s, id) * retail))
+  const unit = coins(auctionValue(s, id))
   if (!history) return '<small>Guide price · ' + unit + ' each</small>'
   const peak = Math.max(...history)
   const bars = join(
@@ -524,6 +542,15 @@ function tally() {
       ? stock + ' available'
       : 'Buy'
 }
+// Brings the other fields of the sell panel in step with the one typed in.
+function scale(typed) {
+  if (!$('#each')) return
+  if (typed) amend(lot, typed.id, Number(typed.value))
+  for (const id of ['qty', 'min', 'buy'])
+    if (typed && id !== typed.id) $('#' + id).value = lotTotal(lot, id)
+  const each = (id) => coins(Math.round(lot[id]))
+  $('#each').innerHTML = `Each · Bid ${each('min')} · Buyout ${each('buy')}`
+}
 const shelves = {
   Weapons: ['weapon'],
   Armor: ['armor', 'wrist', 'head'],
@@ -553,8 +580,9 @@ function exchange() {
     btn('panel', 'Sell', 'sell') +
     '</div>'
   if (panel === 'sell') {
-    const stock = held(s).filter((id) => id !== 'junk')
+    const stock = held(s).filter(auctionable)
     if (!stock.includes(selected)) selected = ''
+    if (selected && lot.id !== selected) lot = draft(selected)
     return (
       bar +
       (stock.length
@@ -566,7 +594,7 @@ function exchange() {
           (selected
             ? title(named(selected)) +
               prices(selected) +
-              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', Math.round(goods[selected].base * retail * 0.75))}${field('buy', 'Buyout', Math.round(goods[selected].base * retail * 1.2))}${btn('list', 'List lot')}`
+              `<p>Prices for the whole lot in copper</p><div class="order buy">${field('qty', 'Quantity', lot.qty)}${btn('all', 'All ' + count(s, selected))}${field('min', 'Opening bid', lotTotal(lot, 'min'))}${field('buy', 'Buyout', lotTotal(lot, 'buy'))}</div><small id="each"></small>${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
@@ -988,10 +1016,11 @@ function render(keep = false) {
     }
   }
   tally()
+  scale()
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
-    ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+    ? `<div>${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused) $(focused)?.focus({ preventScroll: true })
   display(scene(), seen(), panel, npc)
@@ -1025,6 +1054,7 @@ document.addEventListener('click', (e) => {
     n = Number(v),
     old = panel
   let msg
+  if (a !== 'stack') pile = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
     chosen = selected = ''
@@ -1099,9 +1129,19 @@ document.addEventListener('click', (e) => {
     j = n
     panel = 'bench'
   } else if (a === 'cast') cast(s, v, Date.now())
+  else if (a === 'castall') cast(s, v, Date.now(), recipe(s, v).most)
   else if (a === 'repair') msg = repair(s, v)
   else if (a === 'buy' || a === 'dump') msg = shop(s, v, a === 'buy')
-  else if (a === 'filter') {
+  else if (a === 'stack') {
+    // The second half of a double click does not count as an answer.
+    if (pile !== v) {
+      pile = v
+      picked = e.timeStamp
+    } else if (e.timeStamp - picked > 400) {
+      msg = shop(s, v, false, count(s, v))
+      pile = ''
+    }
+  } else if (a === 'filter') {
     filter = v
     panel = 'browse'
   } else if (a === 'choose') {
@@ -1110,10 +1150,14 @@ document.addEventListener('click', (e) => {
   } else if (a === 'bids') bidding = !bidding
   else if (a === 'units') msg = purchaseUnits(s, chosen, number('amount'), n)
   else if (a === 'select') selected = v
-  else if (a === 'list') {
+  else if (a === 'all') {
+    $('#qty').value = count(s, selected)
+    scale($('#qty'))
+  } else if (a === 'list') {
     const before = s.listings.length
     msg = list(s, selected, number('qty'), number('min'), number('buy'))
     if (s.listings.length > before) {
+      lot = {}
       filter = 'My auctions'
       panel = 'browse'
     }
@@ -1339,6 +1383,18 @@ function compare(id) {
     (worn ? '<small>Equipped ' + named(worn) + '</small>' : '')
   )
 }
+// What an item brings in, and what making it uses up.
+const appraise = (id) =>
+  '<div class="value">' +
+  join(
+    [
+      ['Merchant pays', payout(id)],
+      auctionable(id) && ['Auction value', auctionValue(s, id)],
+      plans[id] && ['Materials', materialCost(s, plans[id].inputs)],
+    ].filter(Boolean),
+    ([label, n]) => `<span>${label}</span>${coins(n)}`,
+  ) +
+  '</div>'
 function inspect(e) {
   const el = e.target.closest('.tile')
   if (!el) {
@@ -1352,6 +1408,8 @@ function inspect(e) {
     kindOf(id) +
     '</small>' +
     (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
+    // Damaged gear cannot be sold before it is repaired.
+    (el.closest('.damaged') ? '' : appraise(id)) +
     (hint ? '<small>' + hint + '</small>' : '')
   tip.hidden = false
   const r = el.getBoundingClientRect()
@@ -1365,7 +1423,7 @@ function inspect(e) {
     ) + 'px'
   tip.style.top =
     (r.bottom + tip.offsetHeight + 8 > innerHeight
-      ? r.top - tip.offsetHeight - 5
+      ? Math.max(6, r.top - tip.offsetHeight - 5)
       : r.bottom + 5) + 'px'
 }
 for (const name of ['pointerover', 'focusin'])
@@ -1375,6 +1433,7 @@ for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
 
 document.addEventListener('input', ({ target }) => {
   if (target.id === 'amount') tally()
+  if (['qty', 'min', 'buy'].includes(target.id)) scale(target)
   if (target.type !== 'range') return
   const value = Number(target.value)
   if (target.id === 'volume') setVolume(s, value)
