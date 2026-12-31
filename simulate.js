@@ -95,6 +95,8 @@ function teach(s, m, { level, spells: wish, talents: tree, force }) {
     spend(book, first ?? pick(s, open))
   }
   m.talents = force?.[m.type] ?? book.mastery[m.type].talents
+  for (const key of ['spells', 'talents'])
+    if (!Object.keys(m[key]).length) delete m[key]
 }
 // A player who hands out potions in time, first to whoever is under attack.
 function help(s) {
@@ -110,11 +112,12 @@ function help(s) {
 }
 // Plays one run. Each member has a tier and a type, by default a random class for
 // each of the roles. Without kit they fight bare. Hand turns automatic potions off.
+// Lore gives them spells and talents, and watch sees every round.
 export function run(
   seed,
   d,
   tier,
-  { kit, belt = true, types, slots, roles = Object.keys(duties), hand, lore } = {},
+  { kit, belt = true, types, slots, roles = Object.keys(duties), hand, lore, watch } = {},
 ) {
   const s = blank(seed, d)
   s.manual = !!hand
@@ -163,7 +166,11 @@ export function run(
     }
     rounds[f.wave] = f.round + 1
     if (hand) help(s)
+    const party = team(s)
+    const before = watch && structuredClone({ fight: f, party })
+    const { turn } = f
     step(s)
+    if (f.turn > turn) watch?.(before, { fight: f, party })
   }
   return { ...s.report, types, used, rounds, s }
 }

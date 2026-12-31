@@ -1582,3 +1582,31 @@ header .book {
     padding: 0 2px;
   }
 }
+.floats .burn {
+  color: #ffa04e;
+}
+.floats .bleed {
+  color: #f0705a;
+}
+.meter.rage i {
+  background: linear-gradient(#e08a4a, #b04a22 48%, #8d3416 52%, #66220c);
+}
+.meter.energy i {
+  background: linear-gradient(#f0de7a, #c9a232 48%, #a5811f 52%, #775b12);
+}
+.marks .last {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px 1px 2px;
+  color: #d8c9a8;
+}
+.marks .last .art {
+  width: 18px;
+  height: 18px;
+  border-width: 1px;
+  border-radius: 2px;
+}
+.ally .marks {
+  flex-wrap: wrap;
+}

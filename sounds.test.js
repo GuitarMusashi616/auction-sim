@@ -76,7 +76,7 @@ test('every item, profession, move and button has a sound that exists', () => {
   assert.equal(wear('plate_0'), 'metal')
   for (const j of jobs.keys())
     for (const part of ['craft-', 'made-']) assert.ok(effects[part + j])
-  const moves = 'leap storm pierce hammer fireball vanish swing stab shoot zap punch'
+  const moves = 'leap storm pierce hammer fireball vanish swing stab shoot zap punch volley flurry stars comet'
   for (const move of moves.split(' '))
     for (const type of [undefined, ...Object.keys(weapons)]) {
       const { go, land, more = land } = stroke(move, type)

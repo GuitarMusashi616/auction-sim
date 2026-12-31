@@ -97,6 +97,8 @@ import { load } from './load.js'
 import { migrate } from './saves.js'
 import { learn, ready, reset, sooner, spend, unready } from './mastery.js'
 import { school, teachers, wings } from './school.js'
+import { resourceOf, spells } from './spells.js'
+import { full } from './casting.js'
 import { setVolume as setSound, volume } from './audio.js'
 
 const key = 'ember-exchange-v3'
@@ -884,7 +886,7 @@ function battle() {
       : no
         ? `<span class="why">${no}</span>`
         : `<button class="give ${slot}" data-a="give" data-v="${i}" aria-label="Give ${goods[giving.id].name} to ${classes[m.type].name}"></button>`
-    return `<div class="ally${no ? ' refuses' : ''}">${portrait(m)}<div><b>${classes[m.type].name}</b><div class="threat" title="Threat"><small>${roleOf(m)}</small><span><i></i></span></div>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses"${giving ? ' inert' : ''}>${doses}</div>`}</div><p class="marks"></p>${give}</div>`
+    return `<div class="ally${no ? ' refuses' : ''}">${portrait(m)}<div><b>${classes[m.type].name}</b><div class="threat" title="Threat"><small>${roleOf(m)}</small><span><i></i></span></div>${meter()}${stats(m).mana ? meter('mana') : m.force != null ? meter(resourceOf(m)) : ''}${doses && `<div class="doses"${giving ? ' inert' : ''}>${doses}</div>`}</div><p class="marks"></p>${give}</div>`
   }
   const steps = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
@@ -938,6 +940,13 @@ function escape() {
 const marks = ({ shield, poison }) =>
   (shield > 0 ? `<em class="shield">${shield}</em>` : '') +
   (poison > 0 ? `<em class="venom">${poison}</em>` : '')
+// Spells that still work on someone, with the rounds they have left.
+const lasting = (list = []) =>
+  join(
+    list.filter((e, i) => list.findIndex((o) => o.spell === e.spell) === i),
+    ({ spell, rounds }) =>
+      `<em class="last" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
+  )
 function fill(el, n, max) {
   const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
   // The pale bar behind follows more slowly and shows what was just lost.
@@ -964,13 +973,14 @@ function gauges() {
       )
     const [life, mana] = el.querySelectorAll('.meter')
     fill(life, m.hp && Math.min(max.health, m.hp + extra('health')), max.health)
-    if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
+    if (mana && m.force != null) fill(mana, m.force, full)
+    else if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
     const target = !f.camp && f.hp > 0 && m.hp > 0 && f.focus === i
     const rest = m.hp && s.fight ? cooldown(team(s)[i]) : 0
     draw(
       el.querySelector('.marks'),
       (target ? '<em class="aim">Target</em>' : '') +
-        (m.hp ? marks(m) : '') +
+        (m.hp ? marks(m) + lasting(m.boons) : '') +
         (rest ? `<em class="rest" title="Rounds until the next potion">${rest}</em>` : ''),
     )
     el.querySelector('.threat i').style.width =
@@ -982,7 +992,7 @@ function gauges() {
   const foe = $('.foe')
   if (f.camp || !foe) return
   fill(foe.querySelector('.enemy'), f.hp, f.max)
-  draw(foe.querySelector('.marks'), f.hp ? marks(f) : '')
+  draw(foe.querySelector('.marks'), f.hp ? marks(f) + lasting(f.banes) : '')
   foe.classList.toggle('dead', !f.hp)
   foe.classList.toggle('acting', !!turn?.foe)
 }

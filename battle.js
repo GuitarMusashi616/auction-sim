@@ -13,6 +13,8 @@ import { figure } from './figures.js'
 import { live } from './playback.js'
 import { V, bell, calm, clamp, ease, fx, rush, seg } from './effects.js'
 import { acting, mend, moves, pose, sip, ward } from './moves.js'
+import { charm, tintOf } from './charms.js'
+import { spells } from './spells.js'
 import { passage, shade, step } from './portal.js'
 import { enchanted, outfitFor } from './wardrobe.js'
 // Where the camera rests. The rest of the scene is built for this view.
@@ -164,6 +166,10 @@ function cast(show, heroes, foe, dungeon) {
 }
 // Numbers rise from whoever they belong to. They are plain elements above the
 // picture, so they stay sharp.
+// What kind of wound a spell leaves.
+const wounds = Object.fromEntries(
+  Object.values(spells).map(({ id, effects }) => [id, effects.find((e) => e.do === 'dot')?.kind]),
+)
 const words = {
   strike: (e) => (e.miss ? ['miss', 'Miss'] : [e.crit ? 'deal crit' : 'deal', e.n]),
   venom: (e) => ['venom', e.n],
@@ -176,6 +182,10 @@ const words = {
   mana: (e) => ['mana', '+' + e.n],
   shield: (e) => ['shield', e.n],
   taunt: () => ['taunt', 'Taunt'],
+  dot: (e) => ['venom ' + wounds[e.spell], e.n],
+  mend: (e) => ['heal', '+' + e.n],
+  well: (e) => ['mana', '+' + e.n],
+  stunned: () => ['miss', 'Stunned'],
 }
 function numbers(show) {
   const list = []
@@ -183,11 +193,12 @@ function numbers(show) {
     text && list.push({ show, at: e.at + shift, i: e.i, kind: e.kind, style, text, el: null })
   for (const e of show.cues) {
     // Names the skill and what it cost, over the one who cast it.
-    if (e.kind === 'spend' && e.n) {
+    if (e.kind === 'spend' && e.spell) put(e, ['spend', spells[e.spell].name])
+    else if (e.kind === 'spend' && e.n) {
       const { skill } = classes[show.party[e.i].type]
       put(e, ['spend', skill[0].toUpperCase() + skill.slice(1) + ' −' + e.n])
     }
-    if (!words[e.kind] || (e.kind === 'venom' && !e.n)) continue
+    if (!words[e.kind] || (['venom', 'dot', 'well'].includes(e.kind) && !e.n)) continue
     put(e, words[e.kind](e))
     if (e.absorbed) put(e, ['shield', e.absorbed], 0.06)
   }
@@ -350,12 +361,12 @@ export function fight(s) {
         if (since > 0 && !r.c.miss) shake = Math.max(shake, force * Math.exp(-since * 13))
       }
       // Help for an ally is part of the healer's turn.
-      const { ally, help } = r.beat
-      if (help) {
-        const cue = r.show.cues.find((e) => e.i === ally && ['heal', 'shield'].includes(e.kind) && Math.abs(e.at - help) < 0.01)
-        const lend = cue?.kind === 'heal' ? mend : ward
-        lend(r.c.id + 'help', r.show.clock.t - help + 0.05, heroes[ally])
-      }
+      const { helps = [], spell } = r.beat
+      helps.forEach((e, k) => {
+        const lend = { heal: mend, shield: ward, well: sip, boon: { hot: mend, rally: sip }[e.do] }[e.kind]
+        lend?.(r.c.id + 'help' + k, r.show.clock.t - e.at + 0.05, heroes[e.i], tintOf(spell))
+      })
+      if (spell) charm(spell, age, r.c)
     }
     if (show) react(show, c, heroes, foe, poses)
     for (const g of live.gifts) {
@@ -403,7 +414,7 @@ export function fight(s) {
       Object.assign(goal, { x: down.home.x, z: down.home.z, push: boss ? 0.4 : 0.8 })
     }
     direct(goal, shake)
-    float(floats, (n) => (n.i == null || n.kind === 'strike' || n.kind === 'venom' ? foe : heroes[n.i]))
+    float(floats, (n) => (n.i == null || ['strike', 'venom', 'dot'].includes(n.kind) ? foe : heroes[n.i]))
     floats = floats.filter((n) => n.age() < 1.3)
     // The arena opens from the dark and closes before a camp or a defeat report.
     if (trip == null) {

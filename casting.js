@@ -149,6 +149,7 @@ export function pay(m, id) {
   const cost = costOf(m, id, manaCost(m))
   if (m.force == null) m.mana -= cost
   else m.force -= cost
+  m.rests ??= {}
   // The turn after a spell belongs to the class skill or the weapon.
   for (const other of m.spells) m.rests[other] = Math.max(2, m.rests[other] || 0)
   m.rests[id] = waitOf(m, id)
