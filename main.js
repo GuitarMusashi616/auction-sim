@@ -70,13 +70,15 @@ import {
 import {
   beltSize,
   cheers,
+  drink,
+  eat,
   edible,
   pack,
   unpack,
-  use,
   personal,
   thirsty,
 } from './supplies.js'
+import { follow, pickUp, potion, refusal } from './giving.js'
 import { enter, march, step, manaCost } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
@@ -176,6 +178,9 @@ let page = s.fight || s.report ? 4 : 0,
   member = 0,
   chosen = '',
   bidding = false,
+  // The shared potion waiting for someone to drink it, see giving.js.
+  giving = null,
+  where = '',
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 // The rules finish a round before the screen shows it. This is the state on
@@ -771,7 +776,15 @@ function battle() {
         i + '-' + slot,
       ),
     )
-    return `<div class="ally">${portrait(m)}<div><b>${classes[m.type].name}</b>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses">${doses}</div>`}</div><p class="marks"></p></div>`
+    const slot = giving && goods[giving.id].slot
+    const no = giving && refusal(team(s)[i], slot, m)
+    // Covers the whole card, so personal potions cannot be hit by mistake.
+    const give = !giving
+      ? ''
+      : no
+        ? `<span class="why">${no}</span>`
+        : `<button class="give ${slot}" data-a="give" data-v="${i}" aria-label="Give ${goods[giving.id].name} to ${classes[m.type].name}"></button>`
+    return `<div class="ally${no ? ' refuses' : ''}">${portrait(m)}<div><b>${classes[m.type].name}</b>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses"${giving ? ' inert' : ''}>${doses}</div>`}</div><p class="marks"></p>${give}</div>`
   }
   const steps = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
@@ -782,8 +795,13 @@ function battle() {
   const belt = join(packed, (id, i) => {
     const meal = goods[id].slot === 'food'
     const off = meal && (!f.camp || f.fed)
-    const hint = !off ? 'Use' : f.camp ? 'Already fed' : 'Camp only'
-    return tile(id, '', 'use', null, off, false, hint, i)
+    const held = giving?.i === i
+    const hint = held
+      ? 'Click again to cancel'
+      : !off
+        ? meal ? 'Use' : 'Choose who drinks'
+        : f.camp ? 'Already fed' : 'Camp only'
+    return tile(id, '', 'use', null, off, held, hint, i)
   })
   const next = f.camp && foeFor(dungeon, f.wave + 1)
   const feel = mood(f.vigor)
@@ -794,7 +812,7 @@ function battle() {
      ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${trait(dungeon, next)}</small>`
      : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
-    `<div class="grid">${belt || '<small>No supplies</small>'}</div>
+    `${giving ? `<p class="ask">Choose who drinks ${named(giving.id)}</p>` : ''}<div class="grid">${belt || '<small>No supplies</small>'}</div>
  <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
@@ -945,6 +963,11 @@ function heading() {
 function render(keep = false) {
   if (panel !== 'report' && !live.show && !live.trip) s.report = guests = null
   if (panel === 'gear' && !team(s)[member]) panel = 'party'
+  // A new place on screen, such as the camp after a fight, starts afresh.
+  const { wave, camp } = seen().fight || {}
+  if (where !== wave + '-' + camp) giving = null
+  where = wave + '-' + camp
+  giving = follow(s, giving)
   const { id, dataset, classList } = document.activeElement || {}
   // Tiles would reopen their tooltip on focus.
   const focused =
@@ -978,6 +1001,7 @@ function render(keep = false) {
   draw($('main'), world())
   document.body.classList.toggle('travelling', !!live.trip)
   document.body.classList.toggle('fighting', !!seen().fight)
+  document.body.classList.toggle('giving', !!giving)
   if (seen().fight) {
     const [arena, dock] = battle()
     draw($('.arena'), arena)
@@ -1005,7 +1029,7 @@ function render(keep = false) {
     ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused)
-    $(focused)?.focus({ preventScroll: true })
+    ($(focused) || (giving && $('.give')))?.focus({ preventScroll: true })
   display(scene(), seen(), panel, panel === 'gear' ? member : npc)
   save()
 }
@@ -1017,7 +1041,8 @@ function back() {
     $('aside').hidden = true
     tip.hidden = true
     return
-  } else if (panel === 'browse' && chosen) chosen = ''
+  } else if (giving && !panel) return letGo()
+  else if (panel === 'browse' && chosen) chosen = ''
   else if (panel === 'sell' && selected) selected = ''
   else if (trail.length) {
     const prev = trail.pop()
@@ -1026,6 +1051,17 @@ function back() {
   tip.hidden = true
   render()
 }
+// Puts the potion back. The keyboard returns to where it came from.
+function letGo() {
+  const { i } = giving,
+    typed = document.activeElement.matches('.give')
+  giving = null
+  tip.hidden = true
+  render(true)
+  if (typed) onBelt(i)
+}
+const onBelt = (i) =>
+  ($(`.run [data-a="use"][data-v="${i}"]`) || $('.run [data-a="use"]'))?.focus()
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault()
   back()
@@ -1036,6 +1072,8 @@ document.addEventListener('click', (e) => {
   const { a, v } = b.dataset,
     n = Number(v),
     old = panel
+  // Models are clicked by code as well, but only the keyboard has the focus.
+  const typed = !e.detail && document.activeElement === b
   let msg
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
@@ -1079,8 +1117,14 @@ document.addEventListener('click', (e) => {
     $('aside').hidden = !bag
     if (bag) $('aside').innerHTML = backpack()
     return
-  } else if (a === 'use') hand(() => use(s, n))
-  else if (a === 'personal') {
+  } else if (a === 'use') {
+    if (potion(s.belt[n])) giving = pickUp(s, giving, n)
+    else hand(() => eat(s, n))
+  } else if (a === 'give') {
+    const pick = follow(s, giving)
+    if (pick) hand(() => drink(s, pick.i, team(s)[n]))
+    giving = null
+  } else if (a === 'personal') {
     const [i, slot] = v.split('-')
     hand(() => personal(s, Number(i), slot))
   } else if (a === 'graphics') setGraphics(v)
@@ -1167,6 +1211,8 @@ document.addEventListener('click', (e) => {
     log(s, msg)
   }
   render(old === panel && !['filter', 'select', 'choose'].includes(a))
+  if (typed && giving && a === 'use') $('.give')?.focus()
+  if (typed && s.fight && (a === 'give' || (a === 'use' && !giving))) onBelt(a === 'use' ? n : 0)
   if (a === 'choose' || a === 'select')
     $('.window .grid + *')?.scrollIntoView({ block: 'start' })
 })

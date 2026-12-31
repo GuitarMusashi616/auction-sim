@@ -6,7 +6,7 @@ import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, part } from './models.js'
 import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
-import { fire, light, updates, view } from './scene.js'
+import { fire, light, targets, updates, view } from './scene.js'
 import { clips } from './actor.js'
 import { creature } from './creatures.js'
 import { figure } from './figures.js'
@@ -70,6 +70,25 @@ function clip(u, name, options) {
   const length = u.play?.(name, options) || 0
   if (length) u.moving = true
   return length
+}
+// Lets a click on the figure count as one on the button over the member's card,
+// which is only there while a potion waits for someone to drink it.
+function answer(u, i, tall = 1.02) {
+  const selector = `.give[data-v="${i}"]`
+  u.rig.userData.selector = selector
+  targets.push(u.rig)
+  return (t) => {
+    const button = document.querySelector(selector)
+    if (!button) return
+    const over = view.hover === u.rig
+    button.classList.toggle('lit', over)
+    const near = over || button.matches(':hover, :focus-visible')
+    const tint = button.matches('.mana') ? 0x7db4ee : 0x9fd88a
+    const at = u.at(),
+      power = near ? 1 : 0.6
+    fx.ring('call' + i, calm() ? 0.5 : (t * 0.8) % 1, { at, size: 1, tint, power: 2.4 * power })
+    fx.ward('call' + i, 0.56, { at, height: u.height * tall, tint, power: 0.36 * power, time: t })
+  }
 }
 // One round's worth of clips, worked out once when it begins.
 function rehearse(show, heroes, foe) {
@@ -276,6 +295,7 @@ export function fight(s) {
     }
     return u
   })
+  const answers = heroes.map((u, i) => answer(u, i))
   const [x, z] = spots.foe
   const made = creature(dungeon, f.foe, { x, z })
   const foe = stand(made, { home: V(x, 0, z), face: -1.28, size: 1 })
@@ -365,6 +385,7 @@ export function fight(s) {
       // Where the weapon really was drawn, for the effects of the next frame.
       u.grip = [socket(u, 0), socket(u, 0.95)]
     }
+    for (const show of answers) show(t)
     const goal = { x: 0, z: 0, push: 0 }
     if (turn) {
       const { beat, who, c: k } = turn,
@@ -489,14 +510,16 @@ function camp(s) {
     settle?.('rest')
     rig.rotation.y = side ? -side * 0.95 : -0.35
     const home = V(x, 0, back)
-    return { home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
+    return { rig, home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
   })
+  const answers = heroes.map((u, i) => u && answer(u, i, 0.72))
   const direct = director()
   const built = now()
   let floats = [],
     lane = 0
-  updates.push(() => {
+  updates.push((t) => {
     fx.clear()
+    for (const show of answers) show?.(t)
     for (const g of live.gifts) {
       const u = heroes[g.i]
       if (!u) continue
