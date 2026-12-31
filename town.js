@@ -21,17 +21,23 @@ const stock = Object.assign({}, ...counters)
 export const price = (id) => Math.ceil((goods[id].base * retail * 110) / 100)
 export const payout = (id) =>
   Math.floor(goods[id].base * retail * (id === 'junk' ? 0.85 : 0.32))
-export function shop(s, id, buy) {
+export function shop(s, id, buy, qty = 1) {
+  if (!Number.isSafeInteger(qty) || qty < 1) return
   if (buy) {
-    if (!Object.hasOwn(stock, id) || !s.stock[id] || s.gold < price(id)) return
-    s.stock[id]--
-    s.gold -= price(id)
+    if (!Object.hasOwn(stock, id) || !(s.stock[id] >= qty)) return
+    if (s.gold < price(id) * qty) return
+    s.stock[id] -= qty
+    s.gold -= price(id) * qty
   } else {
-    if (!count(s, id)) return
-    s.gold += payout(id)
+    if (count(s, id) < qty) return
+    s.gold += payout(id) * qty
   }
-  add(s, id, buy ? 1 : -1)
-  return (buy ? 'Bought ' : 'Sold ') + goods[id].name
+  add(s, id, buy ? qty : -qty)
+  return (
+    (buy ? 'Bought ' : 'Sold ') +
+    (qty > 1 ? qty + ' × ' : '') +
+    goods[id].name
+  )
 }
 // Work that is always available once per market tick, so nobody can go broke.
 export const wages = 800

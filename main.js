@@ -176,6 +176,9 @@ let page = s.fight || s.report ? 4 : 0,
   member = 0,
   chosen = '',
   bidding = false,
+  // The stack about to be sold to a merchant, and when it was picked.
+  pile = '',
+  picked = 0,
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 // The rules finish a round before the screen shows it. This is the state on
@@ -478,13 +481,19 @@ function store() {
     (npc ? repairs() : '') +
     title('Sell from backpack') +
     (grid(
-      join(held(s), (id) =>
-        tile(id, count(s, id), 'dump', payout(id), false, false, 'Sell one'),
-      ),
+      join(held(s), (id) => {
+        const n = count(s, id)
+        return `<div class="slot">${tile(id, n, 'dump', payout(id), false, false, 'Sell one')}${n > 1 ? stack(id, n) : ''}</div>`
+      }),
     ) || '<p>Empty</p>') +
     btn('labor', 'Caravan work　+ ' + coins(wages), '', s.worked === s.day)
   )
 }
+// The first click only asks, because a whole stack is easy to sell by mistake.
+const stack = (id, n) =>
+  pile === id
+    ? btn('stack', `Sell ${n}? ${coins(payout(id) * n)}`, id, false, 'active')
+    : btn('stack', 'Sell all', id)
 const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
@@ -1027,6 +1036,7 @@ document.addEventListener('click', (e) => {
     n = Number(v),
     old = panel
   let msg
+  if (a !== 'stack') pile = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
     chosen = selected = ''
@@ -1104,7 +1114,16 @@ document.addEventListener('click', (e) => {
   else if (a === 'castall') cast(s, v, Date.now(), recipe(s, v).most)
   else if (a === 'repair') msg = repair(s, v)
   else if (a === 'buy' || a === 'dump') msg = shop(s, v, a === 'buy')
-  else if (a === 'filter') {
+  else if (a === 'stack') {
+    // The second half of a double click does not count as an answer.
+    if (pile !== v) {
+      pile = v
+      picked = e.timeStamp
+    } else if (e.timeStamp - picked > 400) {
+      msg = shop(s, v, false, count(s, v))
+      pile = ''
+    }
+  } else if (a === 'filter') {
     filter = v
     panel = 'browse'
   } else if (a === 'choose') {

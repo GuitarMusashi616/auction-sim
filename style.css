@@ -1116,6 +1116,13 @@ button.tile:focus-visible {
 .slot > * {
   width: 100%;
 }
+.slot .coins {
+  justify-content: center;
+}
+.slot button:not(.tile) {
+  padding: 3px 2px;
+  font-size: 12px;
+}
 .grid.worn {
   grid-template-columns: repeat(6, 1fr);
 }

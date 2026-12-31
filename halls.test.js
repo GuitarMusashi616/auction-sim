@@ -15,6 +15,7 @@ import {
   list,
   cancelListing,
   shop,
+  payout,
 } from './town.js'
 import { add, rand } from './core.js'
 import {
@@ -45,6 +46,19 @@ test('currency, limited merchant stock, timed refill and sale discount', () => {
   assert.ok(s.gold < startingGold)
   advance(s)
   assert.equal(s.stock.bottle, 1)
+})
+test('merchants buy a whole stack for the same coins as one by one', () => {
+  const s = start(0)
+  add(s, 'ore', 12)
+  add(s, 'junk', 3)
+  const before = JSON.stringify(s)
+  for (const qty of [13, 0, -1, 1.5, NaN]) assert.ok(!shop(s, 'ore', false, qty))
+  assert.equal(JSON.stringify(s), before)
+  assert.equal(shop(s, 'ore', false, 12), 'Sold 12 × Iron ore')
+  assert.equal(shop(s, 'junk', false), 'Sold Cracked fang')
+  assert.equal(shop(s, 'junk', false, 2), 'Sold 2 × Cracked fang')
+  assert.equal(s.gold, startingGold + 12 * payout('ore') + 3 * payout('junk'))
+  assert.deepEqual([s.inv.ore, s.inv.junk], [0, 0])
 })
 test('bulk bids reserve copper once and buyout credits the deposit', () => {
   const s = start(),
