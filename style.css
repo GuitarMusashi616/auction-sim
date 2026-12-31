@@ -1184,6 +1184,21 @@ header .bag .art,
 header .bag {
   padding: 0 12px 0 2px;
 }
+header .mute {
+  padding: 0 8px;
+}
+.mute svg {
+  display: block;
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mute path:first-child {
+  fill: currentColor;
+}
 .brand .art {
   margin-right: 12px;
 }
