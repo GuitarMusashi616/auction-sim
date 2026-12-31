@@ -16,8 +16,15 @@ html[data-input='touch'] body {
 html[data-input='touch'] main {
   overflow: clip;
 }
-html[data-input='touch'] :is(button, .window, aside, .sheet) {
+html[data-input='touch'] button {
   touch-action: manipulation;
+}
+/* Browsers take a swipe sideways for a step back, so panels only move up and down. */
+html[data-input='touch'] :is(.window, aside, .sheet) {
+  touch-action: pan-y pinch-zoom;
+}
+html[data-input='touch'] .wide .tabs {
+  touch-action: pan-x pan-y pinch-zoom;
 }
 html[data-input='touch'] :is(.window, aside) {
   overscroll-behavior: contain;
