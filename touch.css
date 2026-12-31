@@ -284,3 +284,8 @@ html[data-input='touch'] #toast {
     flex: 0 0 auto;
   }
 }
+/* Safari on iPhones only reports taps on things that look like they can be clicked. */
+.sheet-shade,
+html[data-input='touch'] :is(.shade, .ally, .foe:has(.enemy), [title], small:has([title])) {
+  cursor: pointer;
+}
