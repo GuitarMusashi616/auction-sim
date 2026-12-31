@@ -42,6 +42,7 @@ const shader = (uniforms, fragmentShader) =>
 // Shadows spread with the distance to whatever casts them. A few samples find the
 // casters, then a spiral of samples, turned at every pixel, blurs the edge. Samples
 // follow the slope of the surface, or tilted cloth and roofs would shade themselves.
+// The small maps of the low level get a third of the samples.
 function softenShadows() {
   const chunk = T.ShaderChunk.shadowmap_pars_fragment
   const from = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')
@@ -59,8 +60,10 @@ function softenShadows() {
     ) +
     `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       float spin = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+      bool brief = shadowMapSize.x < 1500.0;
       float reach = 0.011 * shadowRadius, nearest = 0.0, found = 0.0;
       for ( int i = 0; i < 8; i ++ ) {
+        if ( brief && i > 3 ) break;
         float a = float( i ) * 2.3999632 + spin;
         vec2 off = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * reach * vec2( cos( a ), sin( a ) );
         float depth = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + off ) );
@@ -68,13 +71,15 @@ function softenShadows() {
       }
       if ( found > 0.0 ) {
         float wide = clamp( ( shadowCoord.z - nearest / found ) * 0.12 * shadowRadius, 1.6 / shadowMapSize.x, reach );
+        float count = brief ? 6.0 : 18.0;
         shadow = 0.0;
         for ( int i = 0; i < 18; i ++ ) {
+          if ( brief && i > 5 ) break;
           float a = float( i ) * 2.3999632 + spin;
-          vec2 off = sqrt( ( float( i ) + 0.5 ) / 18.0 ) * wide * vec2( cos( a ), sin( a ) );
+          vec2 off = sqrt( ( float( i ) + 0.5 ) / count ) * wide * vec2( cos( a ), sin( a ) );
           shadow += texture2DCompare( shadowMap, shadowCoord.xy + off, shadowCoord.z + min( 0.0, dot( off, slope ) ) );
         }
-        shadow /= 18.0;
+        shadow /= count;
       }
     ` +
     chunk.slice(to)
@@ -264,8 +269,8 @@ export function createRenderer(canvas) {
     antialias: false,
     powerPreference: 'high-performance',
   })
-  // Asking for errors makes the page wait for every shader.
-  renderer.debug.checkShaderErrors = false
+  // Asking for errors makes the page wait for every shader, so only tools/shoot.mjs does.
+  renderer.debug.checkShaderErrors = location.hostname === '127.0.0.1'
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   // Draw asks for new shadows once a frame. The scene is drawn more often than that.

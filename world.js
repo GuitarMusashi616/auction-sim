@@ -61,11 +61,14 @@ const atmosphere = {
   market: 'day',
   portal: 'night',
 }
-// Scenes may add their own lights. Every caster follows the graphics setting.
+// Scenes may add their own lights. Every caster follows the graphics setting, and one
+// that came with a size of its own takes that at most.
 function sizeShadows() {
-  const size = shadowSize()
   stage.traverse((o) => {
-    if (!o.castShadow || !o.isLight || o.shadow.mapSize.x === size) return
+    if (!o.castShadow || !o.isLight) return
+    const own = (o.userData.finest ??= o === view.key ? 4096 : o.shadow.mapSize.x)
+    const size = Math.min(shadowSize(), own)
+    if (o.shadow.mapSize.x === size) return
     o.shadow.mapSize.set(size, size)
     o.shadow.map?.dispose()
     o.shadow.map = null
@@ -105,7 +108,6 @@ function build() {
   })
   key.shadow.normalBias = 0.025
   key.shadow.bias = -0.0004
-  sizeShadows()
   if (!needs[room].length) {
     light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
     light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
@@ -135,6 +137,7 @@ function build() {
   if (!outside) interior(room, s)
   else if (s.fight) fight(s)
   else portalHall(s)
+  sizeShadows()
 }
 // Render character cards from the same meshes as the fighting party.
 const portraits = new Map()
