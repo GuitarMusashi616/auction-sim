@@ -6,6 +6,7 @@ import {
   blast,
   click,
   effects,
+  everyday,
   file,
   kit,
   music,
@@ -66,7 +67,8 @@ test('every place, camp, fight and ending has music and ambience', () => {
   assert.equal(heard(last, true), 'battle')
 })
 test('every item, profession, move and button has a sound that exists', () => {
-  for (const id of ids) assert.ok(effects[wear(id)], id)
+  for (const id of ids) assert.ok(everyday.includes(wear(id)), id)
+  for (const name of everyday) assert.ok(effects[name], name)
   assert.equal(wear('sword_0'), 'blade')
   assert.equal(wear('robe_0'), 'cloth')
   assert.equal(wear('plate_0'), 'metal')
@@ -86,6 +88,8 @@ test('every item, profession, move and button has a sound that exists', () => {
   for (const a of new Set([...code.matchAll(/a === '(\w+)'/g)].map((m) => m[1])))
     assert.ok(!click(a) || effects[click(a)], a)
   for (const a of planned) assert.ok(!click(a) || effects[click(a)], a)
+  for (const name of ['craft-0', 'made-6', 'shatter', 'gavel', 'drink'])
+    assert.ok(everyday.includes(name), name)
   assert.equal(click('use', 'stew_0'), 'eat')
   assert.equal(click('use', 'draught_0'), 'tap')
 })

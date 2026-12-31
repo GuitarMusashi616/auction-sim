@@ -8,6 +8,7 @@ import {
   ambience,
   click,
   effects,
+  everyday,
   file,
   kit,
   lead,
@@ -67,7 +68,7 @@ function build() {
     buses[id].connect(main)
   }
   ctx = made
-  warm(['tap', 'page', 'open', 'close', 'steps', 'bag', 'pay', 'earn'])
+  prepare()
 }
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return
@@ -95,6 +96,10 @@ const files = (name) =>
   Array.from({ length: effects[name][0] }, (_, k) => file(name, k))
 const warm = (names) => {
   if (ctx && audible('effects')) names.flatMap(files).forEach(fetched)
+}
+// One after the other, so that the music does not have to wait.
+async function prepare() {
+  for (const path of everyday.flatMap(files)) await fetched(path)
 }
 // Effects. At most this many sound at once, and the same one not twice in a moment.
 const crowd = 16

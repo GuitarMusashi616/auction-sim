@@ -335,6 +335,14 @@ const clicks = Object.fromEntries(
     list.split(' ').map((a) => [a, name]),
   ),
 )
+// Everything outside of fights, the most common first. It is loaded early, because a
+// button that answers late is worse than a silent one.
+export const everyday = [
+  ...'tap page open close bag steps pay earn bid gavel skill portal horn'.split(' '),
+  ...new Set([...Object.values(clicks), ...Object.values(materials)]),
+  ...'trinket rune eat drink shatter'.split(' '),
+  ...Object.keys(effects).filter((name) => /-\d$/.test(name)),
+]
 // The sound of a click, or nothing when the outcome is heard instead.
 export function click(a, item) {
   if (a === 'equip' || a === 'unequip') return wear(item)
