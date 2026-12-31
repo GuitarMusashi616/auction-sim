@@ -92,7 +92,7 @@ dark_wood, rough_wood, rock_surface, dark_rock, rust_coarse_01, rough_linen,
 brown_leather, leafy_grass, bark_brown_02, cobblestone_floor_04
 
 
-Monsters and people (creatures/, people.glb)
+Monsters and people (creatures/, people/)
 
 Some monster faces start from the heads in the Human Base Meshes by Blender Studio
 (https://www.blender.org/download/demo-files/#assets), released under CC0.
