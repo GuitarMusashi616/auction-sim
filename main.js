@@ -10,7 +10,6 @@ import {
   ids,
   proficient,
   rarities,
-  retail,
   slotNames,
   statNames,
 } from './items.js'
@@ -28,6 +27,7 @@ import {
   cast,
   finish,
   recipe,
+  plans,
   repair,
   repairCost,
   discount,
@@ -49,12 +49,13 @@ import {
   purchaseUnits,
   auctionable,
   draft,
-  total,
+  lotTotal,
   amend,
   list,
   cancelListing,
   trend,
-  worth,
+  auctionValue,
+  materialCost,
 } from './town.js'
 import { dungeons, foeFor, foes, level, tiers } from './dungeons.js'
 import {
@@ -504,7 +505,7 @@ const field = (id, label, n) =>
   `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
-  const unit = coins(Math.round(worth(s, id) * retail))
+  const unit = coins(auctionValue(s, id))
   if (!history) return '<small>Guide price · ' + unit + ' each</small>'
   const peak = Math.max(...history)
   const bars = join(
@@ -546,7 +547,7 @@ function scale(typed) {
   if (!$('#each')) return
   if (typed) amend(lot, typed.id, Number(typed.value))
   for (const id of ['qty', 'min', 'buy'])
-    if (typed && id !== typed.id) $('#' + id).value = total(lot, id)
+    if (typed && id !== typed.id) $('#' + id).value = lotTotal(lot, id)
   const each = (id) => coins(Math.round(lot[id]))
   $('#each').innerHTML = `Each · Bid ${each('min')} · Buyout ${each('buy')}`
 }
@@ -593,7 +594,7 @@ function exchange() {
           (selected
             ? title(named(selected)) +
               prices(selected) +
-              `<p>Prices for the whole lot in copper</p><div class="order buy">${field('qty', 'Quantity', lot.qty)}${btn('all', 'All ' + count(s, selected))}${field('min', 'Opening bid', total(lot, 'min'))}${field('buy', 'Buyout', total(lot, 'buy'))}</div><small id="each"></small>${btn('list', 'List lot')}`
+              `<p>Prices for the whole lot in copper</p><div class="order buy">${field('qty', 'Quantity', lot.qty)}${btn('all', 'All ' + count(s, selected))}${field('min', 'Opening bid', lotTotal(lot, 'min'))}${field('buy', 'Buyout', lotTotal(lot, 'buy'))}</div><small id="each"></small>${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
@@ -1382,6 +1383,18 @@ function compare(id) {
     (worn ? '<small>Equipped ' + named(worn) + '</small>' : '')
   )
 }
+// What an item brings in, and what making it uses up.
+const appraise = (id) =>
+  '<div class="value">' +
+  join(
+    [
+      ['Merchant pays', payout(id)],
+      auctionable(id) && ['Auction value', auctionValue(s, id)],
+      plans[id] && ['Materials', materialCost(s, plans[id].inputs)],
+    ].filter(Boolean),
+    ([label, n]) => `<span>${label}</span>${coins(n)}`,
+  ) +
+  '</div>'
 function inspect(e) {
   const el = e.target.closest('.tile')
   if (!el) {
@@ -1395,6 +1408,8 @@ function inspect(e) {
     kindOf(id) +
     '</small>' +
     (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
+    // Damaged gear cannot be sold before it is repaired.
+    (el.closest('.damaged') ? '' : appraise(id)) +
     (hint ? '<small>' + hint + '</small>' : '')
   tip.hidden = false
   const r = el.getBoundingClientRect()
@@ -1408,7 +1423,7 @@ function inspect(e) {
     ) + 'px'
   tip.style.top =
     (r.bottom + tip.offsetHeight + 8 > innerHeight
-      ? r.top - tip.offsetHeight - 5
+      ? Math.max(6, r.top - tip.offsetHeight - 5)
       : r.bottom + 5) + 'px'
 }
 for (const name of ['pointerover', 'focusin'])

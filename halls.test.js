@@ -16,8 +16,11 @@ import {
   cancelListing,
   shop,
   payout,
+  auctionValue,
+  materialCost,
+  auctionable,
   draft,
-  total,
+  lotTotal,
   amend,
 } from './town.js'
 import { add, rand } from './core.js'
@@ -167,7 +170,7 @@ test('unit orders never draw from a lot holding the player’s bid', () => {
 })
 test('lot prices follow the quantity and keep a typed price per unit', () => {
   const lot = draft('ore')
-  const totals = () => ['qty', 'min', 'buy'].map((k) => total(lot, k))
+  const totals = () => ['qty', 'min', 'buy'].map((k) => lotTotal(lot, k))
   const [, min, buy] = totals()
   amend(lot, 'qty', 2)
   assert.deepEqual(totals(), [2, 2 * min, 2 * buy])
@@ -183,6 +186,16 @@ test('lot prices follow the quantity and keep a typed price per unit', () => {
   for (const n of [0, -1, 1.5, NaN])
     for (const k of ['qty', 'min', 'buy']) amend(lot, k, n)
   assert.deepEqual(totals(), [3, 100, 3 * buy])
+})
+test('auction value and material cost follow the market', () => {
+  const s = start(0)
+  s.market.fair.grain = 6
+  s.market.fair.herb = 5
+  assert.equal(auctionValue(s, 'grain'), 60)
+  assert.equal(materialCost(s, { grain: 2, herb: 1 }), 170)
+  assert.deepEqual(['junk', 'ore'].map(auctionable), [false, true])
+  add(s, 'junk', 1)
+  assert.match(list(s, 'junk', 1, 1, 2), /^Check/)
 })
 test('losing bids refunded, winning bids and sales settle once', () => {
   const s = start()

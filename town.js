@@ -119,6 +119,10 @@ export function worth(s, id) {
   const swing = trade ? s.market.fair[trade] / ITEMS[trade].base : 1
   return goods[id].base * swing
 }
+// What an item is worth at auction in copper, and what its ingredients are.
+export const auctionValue = (s, id) => Math.round(worth(s, id) * retail)
+export const materialCost = (s, inputs) =>
+  Object.entries(inputs).reduce((sum, [id, n]) => sum + auctionValue(s, id) * n, 0)
 function demand(s, id) {
   const trade = wholesale(id)
   if (!trade) return 0
@@ -286,7 +290,7 @@ export const draft = (id) => ({
   min: Math.round(goods[id].base * retail * 0.75),
   buy: Math.round(goods[id].base * retail * 1.2),
 })
-export const total = (lot, key) =>
+export const lotTotal = (lot, key) =>
   key === 'qty' ? lot.qty : Math.max(1, Math.round(lot[key] * lot.qty))
 // Takes what was typed into one field, where prices are for the whole lot.
 export function amend(lot, key, n) {
