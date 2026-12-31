@@ -92,14 +92,17 @@ export const everyone = [...heroes, ...Object.keys(worn), 'hair', 'plain', ...Ob
 // Gives a material the pictures that lie in the file of its paint.
 function fill(material) {
   const [, name] = material.name.match(/^(?:Outfit_)?(hair|folk|plain|mail|plate|leather|cloth)$/i) || []
-  if (!name || material.map) return
-  const { map, normalMap, roughnessMap, metalnessMap } =
-    loaded('people/' + name.toLowerCase()).scene.getObjectByName('paint').material
-  Object.assign(material, { map, normalMap, roughnessMap, metalnessMap })
+  if (!name) return
+  wrap(material, loaded('people/' + name.toLowerCase()).scene.getObjectByName('paint').material)
+}
+// Files may have been freed and loaded again since a material took its pictures.
+function wrap(material, { map, normalMap, roughnessMap, metalnessMap }) {
+  if (material.map !== map) Object.assign(material, { map, normalMap, roughnessMap, metalnessMap })
+  return material
 }
 // Paints color only where the red channel of the roughness map allows dye.
 function dyed(material, key, tint) {
-  return once(key, () => {
+  return wrap(once(key, () => {
     const mat = material.clone()
     mat.vertexColors = !tint
     mat.onBeforeCompile = (shader) => {
@@ -113,7 +116,7 @@ function dyed(material, key, tint) {
     }
     mat.customProgramCacheKey = () => 'dyed' + !!tint
     return mat
-  })
+  }), material)
 }
 function tintOf(outfit, dye) {
   const [plain, pure] = cloth[outfit]
@@ -242,7 +245,7 @@ export function figure(
     o.frustumCulled = false
     o.raycast = () => {}
     if (part === 'hair' || part === 'beard') {
-      o.material = once('strands', () => {
+      o.material = wrap(once('strands', () => {
         const mat = o.material.clone()
         Object.assign(mat, {
           transparent: false,
@@ -255,7 +258,7 @@ export function figure(
         })
         mat.normalScale.setScalar(0.6)
         return mat
-      })
+      }), o.material)
     } else if (part === 'wear') {
       spread(o.geometry)
       o.material = dyed(o.material, 'folk' + extra, null)
@@ -393,7 +396,7 @@ export function figure(
     care = 1,
     struck = false
   function live(t) {
-    const dt = last == null ? 0 : Math.min(0.1, t - last)
+    const dt = last == null ? 0 : clamp(t - last, 0, 0.1)
     last = t
     if (settling > 0) {
       settling -= dt

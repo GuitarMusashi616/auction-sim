@@ -1,5 +1,6 @@
 // Thornkeep: a castle courtyard at dusk that briars have split open.
 import * as T from '../assets/engine.js'
+import { handheld } from '../device.js'
 import { put, stage } from '../models.js'
 import { view } from '../scene.js'
 import { begin, clock, hearth, motes, painted, plant, reflections, scatter, setting, shaft, sky } from './place.js'
@@ -171,7 +172,8 @@ const made = () =>
       const mesh = p[name]
       mesh.material = mat
       mesh.receiveShadow = true
-      mesh.castShadow = !['floor', 'soil', 'keep'].includes(name)
+      // Thorns are thinner than a point of the small shadow maps of phones.
+      mesh.castShadow = !['floor', 'soil', 'keep', handheld && 'thorns'].includes(name)
       if (name.startsWith('camp')) camp.push(mesh)
       else still.add(mesh)
     }

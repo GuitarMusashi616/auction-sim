@@ -141,6 +141,7 @@ function station(j, root, rank = 0) {
   const size = j === 5 ? 1 : 0.42,
     y = heights[j]
   const crystal = piece('Crystal', 0, y, 0, size, root)
+  crystal.userData.moves = true
   glow(root, 0, y, 0, 1.3 * size, 1.3 * size, 0x8a5cff, 0.34)
   updates.push((t) => {
     crystal.rotation.y = t * 0.6

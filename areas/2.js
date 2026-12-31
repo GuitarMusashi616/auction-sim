@@ -2,6 +2,7 @@
 import * as T from '../assets/engine.js'
 import { glow, group, once, stage } from '../models.js'
 import { light, updates } from '../scene.js'
+import { handheld } from '../device.js'
 import { graphics, mirrors } from '../renderer.js'
 import { spots } from '../arenas.js'
 import { atmosphere, campfire, clock, color, flat, ground, haze, hazeCode, motes, noise, pieces, show, skin, veil } from './cavern.js'
@@ -125,7 +126,7 @@ void main(){
     o.rotation.x = -Math.PI / 2
     o.position.set(0, WATER, -13)
     // The mirror draws the place a second time. Lower settings draw it smaller,
-    // and the lowest only every third frame.
+    // and the lowest only every third frame. So do phones.
     const reflect = o.onBeforeRender
     o.onBeforeRender = () => {}
     let level,
@@ -138,7 +139,7 @@ void main(){
         frame = 0
       }
       o.updateWorldMatrix(true, false)
-      if (level !== 'low' || frame++ % 3 === 0) reflect.apply(o, scene)
+      if (!(handheld || level === 'low') || frame++ % 3 === 0) reflect.apply(o, scene)
     }
     mirrors.push(o)
     return o

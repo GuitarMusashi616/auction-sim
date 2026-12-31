@@ -1083,7 +1083,7 @@ const panels = {
     ) +
     '</div>' +
     (graphics.choice === 'auto'
-      ? `<small>Lowers itself on slow ${byFinger() ? 'devices' : 'computers'}. Now ${graphics.level}.</small>`
+      ? `<small>${byFinger() ? 'Adapts to this device' : 'Lowers itself on slow computers'}. Now ${graphics.level}.</small>`
       : '') +
     title('Sound') +
     join(
