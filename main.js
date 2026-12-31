@@ -95,6 +95,7 @@ import { areas } from './arenas.js'
 import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
 import { migrate } from './saves.js'
+import { setVolume as setSound, volume } from './audio.js'
 
 const key = 'ember-exchange-v3'
 let s
@@ -1039,6 +1040,16 @@ const panels = {
     (graphics.choice === 'auto'
       ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
       : '') +
+    title('Sound') +
+    join(
+      [
+        ['music', 'Music'],
+        ['effects', 'Effects'],
+      ],
+      ([id, name]) =>
+        `<label class="slider">${name} <output>${Math.round(volume[id] * 100)}%</output><input id="${id}" data-sound type="range" min="0" max="1" step="0.05" value="${volume[id]}"></label>`,
+    ) +
+    btn('mute', volume.mute ? 'Unmute' : 'Mute') +
     title('Emberfall') +
     '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p>' +
     btn('reset', 'Start over'),
@@ -1050,6 +1061,8 @@ function draw(el, html) {
   el.innerHTML = html
   drawn.set(el, html)
 }
+const speaker = (off) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'}"/></svg>`
 function heading() {
   draw(
     $('header'),
@@ -1059,10 +1072,12 @@ function heading() {
       (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
       wallet() +
+      btn('mute', speaker(volume.mute), 1, false, 'mute') +
       btn('guide', 'Menu') +
       btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag'),
   )
   $('.bag').setAttribute('aria-label', 'Backpack')
+  $('.mute').setAttribute('aria-label', volume.mute ? 'Unmute' : 'Mute')
 }
 function render(keep = false) {
   if (panel !== 'report' && !live.show && !live.trip) s.report = guests = null
@@ -1237,6 +1252,7 @@ document.addEventListener('click', (e) => {
     const [i, slot] = v.split('-')
     hand(() => personal(s, Number(i), slot))
   } else if (a === 'graphics') setGraphics(v)
+  else if (a === 'mute') setSound('mute', !volume.mute)
   else if (a === 'guide') {
     bag = false
     panel = 'guide'
@@ -1582,6 +1598,11 @@ document.addEventListener('input', ({ target }) => {
   if (['qty', 'min', 'buy'].includes(target.id)) scale(target)
   if (target.type !== 'range') return
   const value = Number(target.value)
+  if ('sound' in target.dataset) {
+    setSound(target.id, value)
+    target.previousElementSibling.value = Math.round(value * 100) + '%'
+    return
+  }
   if (target.id === 'volume') setVolume(s, value)
   else s.speed = value
   target.previousElementSibling.value = value + '×'
