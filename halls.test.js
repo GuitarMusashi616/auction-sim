@@ -29,8 +29,11 @@ import {
   visiblePlans,
   jobs,
   plans,
+  disenchant,
+  salvage,
+  salvageable,
 } from './crafts.js'
-import { formulas } from './items.js'
+import { essences, formulas, goods } from './items.js'
 
 test('currency, limited merchant stock, timed refill and sale discount', () => {
   const s = start()
@@ -67,6 +70,13 @@ test('a new player can learn, buy ingredients and craft with every profession', 
     study(s, p.id)
     for (const [id, qty] of Object.entries(p.inputs))
       if (id === 'bottle') shop(s, id, true)
+      else if (essences.includes(id)) {
+        // The only source is gear, such as Tarn's plain bands.
+        shop(s, 'bands_0_common', true)
+        disenchant(s, 'bands_0_common', 0)
+        finish(s, 5000)
+        assert.equal(s.inv[id], qty)
+      }
       else purchaseUnits(s, id, qty, quoteUnits(s, id, qty).total)
     cast(s, p.id, 0)
     finish(s, 5000)
@@ -329,7 +339,10 @@ test('a new guild can hire, craft, fight and fund the next party after a wipe', 
     cast(s, id, 0)
     finish(s, 5000)
   }
-  for (const tier of [0, 1, 2]) hire(s, tier)
+  for (const [tier, type] of [5, 2, 0].entries()) {
+    s.offers[0][tier].type = type
+    hire(s, tier)
+  }
   equip(s, 0, 'dagger_0')
   equip(s, 0, 'draught_0')
   for (const [i, id] of [
@@ -367,5 +380,112 @@ test('merchant inventory never overlaps monster drops or NPC auctions', () => {
     for (let i = 0; i < 500; i++) {
       for (const { id } of spoils(s, true)) assert.ok(!(id in s.stock), id)
     }
+  }
+})
+
+// An enchanter with one item in the backpack.
+function enchanter(id, level, rank = 0) {
+  const s = start(0)
+  s.skills[5] = { level, rank }
+  s.inv = { [id]: 1 }
+  return s
+}
+test('disenchanting takes time, destroys the item and leaves the essence of its rank', () => {
+  const id = 'sword_1_common'
+  const s = enchanter(id, 50, 1)
+  disenchant(s, id, 1000)
+  assert.equal(s.inv[id], 0)
+  assert.ok(s.cast.salvage)
+  // Nothing else can be made or destroyed meanwhile, and a reload changes nothing.
+  add(s, 'cap_0_common', 1)
+  disenchant(s, 'cap_0_common', 1000)
+  assert.equal(s.inv.cap_0_common, 1)
+  const copy = JSON.parse(JSON.stringify(s))
+  const { end } = s.cast
+  assert.ok(end - 1000 === salvage(s, id).duration)
+  assert.equal(finish(s, end - 1), undefined)
+  for (const g of [s, copy]) {
+    assert.match(finish(g, end), /^Disenchanted: 1 × Bright filings · Enchanting \+1$/)
+    assert.equal(finish(g, end), undefined)
+    assert.equal(g.inv.filings, 1)
+    assert.equal(g.skills[5].level, 51)
+    assert.equal(g.cast, null)
+    assert.equal(g.made, 0)
+  }
+})
+test('disenchanting needs the profession, the skill and unworn gear without a rune', () => {
+  const refuse = (s, id) => {
+    const before = JSON.stringify(s)
+    disenchant(s, id, 0)
+    assert.equal(JSON.stringify(s), before, id)
+  }
+  const none = start(0)
+  add(none, 'sword_0', 1)
+  refuse(none, 'sword_0')
+  refuse(enchanter('sword_1_common', 49), 'sword_1_common')
+  // Skill alone does not replace the rank.
+  refuse(enchanter('sword_1_common', 60), 'sword_1_common')
+  refuse(enchanter('sword_4', 223, 4), 'sword_4')
+  for (const id of ['ember_0', 'stew_0', 'ore', 'hearthstone', 'ash'])
+    refuse(enchanter(id, 235, 4), id)
+  const s = enchanter('sword_0', 235, 4)
+  s.inv = {}
+  s.broken = ['sword_0']
+  refuse(s, 'sword_0')
+})
+test('better gear needs more skill and time and leaves more, and weak gear stops teaching', () => {
+  const s = enchanter('sword_0', 1)
+  const gear = Object.keys(goods).filter(salvageable)
+  assert.ok(gear.length > 200)
+  const yields = (id) => {
+    const { essence, better, least, most, odds } = salvage(s, id)
+    const extra = better ? goods[better].base * odds * 0.01 : 0
+    return ((least + most) / 2) * goods[essence].base + extra
+  }
+  const steps = {}
+  for (const id of gear) {
+    const { rank, rarity } = goods[id]
+    const p = salvage(s, id)
+    steps[rank * 5 + rarity] = [p.level, p.duration, yields(id)]
+    assert.equal(p.essence, essences[rank])
+    // Worth less than the item, so nobody buys gear only to break it.
+    assert.ok(yields(id) < goods[id].base, id)
+  }
+  for (const [n, now] of Object.entries(steps))
+    for (const next of [Number(n) + 1, Number(n) + 5])
+      if (steps[next] && (next % 5 || next - n === 5))
+        assert.ok(steps[next].every((v, i) => v > now[i]), n + ' ' + next)
+  for (const [level, color, chance] of [
+    [1, 'orange', 100],
+    [13, 'yellow', 85],
+    [26, 'green', 50],
+    [41, 'gray', 0],
+  ]) {
+    s.skills[5].level = level
+    const p = salvage(s, 'sword_0_common')
+    assert.deepEqual([p.color, p.chance], [color, chance])
+  }
+  // Common gear of every rank opens with the rank itself.
+  for (const [rank, level] of gates.entries())
+    assert.equal(salvage(s, 'sword_' + rank + '_common').level, level)
+})
+test('the yields shown are the yields given', () => {
+  for (const id of ['robe_0', 'sword_2', 'sword_3', 'sword_4']) {
+    const s = enchanter(id, 300, 4)
+    const p = salvage(s, id)
+    let sum = 0,
+      extra = 0
+    const n = 2000
+    for (let i = 0; i < n; i++) {
+      s.inv = { [id]: 1 }
+      disenchant(s, id, 0)
+      finish(s, 1e4)
+      const got = s.inv[p.essence]
+      assert.ok(got >= p.least && got <= p.most)
+      sum += got
+      extra += s.inv[p.better] || 0
+    }
+    assert.ok(Math.abs(sum / n - (p.least + p.most) / 2) < 0.1, id)
+    assert.ok(Math.abs((extra / n) * 100 - p.odds) < 4, id)
   }
 })

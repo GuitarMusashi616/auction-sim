@@ -1,6 +1,6 @@
 import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 import { initMarket, tickMarket, forecast, book } from './market.js'
-import { goods, ids, reagents, retail, starters } from './items.js'
+import { essences, goods, ids, reagents, retail, starters } from './items.js'
 import { dungeons } from './dungeons.js'
 import { post } from './party.js'
 
@@ -65,6 +65,7 @@ export function start(now = Date.now()) {
     lots: [],
     receipts: [],
     refill: {},
+    hearth: 0,
     stock: { ...stock },
     updated: now,
     elapsed: 0,
@@ -83,14 +84,17 @@ export function start(now = Date.now()) {
 
 // Lots on offer and the thirty-second ticks an empty shelf takes to refill.
 // Scarce reagents sell far above their value. Dungeons are the better source.
-// NPCs never offer common or uncommon equipment and supplies.
+// NPCs never offer common or uncommon equipment and supplies, and nobody but an
+// enchanter has essences. Two hours pass before the next hearthstone.
 const shelves = Object.fromEntries(
   ids
-    .filter((id) => id !== 'junk' && id !== 'bottle')
+    .filter((id) => !['junk', 'bottle', ...essences].includes(id))
     .map((id) => {
       const { slot, rarity } = goods[id]
       if (reagents.includes(id))
         return [id, { lots: 1, ticks: 240, markup: 2.2 }]
+      if (id === 'hearthstone')
+        return [id, { lots: 1, ticks: 240, markup: 1.5 }]
       if (id === 'crystal') return [id, { lots: 4, ticks: 60 }]
       if (!slot) return [id, { lots: 6, ticks: 20 }]
       if (rarity === 2) return [id, { lots: 2, ticks: 30 }]
@@ -153,6 +157,11 @@ export function refreshShops(s) {
     const reserved = s.lots.filter((lot) => lot.id === id).length
     for (let i = reserved; i < capacity(s, id); i++) offerLot(s, id, i)
   }
+}
+// Puts a good on offer that an older save has never seen.
+export function introduce(s, id) {
+  const lots = s.lots.filter((lot) => lot.id === id).length
+  for (let i = lots; i < capacity(s, id); i++) offerLot(s, id, i)
 }
 export function setVolume(s, volume) {
   s.volume = volume

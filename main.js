@@ -31,6 +31,9 @@ import {
   repair,
   repairCost,
   discount,
+  disenchant,
+  salvage,
+  salvageable,
 } from './crafts.js'
 import {
   start,
@@ -77,7 +80,7 @@ import {
   personal,
   thirsty,
 } from './supplies.js'
-import { enter, march, step, manaCost } from './combat.js'
+import { enter, march, step, manaCost, retreat, hearthLeft } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
 import { file, names, trait } from './creatures.js'
@@ -176,6 +179,7 @@ let page = s.fight || s.report ? 4 : 0,
   member = 0,
   chosen = '',
   bidding = false,
+  asking = '',
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 // The rules finish a round before the screen shows it. This is the state on
@@ -205,6 +209,13 @@ const uses = {
   scale: 'Expert masterworks',
   heart: 'Master masterworks',
   junk: 'Sell to a merchant',
+  ash: 'Novice enchants · Left by disenchanting',
+  filings: 'Apprentice enchants · Left by disenchanting',
+  thread: 'Journeyman enchants · Left by disenchanting',
+  glass: 'Expert enchants · Left by disenchanting',
+  light: 'Master enchants and hearthstones · Left by disenchanting',
+  hearthstone:
+    'Brings a party home from camp with everything it carries · Works every 30 minutes',
 }
 const supplies = { food: 'health for all', health: 'health', mana: 'mana' }
 const cap = (t) => t[0].toUpperCase() + t.slice(1)
@@ -230,7 +241,7 @@ const describe = (id) => {
 }
 const kindOf = (id) => {
   const { rarity, slot, type, masterwork } = goods[id]
-  const place = slotNames[slot] || (slot ? 'Supply' : 'Material')
+  const place = slotNames[slot] || (slot || id === 'hearthstone' ? 'Supply' : 'Material')
   return (
     cap(rarities[rarity]) +
     (masterwork ? ' masterwork' : '') +
@@ -429,6 +440,9 @@ function cookbook(learn) {
   return (
     title(jobs[j] + ' · ' + ranks[skill.rank]) +
     `<p>Skill ${skill.level}${gates[skill.rank + 1] ? ' / ' + gates[skill.rank + 1] : ''}</p>` +
+    (!learn && j === 5
+      ? action('panel', 'Disenchant gear', 'disenchant')
+      : '') +
     (join(visiblePlans(s, j, learn), ({ id }) => {
       const { level, rank, color, chance, fee, duration, inputs, ready } =
           recipe(s, id),
@@ -447,6 +461,31 @@ function cookbook(learn) {
       )
     }) || '<p>Learn a recipe from your trainer first.</p>') +
     (!learn && j === 1 ? repairs() : '')
+  )
+}
+// Rare and better gear asks for a second click.
+function altar() {
+  const list = held(s)
+    .filter(salvageable)
+    .map((id) => ({ id, ...salvage(s, id) }))
+    .sort((a, b) => b.able - a.able || goods[a.id].base - goods[b.id].base)
+  return (
+    title('Disenchant') +
+    `<p>Skill ${s.skills[5].level} · Destroys the item and keeps its essence.</p>` +
+    (join(list, (p) => {
+      const { id, essence, least, most, better, odds } = p
+      const sure = asking === 'disenchant' + id
+      return row(
+        `${named(id)}<div class="formula">${tile(id, count(s, id))} → ${tile(essence, least === most ? least : least + '–' + most)}${odds ? tile(better, odds + '%') : ''}</div><small class="${p.able ? p.color : 'red'}">${ranks[p.rank]} · Skill ${p.level} · ${p.duration / 1000}s${p.able ? ` · ${p.chance}% +1` : ' · Too difficult'}</small>`,
+        btn(
+          'disenchant',
+          sure ? 'Destroy it?' : 'Disenchant',
+          id,
+          !p.able || s.cast,
+          sure ? 'active' : '',
+        ),
+      )
+    }) || '<p>No gear in your backpack. Damaged gear needs repair first.</p>')
   )
 }
 function backpack() {
@@ -528,7 +567,7 @@ const shelves = {
   Weapons: ['weapon'],
   Armor: ['armor', 'wrist', 'head'],
   Accessories: ['back', 'trinket', 'weaponRune', 'armorRune', 'wristRune'],
-  Supplies: ['food', 'health', 'mana'],
+  Supplies: ['food', 'health', 'mana', 'hearthstone'],
 }
 function exchange() {
   const { now } = forecast(s)
@@ -572,13 +611,16 @@ function exchange() {
     )
   }
   const mine = filter === own
-  const sold = ({ slot }) =>
-    slot ? shelves[filter]?.includes(slot) : filter === 'Materials'
-  const lots = s.lots.filter((l) => (mine ? l.bid : sold(goods[l.id])))
+  const sold = (id) => {
+    const shelf = goods[id].slot ?? id
+    const place = Object.keys(shelves).find((t) => shelves[t].includes(shelf))
+    return filter === (place ?? 'Materials')
+  }
+  const lots = s.lots.filter((l) => (mine ? l.bid : sold(l.id)))
   const stock = (
     mine
       ? [...new Set(lots.map((l) => l.id))]
-      : tradable.filter((id) => sold(goods[id]))
+      : tradable.filter(sold)
   ).sort((a, b) => goods[a].base - goods[b].base || a.localeCompare(b))
   if (!lots.some((l) => l.id === chosen)) chosen = ''
   const listings = mine
@@ -785,9 +827,25 @@ function battle() {
      : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
     `<div class="grid">${belt || '<small>No supplies</small>'}</div>
- <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
+ <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') + escape() : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
+}
+function escape() {
+  const n = count(s, 'hearthstone'),
+    left = Math.ceil(hearthLeft(s, Date.now()) / 60000)
+  const sure = asking === 'retreat'
+  const label = left ? 'ready in ' + left + ' min' : n || 'no hearthstone'
+  return (
+    btn(
+      'retreat',
+      sure ? 'Use a hearthstone?' : 'Retreat · ' + label,
+      '',
+      !n || !!left,
+      sure ? 'active' : '',
+    ) +
+    '<small>Ends the run. Keeps loot, supplies and gear, which needs repair.</small>'
+  )
 }
 const marks = ({ shield, poison }) =>
   (shield > 0 ? `<em class="shield">${shield}</em>` : '') +
@@ -831,11 +889,11 @@ function gauges() {
   foe.classList.toggle('acting', !!turn?.foe)
 }
 function report() {
-  const { won, dungeon, wave, loot, gold, gear, belt, fallen } = s.report
+  const { won, fled, dungeon, wave, loot, gold, gear, belt, fallen } = s.report
   const part = (name, items) =>
     items.length ? `<h3>${name}</h3>` + stacks(items) : ''
-  return won
-    ? title('Victory · ' + dungeons[dungeon].name) +
+  return won || fled
+    ? title((won ? 'Victory · ' : 'Retreated · ') + dungeons[dungeon].name) +
         (fallen.length
           ? `<p>Fallen: ${join(fallen, (type, i) => (i ? ', ' : '') + classes[type].name)}</p>`
           : '') +
@@ -868,6 +926,7 @@ const panels = {
   gear,
   pack: larder,
   repair: workbench,
+  disenchant: altar,
   report,
   map: () =>
     title('Choose a dungeon') +
@@ -908,7 +967,7 @@ const panels = {
       ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
       : '') +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -991,7 +1050,7 @@ function render(keep = false) {
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
-    ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+    ? `<div>${s.cast.salvage ? 'Disenchanting ' : ''}${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused) $(focused)?.focus({ preventScroll: true })
   display(scene(), seen(), panel, npc)
@@ -1000,6 +1059,7 @@ function render(keep = false) {
 const number = (id) => Number($('#' + id).value)
 const trail = []
 function back() {
+  asking = ''
   if (bag) {
     bag = false
     $('aside').hidden = true
@@ -1023,8 +1083,11 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return
   const { a, v } = b.dataset,
     n = Number(v),
-    old = panel
+    old = panel,
+    // A double click does not count as a second thought.
+    sure = asking === a + v && e.detail < 2
   let msg
+  asking = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
     chosen = selected = ''
@@ -1099,7 +1162,13 @@ document.addEventListener('click', (e) => {
     j = n
     panel = 'bench'
   } else if (a === 'cast') cast(s, v, Date.now())
-  else if (a === 'repair') msg = repair(s, v)
+  else if (a === 'disenchant') {
+    if (goods[v].rarity < 2 || sure) disenchant(s, v, Date.now())
+    else asking = a + v
+  } else if (a === 'retreat') {
+    if (sure) flee()
+    else asking = a
+  } else if (a === 'repair') msg = repair(s, v)
   else if (a === 'buy' || a === 'dump') msg = shop(s, v, a === 'buy')
   else if (a === 'filter') {
     filter = v
@@ -1244,8 +1313,16 @@ function round() {
     live.show = perform(before, { fight, party })
     live.show.clock.pace(s.haste)
   } else if (s.fight) pause(0)
-  else return depart({ ...s, fight, parties: s.parties.with(s.dungeon, party) })
+  else return homeward(fight, party)
   render(true)
+}
+const homeward = (fight, party) =>
+  depart({ ...s, fight, parties: s.parties.with(s.dungeon, party) })
+function flee() {
+  const { fight } = s,
+    party = team(s)
+  retreat(s, Date.now())
+  if (!s.fight) homeward(fight, party)
 }
 function conclude() {
   trail.length = 0

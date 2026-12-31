@@ -1,4 +1,4 @@
-import { rand, add, log } from './core.js'
+import { rand, add, count, log } from './core.js'
 import { classes, goods, weapons } from './items.js'
 import { dungeons, foeFor, foes, grit, waves } from './dungeons.js'
 import { stats, team } from './party.js'
@@ -66,8 +66,9 @@ function rest(s) {
   Object.assign(s.fight, { camp: true, cheer: 0, fed: false, events: [] })
   for (const m of team(s)) Object.assign(m, { shield: 0, poison: 0, drunk: [] })
 }
-// Every kill pays. Only a victorious party recovers its equipment and supplies.
-function conclude(s, won) {
+// Every kill pays. Equipment and supplies only come home after a victory or a
+// retreat.
+function conclude(s, won, fled = false) {
   const { loot, gold, wave } = s.fight
   const party = team(s)
   const gear = party.flatMap((m) => Object.values(m.gear))
@@ -82,18 +83,33 @@ function conclude(s, won) {
     belt: [...s.belt, ...party.flatMap((m) => Object.values(m.potions ?? {}))],
     fallen,
   }
+  if (fled) s.report.fled = true
   s.gold += gold
   for (const { id, qty } of loot) add(s, id, qty)
-  if (won) {
+  if (won || fled) {
     for (const id of s.report.belt) add(s, id, 1)
     s.broken.push(...gear)
+  }
+  if (won) {
     s.cleared = Math.max(s.cleared, s.dungeon + 1)
     s.rerolls[s.dungeon] = 0
   }
   s.belt = []
   s.parties[s.dungeon] = []
   s.fight = null
-  log(s, dungeons[s.dungeon].name + (won ? ' cleared' : ' · Party lost'))
+  const end = won ? ' cleared' : fled ? ' · Retreated' : ' · Party lost'
+  log(s, dungeons[s.dungeon].name + end)
+}
+// A hearthstone brings the party home from a camp with everything it carries. The
+// next one only works after half an hour. s.hearth is when that is over.
+const cooling = 30 * 60000
+export const hearthLeft = (s, now) =>
+  Math.min(cooling, Math.max(0, (s.hearth || 0) - now))
+export function retreat(s, now) {
+  if (!s.fight?.camp || !count(s, 'hearthstone') || hearthLeft(s, now)) return
+  add(s, 'hearthstone', -1)
+  s.hearth = now + cooling
+  conclude(s, false, true)
 }
 // Every round leaves a list of events in the order they happened, which the scene
 // plays back. By is the member who acts and i the member it happens to:

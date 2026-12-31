@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   classes,
+  cost as worthOf,
   equipment,
+  essences,
   formulas,
   goods,
   hosts,
@@ -15,12 +17,15 @@ import {
   weapons,
 } from './items.js'
 import { add, count } from './core.js'
-import { jobs, plans } from './crafts.js'
+import { gates, jobs, plans } from './crafts.js'
 import { equip, obstacle, stats, unequip } from './party.js'
+import { dungeons } from './dungeons.js'
+import { spoils } from './loot.js'
 import { enter, step } from './combat.js'
 import {
   capacity,
   counters,
+  introduce,
   purchaseUnits,
   quoteUnits,
   setVolume,
@@ -122,7 +127,7 @@ test('professions only make their own goods', () => {
       ...new Set(
         formulas
           .filter((f) => jobs[f.j] === job)
-          .map(({ id }) => goods[id].type || goods[id].slot),
+          .map(({ id }) => goods[id].type || goods[id].slot || id),
       ),
     ].sort()
   assert.deepEqual(made('Cooking'), ['food'])
@@ -140,6 +145,7 @@ test('professions only make their own goods', () => {
   assert.deepEqual(made('Leatherworking'), ['bow', 'leather'])
   assert.deepEqual(made('Enchanting'), [
     'armorRune',
+    'hearthstone',
     'staff',
     'wand',
     'weaponRune',
@@ -186,7 +192,9 @@ test('scarce reagents can be bought and every recipe has a source of ingredients
   const s = start(0)
   const sold = new Set([...tradable, ...counters.flatMap(Object.keys)])
   for (const { inputs } of Object.values(plans))
-    assert.ok(Object.keys(inputs).every((id) => sold.has(id)))
+    assert.ok(
+      Object.keys(inputs).every((id) => sold.has(id) || essences.includes(id)),
+    )
   for (const [i, id] of reagents.entries()) {
     const used = Object.values(plans).filter((p) => p.inputs[id])
     assert.ok(used.length)
@@ -197,6 +205,52 @@ test('scarce reagents can be bought and every recipe has a source of ingredients
     purchaseUnits(s, id, 1, quoteUnits(s, id, 1).total)
     assert.equal(count(s, id), 1)
   }
+})
+test('essences come from disenchanting alone and every enchant binds its own', () => {
+  const s = start(0)
+  for (const [rank, id] of essences.entries()) {
+    assert.equal(goods[id].rarity, rank)
+    assert.ok(!rank || goods[id].base > goods[essences[rank - 1]].base)
+    assert.ok(!tradable.includes(id) && !counters.some((c) => id in c))
+    // Yet a player may sell them.
+    add(s, id, 1)
+    assert.equal(list(s, id, 1, 1, 2), 'Lot listed.')
+    for (const p of Object.values(plans)) {
+      const rune = hosts[goods[p.id].slot] || p.id === 'hearthstone'
+      assert.equal(!!p.inputs[id], !!rune && p.rank === rank, p.id)
+    }
+  }
+  for (const dungeon of dungeons.keys())
+    for (let i = 0; i < 500; i++)
+      for (const { id } of spoils({ dungeon, seed: i }, true))
+        assert.ok(!essences.includes(id) && id !== 'hearthstone')
+})
+test('a hearthstone costs more than an early dungeon pays and less than a late outfit', () => {
+  const { base, rarity } = goods.hearthstone
+  assert.ok(base * 10 > 28000 && base * 10 < 32000)
+  assert.equal(rarity, 4)
+  const { inputs, level, j, rank } = plans.hearthstone
+  assert.ok(inputs[essences[4]] && inputs.heart)
+  assert.ok(level >= gates[4] + 20)
+  assert.deepEqual([jobs[j], rank], ['Enchanting', 4])
+  const outfit = equipment.map((slot) =>
+    Math.min(
+      ...formulas
+        .filter((f) => f.rank === 4 && goods[f.id].slot === slot)
+        .map((f) => goods[f.id].base),
+    ),
+  )
+  const price = (seed) => {
+    const s = { ...start(0), seed, lots: [] }
+    introduce(s, 'hearthstone')
+    return quoteUnits(s, 'hearthstone', 1).total
+  }
+  for (const seed of Array.from({ length: 200 }, (_, i) => i * 997)) {
+    const cost = price(seed)
+    assert.ok(cost > dungeons[2].coins, cost)
+    assert.ok(cost < 3 * outfit.reduce((a, b) => a + b) * 10, cost)
+  }
+  assert.ok(worthOf(inputs) < base)
 })
 // A party with one member of each given class.
 function party(...types) {
