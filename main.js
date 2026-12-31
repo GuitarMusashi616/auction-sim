@@ -52,7 +52,7 @@ import {
   trend,
   worth,
 } from './town.js'
-import { dungeons, foeFor, foes, level, tiers } from './dungeons.js'
+import { duties, dungeons, foeFor, foes, level, tiers } from './dungeons.js'
 import {
   choose,
   team,
@@ -65,6 +65,7 @@ import {
   unequip,
   potionSlots,
   dismiss,
+  duty,
   stats,
 } from './party.js'
 import {
@@ -75,9 +76,10 @@ import {
   unpack,
   use,
   personal,
+  cooldown,
   thirsty,
 } from './supplies.js'
-import { enter, march, step, manaCost } from './combat.js'
+import { enter, march, step, manaCost, pull } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
 import { file, names, trait } from './creatures.js'
@@ -640,9 +642,10 @@ const profile = (m) => {
     .join(' · ')
 }
 const training = ({ armor, weapons }) => cap([...armor, ...weapons].join(', '))
+const roleOf = (m) => duties[duty(m)].name
 const rankOf = (m) => tiers[m.tier] + ' · Lv ' + m.lv
 const card = (m, text, buttons) =>
-  `<div class="card">${portrait(m)}<div><b>${classes[m.type].name}</b><small>${rankOf(m)}</small><small>${text}</small></div><div>${buttons}</div></div>`
+  `<div class="card">${portrait(m)}<div><b>${classes[m.type].name}</b><small>${roleOf(m)} · ${rankOf(m)}</small><small>${text}</small></div><div>${buttons}</div></div>`
 const party = () =>
   title('Party · ' + dungeons[s.dungeon].name) +
   (join(team(s), (m, i) =>
@@ -724,7 +727,9 @@ function gear() {
     row(
       portrait(m) +
         profile(m) +
-        '<small>Uses ' +
+        '<small>' +
+        roleOf(m) +
+        ' · Uses ' +
         training(classes[m.type]).toLowerCase() +
         '</small>',
     ) +
@@ -757,11 +762,13 @@ function battle() {
         null,
         !s.fight || !thirsty(team(s)[i], slot),
         false,
-        'Use on this recruit',
+        s.fight && cooldown(team(s)[i])
+          ? 'Ready in ' + cooldown(team(s)[i]) + ' rounds'
+          : 'Use on this recruit',
         i + '-' + slot,
       ),
     )
-    return `<div class="ally">${portrait(m)}<div><b>${classes[m.type].name}</b>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses">${doses}</div>`}</div><p class="marks"></p></div>`
+    return `<div class="ally">${portrait(m)}<div><b>${classes[m.type].name}</b><div class="threat" title="Threat"><small>${roleOf(m)}</small><span><i></i></span></div>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses">${doses}</div>`}</div><p class="marks"></p></div>`
   }
   const steps = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
@@ -785,7 +792,7 @@ function battle() {
      : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
     `<div class="grid">${belt || '<small>No supplies</small>'}</div>
- <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions', '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
+ <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') : btn('manual', 'Auto potions' + (!s.manual && s.fight?.auto ? ' · ' + s.fight.auto : ''), '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
 }
@@ -819,7 +826,17 @@ function gauges() {
     const [life, mana] = el.querySelectorAll('.meter')
     fill(life, m.hp && Math.min(max.health, m.hp + extra('health')), max.health)
     if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
-    draw(el.querySelector('.marks'), m.hp ? marks(m) : '')
+    const target = !f.camp && f.hp > 0 && m.hp > 0 && f.focus === i
+    const rest = m.hp && s.fight ? cooldown(team(s)[i]) : 0
+    draw(
+      el.querySelector('.marks'),
+      (target ? '<em class="aim">Target</em>' : '') +
+        (m.hp ? marks(m) : '') +
+        (rest ? `<em class="rest" title="Rounds until the next potion">${rest}</em>` : ''),
+    )
+    el.querySelector('.threat i').style.width =
+      (f.camp || !m.hp ? 0 : 100 * pull(parties[dungeon], f.focus, i)) + '%'
+    el.classList.toggle('target', target)
     el.classList.toggle('dead', !m.hp)
     el.classList.toggle('acting', turn?.by === i)
   })
@@ -908,7 +925,7 @@ const panels = {
       ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
       : '') +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies.</p>' +
+    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
