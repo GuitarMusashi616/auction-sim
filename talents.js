@@ -38,9 +38,9 @@ const table = [
     pool: { name: 'Still Pool', max: 4, at: [0, 2], gives: { mana: 5 } },
     roots: { name: 'Deep Roots', max: 3, at: [1, 0], gives: { warding: 8, health: 2 } },
     quiet: { name: 'Quiet Steps', max: 3, at: [1, 2], gives: { threat: -8, dodge: 1 } },
-    hands2: { name: 'Gentle Hands', max: 3, at: [2, 0], needs: 'herbs', gives: { skill: 4 } },
+    soothe: { name: 'Gentle Hands', max: 3, at: [2, 0], needs: 'herbs', gives: { skill: 4 } },
     coals: { name: 'Banked Coals', max: 3, at: [2, 1], gives: { attack: 2, lasting: 10 } },
-    elders: { name: 'Voice of Elders', max: 1, at: [3, 0], needs: 'hands2', gives: { haste: 1, healing: 4 } },
+    elders: { name: 'Voice of Elders', max: 1, at: [3, 0], needs: 'soothe', gives: { haste: 1, healing: 4 } },
     river: { name: 'Endless River', max: 4, at: [3, 2], needs: 'pool', gives: { flow: 0.8, thrift: 2 } },
   },
   // Elf ranger

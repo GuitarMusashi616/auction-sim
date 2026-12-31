@@ -3,6 +3,7 @@ import { initMarket, tickMarket, forecast, book } from './market.js'
 import { essences, goods, ids, reagents, retail, starters } from './items.js'
 import { dungeons } from './dungeons.js'
 import { post } from './party.js'
+import { novices } from './mastery.js'
 
 export function coins(n) {
   return [
@@ -65,6 +66,7 @@ export function start(now = Date.now()) {
     parties: dungeons.map(() => []),
     offers: [],
     rerolls: dungeons.map(() => 0),
+    mastery: novices(),
     cleared: 0,
     listings: [],
     serial: 0,
