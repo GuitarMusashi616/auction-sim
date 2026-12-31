@@ -1,8 +1,9 @@
 // How the picture is framed on phones, upright and sideways. The camera stays where a
 // place wants it. Its focal length and the point it is centered on are chosen so that the
-// people fill the space that header, docks and panels leave free. Ordinary windows do not
+// people fill the space that header, docks and panels leave free. Computers do not
 // use any of this.
 import * as T from './assets/engine.js'
+import { handheld } from './device.js'
 import { clamp, pane, view } from './scene.js'
 // On is whether this window needs it, and tall whether people regroup to stand closer.
 // Focal, x and y are in pixels and describe the lens in use.
@@ -20,8 +21,8 @@ export const refresh = () => (stale = true)
 export const settleNow = () => (stale = jump = true)
 export function reshape() {
   const aspect = pane.w / pane.h
-  frame.on = aspect < 1.2 || pane.h < 500
-  frame.tall = aspect < 0.85
+  frame.on = handheld && (aspect < 1.2 || pane.h < 500)
+  frame.tall = handheld && aspect < 0.85
   settleNow()
 }
 const watched = new Set()

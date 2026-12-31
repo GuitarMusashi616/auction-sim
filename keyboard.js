@@ -1,5 +1,6 @@
 // Tells phone.css how much of the page a keyboard on the screen leaves free. The page
 // itself keeps its size, and the browser only moves the part that is seen.
+import { handheld } from './device.js'
 const { visualViewport: seen, document: page } = globalThis
 const typing = () => page.documentElement.hasAttribute('data-typing')
 function measure() {
@@ -13,4 +14,4 @@ function measure() {
   style.setProperty('--seen-top', seen.offsetTop + 'px')
   if (open && !before) page.activeElement.scrollIntoView({ block: 'center' })
 }
-if (seen && page) for (const name of ['resize', 'scroll']) seen.addEventListener(name, measure)
+if (handheld && seen) for (const name of ['resize', 'scroll']) seen.addEventListener(name, measure)

@@ -1,10 +1,12 @@
 # Playing on a phone
 
-How the game works on phones and tablets, and why. Desktop with a mouse stays exactly as it is, in looks and in behavior. No rule, price, odd, stat or save changes.
+How the game works on phones, and why. Computers keep the computer version, in looks and in behavior. No rule, price, odd, stat or save changes.
 
 ## Decisions
 
-**Input follows the pointer, not the device.** `html[data-input]` is `touch` or `mouse` after the last press, and starts from the main pointer. `device.js` exports `handheld` (main pointer is a finger) and `phone` (also a small screen) for choices made at startup, such as graphics.
+**Only phones get any of this.** A script in `index.html` looks at what the browser calls itself, sets `html[data-phone]` and adds `phone.css` and `touch.css`. Tablets, laptops with touch screens and small windows get the computer version, and so does a phone whose browser is told to ask for the desktop site. `device.js` exports the answer as `handheld`. `modules.test.js` checks it with a list of browsers.
+
+**On a phone, input follows the pointer.** `html[data-input]` is `touch` or `mouse` after the last press, because phones may have a mouse as well. On computers it is always `mouse`.
 
 **Looking at items.** Hover does not exist, so one sheet at the bottom of the screen takes its place. It shows everything the tooltip shows, larger, with the item's picture and a button for the action.
 

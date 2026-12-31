@@ -2,14 +2,23 @@
 <html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover"
+    content="width=device-width,initial-scale=1"
   />
   <meta name="theme-color" content="#151619" />
   <title>Ember Exchange • Emberfall</title>
   <link rel="icon" href="assets/icon.svg" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="phone.css" />
-  <link rel="stylesheet" href="touch.css" />
+  <script>
+    // Only phones get the phone version. Tablets, laptops with touch screens and small
+    // windows get the computer version. This is the only place that decides, and device.js
+    // passes it on. The links are written into the page so that nothing is drawn or
+    // measured before they are here.
+    if (/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent)) {
+      document.documentElement.dataset.phone = ''
+      document.querySelector('[name=viewport]').content += ',minimum-scale=1,viewport-fit=cover'
+      document.write('<link rel="stylesheet" href="phone.css" /><link rel="stylesheet" href="touch.css" />')
+    }
+  </script>
   <!-- All modules at once, instead of one after another as they ask for each other.
        modules.test.js checks the list. -->
   <link rel="modulepreload" href="main.js" />

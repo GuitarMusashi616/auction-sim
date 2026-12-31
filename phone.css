@@ -1,12 +1,6 @@
-/* Layout on small screens, upright and sideways. Desktop with a mouse uses none of it.
+/* Layout on phones, upright and sideways. Nothing else loads this file, see index.html.
    Fingers, narrow windows and low windows share the first part. After it come phones
    held upright, phones held sideways, and fights in both. */
-.back,
-nav .art,
-nav b,
-.window > .wallet {
-  display: none;
-}
 :root {
   --north: env(safe-area-inset-top, 0px);
   --east: env(safe-area-inset-right, 0px);

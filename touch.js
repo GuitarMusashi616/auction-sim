@@ -1,5 +1,6 @@
 // What fingers get in place of hover, right clicks and Escape: a sheet that explains an
 // item and holds its button, the hold that opens it, and the phone's way back.
+import { handheld } from './device.js'
 import { goods } from './items.js'
 import { refusal } from './giving.js'
 import { hurdle, pointFee } from './mastery.js'
@@ -9,11 +10,11 @@ import { talents } from './talents.js'
 
 const { dataset: mode } = document.documentElement
 export const byFinger = () => mode.input === 'touch'
-// Whether a finger caused this event. Focus and some browsers' clicks do not say what
+// Whether a finger on a phone caused this event. Focus and some browsers' clicks do not say what
 // they came from, so the last thing used decides.
 let keys = false
 export const fingered = (e) =>
-  e.pointerType ? e.pointerType !== 'mouse' : byFinger() && !keys
+  handheld && (e.pointerType ? e.pointerType !== 'mouse' : byFinger() && !keys)
 addEventListener('keydown', () => (keys = true), true)
 addEventListener('pointerdown', () => (keys = false), true)
 
@@ -262,7 +263,7 @@ export function touch({ state, explain, coins, notify, steps, back }) {
       swallow = false
       held = null
       drop()
-      if (e.pointerType === 'mouse' || !e.isPrimary) return
+      if (!fingered(e) || !e.isPrimary) return
       const key = aim(e.target)
       if (!key) return
       const ripe = () => {
