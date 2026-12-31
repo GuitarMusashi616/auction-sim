@@ -241,6 +241,8 @@ function sync() {
     const old = belongings.length
     stage.traverse((o) => {
       if (o.isLight || o.isInstancedMesh) o.dispose()
+      // People and monsters bring bones of their own, which live in a texture.
+      o.skeleton?.dispose()
     })
     build()
     for (const thing of belongings.splice(0, old)) thing.dispose()

@@ -63,6 +63,10 @@ function free(object) {
     }
   })
 }
+// Files whose models somebody holds on to. Only their place on the graphics card is
+// freed, and they return to it when they are drawn again.
+const held = new Set()
+export const hold = (name) => held.add(name)
 // Frees every file outside this list and the shared ones. Returns their names.
 export function keep(names) {
   const gone = [...files.keys()].filter(
@@ -70,6 +74,7 @@ export function keep(names) {
   )
   for (const name of gone) {
     free(files.get(name).scene)
+    if (held.has(name)) continue
     files.delete(name)
     pending.delete(name)
   }
