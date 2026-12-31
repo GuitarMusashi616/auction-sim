@@ -31,7 +31,7 @@ The plan and the agreements for phones and tablets. Desktop with a mouse stays e
 | Part | Files | Notes |
 | --- | --- | --- |
 | Touch | `touch.js`, `touch.css`, in `main.js` everything about `tip`, `inspect`, `contextmenu`, `back` and the phone's back button | |
-| Layout | `phone.css`, `index.html`, in `main.js` and `school.js` the markup of header, nav, docks, panels and fights | Keeps the selectors `header`, `nav`, `.dock`, `.arena`, `.window`, `aside`, `.tile`, `[data-a]` |
+| Layout | `phone.css`, `keyboard.js`, `index.html`, in `main.js` and `school.js` the markup of header, nav, docks, panels and fights | Keeps the selectors `header`, `nav`, `.dock`, `.arena`, `.window`, `aside`, `.tile`, `[data-a]` |
 | Scene | in `world.js` the pointer handlers and the camera, in `battle.js` `director` and `float`, the edges of `halls.js`, `portal.js` and `areas/` | Measures the space between header and dock itself, from their elements |
 | Drawing | `renderer.js`, `load.js`, `models.js`, `effects.js`, in `world.js` the start of `frame`, `sizeShadows` and lights | |
 | Main thread | in `main.js` `render`, `save`, `gauges`, `pulse`, `loop`, in `world.js` `sync`, `begin` and portraits, `audio.js`, updates in `battle.js` | |
@@ -40,4 +40,4 @@ Stay inside your part. When you need something elsewhere, make the smallest chan
 
 ## Testing
 
-`node tools/shoot.mjs script.mjs` has `phone`, `tap`, `hold`, `swipe` and `pinch`. `send` reaches everything else, such as `Emulation.setCPUThrottlingRate`. It draws in software, so its frame rates say nothing about a phone's graphics chip. Count draw calls, triangles, pixels, texture memory and script time instead. Set `QUALITY` to `low` or `auto` to work faster. Run `node --test` before each commit.
+`node tools/shoot.mjs script.mjs` has `phone`, `tap`, `hold`, `swipe` and `pinch`. `send` reaches everything else, such as `Emulation.setCPUThrottlingRate`. It draws in software, so its frame rates say nothing about a phone's graphics chip. Count draw calls, triangles, pixels, texture memory and script time instead. `node tools/shoot.mjs tools/measure.mjs` checks every panel and fight on all screen sizes for small, covered or overlapping targets and small text, with the saves of `tools/states.mjs`. Set `QUALITY` to `low` or `auto` to work faster. Run `node --test` before each commit.

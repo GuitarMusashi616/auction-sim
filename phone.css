@@ -1,1 +1,1084 @@
-/* Layout on small screens, upright and sideways. */
+/* Layout on small screens, upright and sideways. Desktop with a mouse uses none of it.
+   Fingers, narrow windows and low windows share the first part. After it come phones
+   held upright, phones held sideways, and fights in both. */
+.back,
+nav .art,
+nav b,
+.window > .wallet {
+  display: none;
+}
+:root {
+  --north: env(safe-area-inset-top, 0px);
+  --east: env(safe-area-inset-right, 0px);
+  --south: env(safe-area-inset-bottom, 0px);
+  --west: env(safe-area-inset-left, 0px);
+  /* What the header and the bar with the places take from the top, bottom and left. */
+  --head: calc(var(--north) + 52px);
+  --foot: calc(var(--south) + 58px);
+  --rail: calc(var(--west) + 64px);
+}
+@media (pointer: coarse), (max-width: 680px), (max-height: 500px) {
+  button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  header button,
+  .row button,
+  .tabs button,
+  .card button,
+  .slot button:not(.tile) {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .slot button:not(.tile) {
+    padding: 3px 2px;
+    font-size: 13px;
+  }
+  kbd {
+    display: none;
+  }
+  /* Names at the edge must not make the page wider than the screen. */
+  main {
+    overflow: clip;
+  }
+  h2,
+  .row + h2 {
+    margin-top: 20px;
+  }
+  header {
+    top: calc(var(--north) + 8px);
+    left: calc(var(--west) + 10px);
+    right: calc(var(--east) + 10px);
+  }
+  header .bag {
+    padding: 0 4px;
+  }
+  .brand small,
+  .person small,
+  .benches small {
+    font-size: 12px;
+  }
+  .dock > [data-a='enter'] {
+    min-width: 110px;
+    font: 18px Georgia;
+  }
+  /* The places, a picture above a name. */
+  nav {
+    bottom: calc(var(--south) + 8px);
+    align-items: stretch;
+  }
+  nav button,
+  nav button.active {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 6px 13px;
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  nav .art {
+    display: block;
+    width: 34px;
+    height: 34px;
+    filter: saturate(0.75) brightness(0.8);
+  }
+  nav .active .art {
+    --metal: #f0bd62;
+    filter: none;
+  }
+  .dock {
+    bottom: calc(var(--south) + 90px);
+  }
+  /* Panels keep their title and buttons in place while the rest scrolls below. */
+  .window,
+  aside {
+    padding: 0 18px 18px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 60px;
+  }
+  .window::before,
+  aside::before {
+    content: '';
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: block;
+    height: 52px;
+    margin: 0 -18px -52px;
+    border-bottom: 1px solid #83643e;
+    background: linear-gradient(#352c25, #211d1b);
+    box-shadow: 0 3px 8px #0007;
+  }
+  .window > .close,
+  .window > .back,
+  aside > .close {
+    position: sticky;
+    z-index: 3;
+    top: 4px;
+    display: grid;
+    place-items: center;
+    float: right;
+    width: 44px;
+    height: 44px;
+    margin: 4px -10px 0 6px;
+    padding: 0;
+    font: 26px/1 Georgia;
+  }
+  .window > .back {
+    margin-right: 0;
+  }
+  .window > .wallet + *,
+  aside > .close + h2 {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    height: 52px;
+    margin: 0 0 12px;
+    overflow: hidden;
+    line-height: 52px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .window > .wallet + .crew {
+    align-items: center;
+  }
+  .crew button {
+    height: 46px;
+    padding: 2px;
+    font-size: 12px;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crew .portrait {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 1px;
+  }
+  .crew + h2 {
+    margin-top: 0;
+  }
+  input:not([type='range']) {
+    min-height: 44px;
+    width: 104px;
+    font-size: 16px;
+  }
+  .slider input {
+    height: 44px;
+    margin: 0;
+  }
+  .choice {
+    min-height: 48px;
+  }
+  .buy button {
+    margin-bottom: 5px;
+  }
+  .order {
+    gap: 8px;
+  }
+  .count,
+  .steps i {
+    font-size: 12px;
+  }
+  /* The auction house keeps its shelves in one row. */
+  .wide .tabs {
+    position: sticky;
+    z-index: 2;
+    top: 52px;
+    flex-wrap: nowrap;
+    margin: 8px -18px;
+    padding: 6px 18px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    background: #1b1917;
+    border-bottom: 1px solid var(--rule);
+  }
+  .wide .tabs button {
+    flex: none;
+  }
+  .tabs .here {
+    color: #ffe7a4;
+    border-color: #cf9a4c;
+    background: linear-gradient(#793424, #411d19);
+  }
+  .window.wide {
+    scroll-padding-top: 116px;
+  }
+  /* Fights. Numbers can be read and potions can be hit. */
+  .meter {
+    height: 17px;
+  }
+  .meter + .meter {
+    height: 16px;
+  }
+  .meter span,
+  .meter + .meter span {
+    font-size: 12px;
+  }
+  .threat small {
+    font-size: 12px;
+  }
+  .marks em {
+    flex: none;
+    white-space: nowrap;
+  }
+  .foe .marks {
+    flex: none;
+  }
+  .foe small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doses {
+    gap: 2px;
+  }
+  .doses .tile,
+  .spoils .tile {
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+  }
+  .doses .art {
+    width: 38px;
+    height: 38px;
+  }
+  .doses {
+    margin-top: 5px;
+  }
+  .ask .back {
+    display: inline-block;
+    margin-left: 10px;
+  }
+}
+/* Phones held upright. */
+@media (max-width: 680px) and (orientation: portrait), (max-width: 680px) and (min-height: 501px) {
+  header {
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template: 26px 18px / 1fr repeat(4, auto);
+    align-content: center;
+    gap: 0 4px;
+    height: var(--head);
+    padding: var(--north) 6px 0 12px;
+    background: linear-gradient(#0d0e10f0, #0d0e10c0 70%, transparent);
+  }
+  .brand {
+    margin: 0;
+    min-width: 0;
+  }
+  .brand .art,
+  .brand small {
+    display: none;
+  }
+  .brand > div {
+    min-width: 0;
+  }
+  h1 {
+    overflow: hidden;
+    font-size: min(4.3vw, 18px);
+    line-height: 26px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  header .wallet {
+    grid-area: 2 / 1;
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  header button {
+    grid-row: 1 / 3;
+    padding: 0 9px;
+  }
+  nav {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: var(--foot);
+    padding-bottom: var(--south);
+    border-bottom: 0;
+    background: linear-gradient(#26211d, #100f0f);
+    box-shadow:
+      inset 0 1px #f3d9a01c,
+      0 -4px 14px #0009;
+  }
+  nav button,
+  nav button.active {
+    flex: 1;
+    padding: 0;
+    gap: 3px;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  nav button:last-child {
+    border-right: 0;
+  }
+  nav .art {
+    width: 32px;
+    height: 32px;
+  }
+  nav span {
+    display: none;
+  }
+  nav b {
+    display: block;
+    font-weight: normal;
+  }
+  .dock {
+    left: 6px;
+    right: 6px;
+    bottom: calc(var(--foot) + 6px);
+    transform: none;
+    width: auto;
+    max-width: none;
+    padding: 6px;
+    gap: 6px;
+  }
+  .dock > button {
+    flex: 1 1 28%;
+    padding: 6px 4px;
+  }
+  /* The way into the dungeon stands out below the preparations. */
+  .dock:has([data-a='enter']) > [data-v='map'] {
+    order: 1;
+    flex-basis: 40%;
+  }
+  .dock > [data-a='enter'] {
+    order: 1;
+    flex: 1 1 50%;
+    min-height: 48px;
+    font: 19px Georgia;
+  }
+  .dock > .risk {
+    order: 2;
+    width: 100%;
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+  }
+  /* A panel is a sheet that rises from the bottom, as high as it needs to be. */
+  .window,
+  .window.wide,
+  aside {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-height: calc(100dvh - var(--head));
+    padding: 0 14px calc(var(--south) + 16px);
+    border-width: 1px 0 0;
+    box-shadow:
+      0 -2px 0 #15120e,
+      0 -3px 0 #715e42,
+      0 -8px 30px #000c;
+  }
+  .window.wide {
+    top: var(--head);
+  }
+  .window::before,
+  aside::before {
+    margin-inline: -14px;
+  }
+  .wide .tabs {
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+  body:has(.window, aside:not([hidden])) nav {
+    visibility: hidden;
+  }
+  .window:has([data-a='subject']) {
+    top: var(--head);
+  }
+  h2 {
+    font-size: min(4.4vw, 20px);
+  }
+  .grid:has(.coins) {
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px 2px;
+  }
+  .tile .coins {
+    gap: 2px;
+  }
+  /* Two fields side by side, or a field and its button. */
+  .order.buy {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .order.buy label {
+    margin: 0;
+  }
+  .order.buy input {
+    width: 100%;
+    margin-top: 3px;
+  }
+  .order.buy button {
+    margin: 0;
+  }
+  .window > [data-a='list'] {
+    width: 100%;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .formula {
+    flex-wrap: wrap;
+  }
+  .person,
+  .benches button {
+    width: 29vw;
+    font-size: 12px;
+    white-space: normal;
+  }
+  .person small,
+  .benches small {
+    font-size: 12px;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+  .person small {
+    margin-inline: -10vw;
+  }
+  /* Four people in a row have names on two levels. */
+  .world:has(> .person:nth-child(4)):not(.portal) .person:nth-child(even) {
+    margin-top: -58px;
+  }
+  .recruit {
+    width: 19vw;
+  }
+  .floats b {
+    font-size: 21px;
+  }
+  .floats .crit {
+    font-size: 30px;
+  }
+  .grid.worn {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .grid.belt {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .tabs.classes button {
+    font-size: 12px;
+  }
+  .lesson {
+    grid-template-columns: 58px 1fr;
+  }
+  .lesson > :last-child {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .tree {
+    grid-template-columns: 16px repeat(4, minmax(58px, 72px));
+    gap: 14px 4px;
+  }
+}
+/* Phones held sideways. Height is what they lack, so everything moves to the sides. */
+@media (max-height: 500px) and (orientation: landscape) {
+  header {
+    top: 0;
+    left: var(--rail);
+    right: 0;
+    gap: 4px;
+    height: var(--head);
+    padding: var(--north) calc(var(--east) + 6px) 0 12px;
+    background: linear-gradient(#0d0e10d0, transparent);
+  }
+  .brand .art,
+  .brand small,
+  header .bag span {
+    display: none;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  header .wallet {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  header .bag .art {
+    margin: 0;
+  }
+  nav {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    flex-direction: column;
+    transform: none;
+    width: var(--rail);
+    padding: var(--north) 0 var(--south) var(--west);
+    border: 0;
+    border-right: 1px solid var(--border);
+    background: linear-gradient(90deg, #100f0f, #26211d);
+    box-shadow: 4px 0 14px #0009;
+  }
+  nav button,
+  nav button.active {
+    flex: 1;
+    padding: 0;
+    gap: 2px;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 12px;
+  }
+  nav button.active {
+    background: linear-gradient(90deg, transparent, #bc7d2538);
+    box-shadow: inset -2px 0 #f3b65a;
+  }
+  nav .art {
+    width: 30px;
+    height: 30px;
+  }
+  nav span {
+    display: none;
+  }
+  nav b {
+    display: block;
+    font-weight: normal;
+  }
+  .dock {
+    left: calc((100% + var(--rail) - var(--east)) / 2);
+    bottom: calc(var(--south) + 6px);
+    max-width: calc(100% - var(--rail) - var(--east) - 12px);
+    padding: 5px;
+    gap: 5px;
+  }
+  .dock button {
+    padding: 6px 11px;
+  }
+  .dock > [data-a='enter'] {
+    min-width: 104px;
+    font: 18px Georgia;
+  }
+  .dock:has(> .risk) {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+  }
+  .dock > .risk {
+    order: -1;
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .window,
+  aside {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: min(calc(500px + var(--east)), calc(100% - var(--rail)));
+    max-height: none;
+    padding: 0 calc(var(--east) + 18px) calc(var(--south) + 14px) 18px;
+    border-width: 0 0 0 1px;
+  }
+  .window.wide {
+    width: calc(100% - var(--rail));
+  }
+  /* Nothing costs coins while dressing a recruit, and their names need the room. */
+  .window > .wallet:has(+ .crew) {
+    display: none;
+  }
+  .window::before,
+  aside::before {
+    margin-right: calc(var(--east) * -1 - 18px);
+  }
+  .wide .tabs {
+    margin-right: calc(var(--east) * -1 - 18px);
+  }
+  /* The panel covers the purse in the header, so it brings its own. */
+  body:has(.window, aside:not([hidden])) header {
+    z-index: 2;
+  }
+  .window > .wallet {
+    position: sticky;
+    z-index: 3;
+    top: 11px;
+    display: block;
+    float: right;
+    margin: 11px 4px 0 8px;
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  h2 {
+    font-size: 18px;
+  }
+  .person,
+  .benches button {
+    font-size: 13px;
+  }
+  .person small,
+  .benches small {
+    font-size: 12px;
+  }
+}
+/* The names of many stations would lie on top of each other, so they line up at the
+   bottom. The stations themselves can be tapped as well. */
+@media (max-width: 680px), (max-height: 500px) {
+  .benches:has(:nth-child(4)) {
+    position: fixed;
+    left: 6px;
+    right: 6px;
+    bottom: calc(var(--foot) + 6px);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    box-shadow: 0 3px 13px #000b;
+  }
+  .benches:has(:nth-child(4)) button {
+    position: static;
+    width: auto;
+    padding: 4px 2px;
+    transform: none;
+    border: 1px solid #806341;
+    background: linear-gradient(#414042, #23252a);
+    font: 13px/1.15 'Trebuchet MS', system-ui, sans-serif;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+  .benches:has(:nth-child(4)) small {
+    display: none;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .benches:has(:nth-child(4)) {
+    left: calc(var(--rail) + 6px);
+    right: calc(var(--east) + 6px);
+    bottom: calc(var(--south) + 6px);
+    grid-template-columns: none;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
+}
+/* The dock belongs to the place behind the panel. */
+@media (max-width: 680px), (max-height: 500px) {
+  body:not(.fighting):has(.window, aside:not([hidden])) :is(.dock, .benches) {
+    visibility: hidden;
+  }
+}
+/* A keyboard takes half of the screen, so the panel fills what is left of it. See
+   keyboard.js. */
+@media (pointer: coarse), (max-width: 680px), (max-height: 500px) {
+  [data-typing] :is(.window, .window.wide) {
+    z-index: 7;
+    top: var(--seen-top);
+    bottom: auto;
+    height: var(--seen);
+    max-height: none;
+    transform: none;
+    scroll-padding-top: 60px;
+  }
+  [data-typing] .wide .tabs {
+    position: static;
+  }
+}
+/* Notices leave everything uncovered that can be pressed. */
+@media (max-width: 680px), (max-height: 500px) {
+  #toast,
+  #progress div {
+    top: calc(var(--head) + 6px);
+    bottom: auto;
+    font-size: 14px;
+  }
+  body:has(#progress div) #toast {
+    top: calc(var(--head) + 66px);
+  }
+  body:has(.window, aside:not([hidden])) #toast {
+    top: calc(var(--head) + 4px);
+    left: 6px;
+    transform: none;
+    max-width: calc(100% - 118px);
+    text-align: left;
+  }
+  /* Below an open panel instead of on top of it. */
+  body:has(.window) #progress div {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-width: none;
+    padding-bottom: calc(var(--south) + 9px);
+    border-width: 1px 0 0;
+  }
+  body:has(#progress div) .window {
+    bottom: calc(var(--south) + 54px);
+    padding-bottom: 14px;
+  }
+  body:has(#progress div) .window:not(.wide) {
+    max-height: calc(100dvh - var(--head) - var(--south) - 54px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #toast,
+  #progress div {
+    left: calc((100% + var(--rail) - var(--east)) / 2);
+  }
+  body:has(.window, aside:not([hidden])) #toast {
+    top: calc(var(--north) + 5px);
+    left: calc(var(--rail) + 6px);
+    max-width: 230px;
+  }
+  body:has(.window) #progress div {
+    left: auto;
+    right: 0;
+    width: min(calc(500px + var(--east)), calc(100% - var(--rail)));
+  }
+  body:has(#progress div) .window:not(.wide) {
+    max-height: none;
+  }
+}
+/* In a fight the enemy has that place, so notices come below. */
+@media (max-width: 680px), (max-height: 500px), (pointer: coarse) and (orientation: portrait) {
+  .fighting:not(:has(.window, aside:not([hidden]))) :is(#toast, #progress div) {
+    top: calc(var(--head) + 92px);
+  }
+  .fighting:not(:has(.window, aside:not([hidden]))):has(#progress div) #toast {
+    top: calc(var(--head) + 152px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .fighting:not(:has(.window, aside:not([hidden]))) :is(#toast, #progress div) {
+    top: calc(var(--head) + 34px);
+  }
+  .fighting:not(:has(.window, aside:not([hidden]))):has(#progress div) #toast {
+    top: calc(var(--head) + 94px);
+  }
+}
+/* Fights upright. The enemy is at the top, and the cards stand on the dock, where the
+   thumbs are and whatever the dock holds. */
+@media (max-width: 680px) and (orientation: portrait), (max-width: 680px) and (min-height: 501px), (pointer: coarse) and (orientation: portrait) {
+  .world:has(.arena) {
+    position: fixed;
+    inset: calc(var(--head) + 2px) 0 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .arena {
+    position: static;
+    flex: 1;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 0 4px 4px;
+  }
+  .allies {
+    gap: 4px;
+  }
+  .ally {
+    flex: 1;
+    width: 0;
+    padding: 5px 6px;
+  }
+  .foe,
+  .foe.boss {
+    width: 100%;
+    padding: 5px 10px 7px;
+  }
+  .meter.enemy {
+    margin: 4px 1px 5px;
+  }
+  /* Marks grow upwards, away from the potions. */
+  .ally .marks {
+    top: auto;
+    bottom: calc(100% + 4px);
+    left: 0;
+    flex-wrap: wrap-reverse;
+    gap: 4px;
+  }
+  .fighting .dock {
+    position: relative;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-width: none;
+    padding: 4px 2px calc(var(--south) + 4px);
+    border-width: 1px 0 0;
+  }
+  .run .grid {
+    flex: 0 0 100%;
+    justify-content: center;
+    gap: 0;
+  }
+  .run .orders {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+    padding-inline: 4px;
+  }
+  .run .orders:has([data-a='march']) {
+    flex: 1 0 100%;
+  }
+  .dock .spoils {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait), (max-width: 680px) and (min-height: 501px) {
+  .ally .portrait {
+    display: none;
+  }
+  .ally b {
+    font-size: 14px;
+  }
+  .foe b,
+  .foe.boss b {
+    font-size: 17px;
+  }
+  .run {
+    gap: 4px;
+  }
+  .run .grid .tile {
+    flex: 0 1 12.5%;
+    min-width: 44px;
+    min-height: 48px;
+    padding: 0;
+  }
+  .run .art {
+    width: 42px;
+    height: 42px;
+  }
+}
+/* Fights sideways. The party stands at the edge, one card below the other, and leaves
+   the middle to the picture. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .fighting {
+    --party: calc(var(--west) + 172px);
+  }
+  .fighting .brand,
+  .fighting header .wallet {
+    display: none;
+  }
+  .fighting header {
+    left: auto;
+    background: none;
+  }
+  .arena {
+    position: fixed;
+    inset: calc(var(--north) + 4px) calc(var(--east) + 226px) calc(var(--south) + 4px) calc(var(--west) + 4px);
+    gap: 8px;
+  }
+  .allies {
+    flex: none;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ally {
+    width: 164px;
+    height: 110px;
+    padding: 4px 5px 5px 7px;
+  }
+  .ally .portrait {
+    display: none;
+  }
+  .ally b {
+    font-size: 14px;
+    line-height: 17px;
+  }
+  /* Personal potions stand beside the bars, and marks lie below them. */
+  .ally:has(.doses) {
+    padding-right: 50px;
+  }
+  .doses {
+    position: absolute;
+    top: 6px;
+    right: 3px;
+    flex-direction: column;
+    margin: 0;
+  }
+  .ally .marks {
+    top: auto;
+    bottom: 5px;
+    left: 7px;
+    right: 5px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow: hidden;
+    padding: 1px;
+  }
+  .ally:has(.doses) .marks {
+    right: 48px;
+  }
+  .foe,
+  .foe.boss {
+    flex: 0 1 330px;
+    min-width: 0;
+    padding: 4px 9px 5px;
+  }
+  .foe b,
+  .foe.boss b {
+    font-size: 15px;
+  }
+  .steps {
+    gap: 3px;
+  }
+  .steps i {
+    width: 17px;
+    height: 17px;
+  }
+  .meter.enemy {
+    margin: 3px 1px 4px;
+    height: 16px;
+  }
+  .fighting .dock {
+    left: var(--party);
+    right: calc(var(--east) + 4px);
+    bottom: calc(var(--south) + 4px);
+    transform: none;
+    width: auto;
+    max-width: none;
+    gap: 4px 8px;
+    padding: 3px;
+  }
+  .run .grid {
+    gap: 0;
+  }
+  .run .grid .tile {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .run .art {
+    width: 40px;
+    height: 40px;
+  }
+  .run .orders {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dock .spoils {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+/* Tablets sideways have room for the whole dock in one row. */
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 501px) {
+  .foe {
+    width: 300px;
+  }
+  .run {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .run .grid {
+    gap: 0;
+  }
+  .run .orders {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .run .orders:not(:has([data-a='march'])) {
+    flex: none;
+  }
+  .dock .spoils {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+/* The question who drinks takes the place of the orders, which can wait. */
+@media (max-width: 680px), (max-height: 500px), (pointer: coarse) and (orientation: portrait) {
+  .giving .run .orders,
+  .giving .run .spoils {
+    display: none;
+  }
+  .ask {
+    position: static;
+    order: 1;
+    display: flex;
+    flex: 1 1 230px;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    line-height: 1.2;
+    transform: none;
+    width: auto;
+    height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .why {
+    top: 50%;
+    right: auto;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
+@media (pointer: coarse), (max-width: 680px), (max-height: 500px) {
+  .orders button {
+    padding-inline: 10px;
+  }
+  .run .orders {
+    flex-wrap: wrap;
+  }
+  .orders [data-a='march'],
+  .orders [data-a='retreat'] {
+    flex: 1 1 108px;
+    line-height: 1.15;
+  }
+  .orders [data-a='march'] {
+    font: 17px Georgia;
+  }
+  .orders small.green {
+    margin: 0;
+    font-size: 12px;
+  }
+  .spoils > .coins {
+    order: -1;
+  }
+  /* The red rim and the bar of threat say the same as the word. */
+  .marks .aim {
+    font-size: 0;
+  }
+  .marks .aim::before {
+    font-size: 13px;
+  }
+  .orders small:not(.green) {
+    display: none;
+  }
+  .orders .active + small:not(.green) {
+    display: block;
+    width: 100%;
+    margin: 0;
+    font-size: 12px;
+    text-align: center;
+  }
+}
+/* Keys are of no use without a keyboard. */
+@media (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
