@@ -425,12 +425,13 @@ const workbench = () =>
       )
     : '<p>Nothing to repair.</p>')
 function cookbook(learn) {
-  const skill = s.skills[j]
+  const skill = s.skills[j],
+    verb = j === 0 ? 'Cook' : 'Craft'
   return (
     title(jobs[j] + ' · ' + ranks[skill.rank]) +
     `<p>Skill ${skill.level}${gates[skill.rank + 1] ? ' / ' + gates[skill.rank + 1] : ''}</p>` +
     (join(visiblePlans(s, j, learn), ({ id }) => {
-      const { level, rank, color, chance, fee, duration, inputs, ready } =
+      const { level, rank, color, chance, fee, duration, inputs, ready, most } =
           recipe(s, id),
         known = s.known.includes(id),
         locked = skill.level < level || skill.rank < rank
@@ -443,7 +444,8 @@ function cookbook(learn) {
           ? known
             ? 'Known'
             : btn('study', coins(fee), id, locked || s.gold < fee)
-          : btn('cast', j === 0 ? 'Cook' : 'Craft', id, !ready || s.cast),
+          : btn('cast', verb, id, !ready || s.cast) +
+              btn('castall', verb + ' all · ' + most, id, !ready || s.cast),
       )
     }) || '<p>Learn a recipe from your trainer first.</p>') +
     (!learn && j === 1 ? repairs() : '')
@@ -991,7 +993,7 @@ function render(keep = false) {
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
-    ? `<div>${named(s.cast.id)}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+    ? `<div>${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
     : ''
   if (focused) $(focused)?.focus({ preventScroll: true })
   display(scene(), seen(), panel, npc)
@@ -1099,6 +1101,7 @@ document.addEventListener('click', (e) => {
     j = n
     panel = 'bench'
   } else if (a === 'cast') cast(s, v, Date.now())
+  else if (a === 'castall') cast(s, v, Date.now(), recipe(s, v).most)
   else if (a === 'repair') msg = repair(s, v)
   else if (a === 'buy' || a === 'dump') msg = shop(s, v, a === 'buy')
   else if (a === 'filter') {
