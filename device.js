@@ -7,7 +7,7 @@ export const handheld = asks('(pointer: coarse)')
 export const phone =
   handheld && Math.min(globalThis.screen?.width, globalThis.screen?.height) < 600
 // The input in use right now, for styles: html[data-input='touch'] or 'mouse'.
-if (globalThis.document) {
+if (globalThis.document?.documentElement) {
   const { dataset } = document.documentElement
   dataset.input = handheld ? 'touch' : 'mouse'
   addEventListener(

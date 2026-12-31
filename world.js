@@ -2,20 +2,25 @@
 import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { areas } from './arenas.js'
-import { keep, load, loaded, progress, share, shared, warm } from './load.js'
+import { handheld } from './device.js'
+import { fold } from './fold.js'
+import { keep, load, loaded, progress, reload, share, shared, warm } from './load.js'
 import {
   addSurfaces,
   adopt,
   forget,
   glow,
   put,
+  renew,
   stage,
 } from './models.js'
 import {
   compiled,
   createRenderer,
   draw,
+  lost,
   onLevel,
+  onReturn,
   pace,
   prime,
   resize,
@@ -77,8 +82,15 @@ function sizeShadows() {
     o.shadow.map = null
   })
 }
+// Shaders get the clock in 32 bits, which move in visible steps after some hours. So it
+// starts over once in a while, when nobody can see it.
+let since = 0
+function wind() {
+  if (performance.now() - since > 3600000) since = performance.now()
+}
 function build() {
   const { room, s } = view.current
+  wind()
   stage.clear()
   updates.length = labels.length = targets.length = 0
   yaw = pitch = 0
@@ -140,6 +152,7 @@ function build() {
   if (!outside) interior(room, s)
   else if (s.fight) fight(s)
   else portalHall(s)
+  if (handheld) fold(stage)
   sizeShadows()
 }
 // Render character cards from the same meshes as the fighting party.
@@ -242,7 +255,7 @@ function arrive() {
   document.body.classList.add('ready')
 }
 function sync() {
-  if (!ready || !view.current) return
+  if (!ready || !view.current || lost()) return
   const { room, s, panel, npc } = view.current
   const all = [...new Set([...shared, ...needed(view.current)])]
   if (all.some((name) => !loaded(name))) {
@@ -301,7 +314,9 @@ function sync() {
       if (room === 'portal' && !s.fight) for (const name of s.offers[s.dungeon].flatMap(kit)) load(name).catch(() => {})
     })
     for (const thing of belongings.splice(0, old)) thing.dispose()
-    for (const name of keep(all)) {
+    // The party stays loaded, and so does whoever waits for a portrait.
+    const near = [...team(s).map((m) => files(outfitFor(m))), ...[...posing].map((id) => kit(JSON.parse(id)))].flat()
+    for (const name of keep([...all, ...near])) {
       forget(adopted.get(name) || [])
       adopted.delete(name)
     }
@@ -383,10 +398,10 @@ function fit() {
 let target = new T.Vector3(0, 1.37, 0)
 let previous = 0
 function frame(ms) {
-  pace(ms, ms - previous)
+  if (!pace(ms, ms - previous, fresh || !view.current)) return
   const alpha = 1 - Math.exp(-Math.min(120, ms - previous) * 0.006)
   previous = ms
-  const t = ms * 0.001
+  const t = (ms - since) * 0.001
   if (!view.current || fresh) return
   const { room, s } = view.current
   const counter = room === 'auction' || room === 'market',
@@ -458,13 +473,24 @@ function frame(ms) {
     el.classList.toggle('lit', rig === view.hover)
   }
   paintNext()
-  draw(stage, camera, view.look)
+  draw(stage, camera, view.look, room === 'portal')
 }
 async function start() {
   renderer = createRenderer(canvas)
   fit()
   addEventListener('resize', fit)
   onLevel(sizeShadows)
+  document.addEventListener('visibilitychange', () => document.hidden || wind())
+  // A new graphics card knows nothing, so the place is built as on arrival.
+  onReturn(() => {
+    reload()
+    renew()
+    adopted.clear()
+    easel.clear()
+    posing.clear()
+    signature = null
+    sync()
+  })
   camera.position.set(0, 2, 5)
   ready = true
   sync()

@@ -51,7 +51,7 @@ export function animate(root, animations, base = 'idle', phase = 0) {
   play(base, { fade: 0 })
   mixer.update(phase)
   updates.push((t) => {
-    mixer.update(last == null ? 0 : Math.min(0.1, t - last))
+    mixer.update(last == null ? 0 : T.MathUtils.clamp(t - last, 0, 0.1))
     last = t
   })
   // Settle changes the loop that follows a finished clip.

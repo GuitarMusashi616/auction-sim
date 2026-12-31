@@ -1,12 +1,31 @@
 // The picture pipeline: HDR scene, occlusion, bloom, tone mapping and grade.
 import * as T from './assets/engine.js'
+import { handheld } from './device.js'
+import { release } from './load.js'
+import { governor, guess } from './pace.js'
 // Pixels is the most the scene renders at. Samples is multisampling, which SMAA
 // replaces on the lower levels. Occlusion and bloom are fractions of the scene size.
-const levels = {
+const desktop = {
   low: { ratio: 1, pixels: 1e6, samples: 0, smooth: false, shadow: 1024, occlusion: 0, bloom: 0.25 },
   medium: { ratio: 1.25, pixels: 2.2e6, samples: 0, smooth: true, shadow: 2048, occlusion: 0.5, bloom: 0.5 },
   high: { ratio: 2, pixels: 4.2e6, samples: 4, smooth: false, shadow: 4096, occlusion: 1, bloom: 0.5 },
 }
+// Phones draw in tiles that stay inside the chip. Reading and writing the memory outside
+// is what costs time and heat there, and with it every pass over the whole screen.
+// - Multisampling happens within the tile, so it is the cheapest way to smooth edges.
+//   SMAA would be three more passes. Two samples are enough for the pixels of low.
+// - Occlusion would draw every model a second time and read 28 texels a pixel. The baked
+//   light of the places and the dark patches under people have to do.
+// - Bloom begins at a quarter of the size on all levels and stops after a few steps.
+// - Pixels are small on phones, so 2 for each point of the layout look sharp and 1.5
+//   still look good. Part of that is drawn when a phone cannot keep up, see below.
+// - Shadow maps take 8 bytes a texel: 8, 18 and 32 MB.
+const small = {
+  low: { ratio: 1.5, pixels: 0.75e6, samples: 2, smooth: false, shadow: 1024, occlusion: 0, bloom: 0.25, steps: 4 },
+  medium: { ratio: 2, pixels: 1.2e6, samples: 4, smooth: false, shadow: 1536, occlusion: 0, bloom: 0.25, steps: 5 },
+  high: { ratio: 2.5, pixels: 2.2e6, samples: 4, smooth: false, shadow: 2048, occlusion: 0, bloom: 0.25, steps: 5 },
+}
+const levels = handheld ? small : desktop
 const order = ['high', 'medium', 'low']
 const key = 'ember-exchange-graphics'
 export const choices = ['auto', 'low', 'medium', 'high']
@@ -42,7 +61,8 @@ const shader = (uniforms, fragmentShader) =>
 // Shadows spread with the distance to whatever casts them. A few samples find the
 // casters, then a spiral of samples, turned at every pixel, blurs the edge. Samples
 // follow the slope of the surface, or tilted cloth and roofs would shade themselves.
-// The small maps of the low level get a third of the samples.
+// The small maps of the low level get a third of the samples, and so do all phones, with
+// a fixed count that their compilers can unroll.
 function softenShadows() {
   const chunk = T.ShaderChunk.shadowmap_pars_fragment
   const from = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')
@@ -60,10 +80,9 @@ function softenShadows() {
     ) +
     `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       float spin = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-      bool brief = shadowMapSize.x < 1500.0;
-      float reach = 0.011 * shadowRadius, nearest = 0.0, found = 0.0;
-      for ( int i = 0; i < 8; i ++ ) {
-        if ( brief && i > 3 ) break;
+${handheld ? '' : '      bool brief = shadowMapSize.x < 1500.0;\n'}      float reach = 0.011 * shadowRadius, nearest = 0.0, found = 0.0;
+      for ( int i = 0; i < ${handheld ? 4 : 8}; i ++ ) {
+        ${handheld ? '' : 'if ( brief && i > 3 ) break;'}
         float a = float( i ) * 2.3999632 + spin;
         vec2 off = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * reach * vec2( cos( a ), sin( a ) );
         float depth = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + off ) );
@@ -71,10 +90,10 @@ function softenShadows() {
       }
       if ( found > 0.0 ) {
         float wide = clamp( ( shadowCoord.z - nearest / found ) * 0.12 * shadowRadius, 1.6 / shadowMapSize.x, reach );
-        float count = brief ? 6.0 : 18.0;
+        float count = ${handheld ? '6.0' : 'brief ? 6.0 : 18.0'};
         shadow = 0.0;
-        for ( int i = 0; i < 18; i ++ ) {
-          if ( brief && i > 5 ) break;
+        for ( int i = 0; i < ${handheld ? 6 : 18}; i ++ ) {
+          ${handheld ? '' : 'if ( brief && i > 5 ) break;'}
           float a = float( i ) * 2.3999632 + spin;
           vec2 off = sqrt( ( float( i ) + 0.5 ) / count ) * wide * vec2( cos( a ), sin( a ) );
           shadow += texture2DCompare( shadowMap, shadowCoord.xy + off, shadowCoord.z + min( 0.0, dot( off, slope ) ) );
@@ -95,11 +114,19 @@ let scene,
 const width = () => Math.max(1, renderer.domElement.width)
 const height = () => Math.max(1, renderer.domElement.height)
 const texel = new T.Vector2()
+// Phones draw the scene into a corner of its target. The size of that corner changes at
+// no cost, while new targets would hold up the game. Used is the share of each side, and
+// edge keeps filters from reading beyond it.
+const used = new T.Vector2(1, 1),
+  edge = new T.Vector2(1, 1)
+const CORNER = handheld
+  ? 'uniform vec2 used,edge;vec2 corner(vec2 p){return min(p*used,edge);}\n'
+  : '#define corner(p) (p)\n'
 const shrink = shader(
-  { map: null, texel, first: false, knee: 1 },
-  `uniform sampler2D map;uniform vec2 texel;uniform bool first;
+  { map: null, texel, first: false, knee: 1, used, edge },
+  CORNER + `uniform sampler2D map;uniform vec2 texel;uniform bool first;
  vec3 tap(float x,float y){
-  vec3 c=min(texture2D(map,at+texel*vec2(x,y)).rgb,vec3(24.));
+  vec3 c=min(texture2D(map,corner(at+texel*vec2(x,y))).rgb,vec3(24.));
   // Only light above 1 blooms. Weighing by brightness stops lone pixels flickering.
   if(first){float l=max(c.r,max(c.g,c.b));c*=max(0.,l-1.)/max(l,.001);c/=1.+.12*l;}
   return c;
@@ -139,16 +166,18 @@ const finish = shader(
     vignette: 1,
     aspect: 1,
     toneMappingExposure: 1,
+    used,
+    edge,
   },
-  `uniform sampler2D map,shade,bloom;uniform float shaded,exposure,glow,saturation,contrast,vignette,aspect;
+  CORNER + `uniform sampler2D map,shade,bloom;uniform float shaded,exposure,glow,saturation,contrast,vignette,aspect;
  #define saturate(a) clamp(a,0.,1.)
  #include <tonemapping_pars_fragment>
  void main(){
-  vec3 c=texture2D(map,at).rgb;
-  float ao=mix(1.,texture2D(shade,at).r,shaded);
+  vec3 c=texture2D(map,corner(at)).rgb;
+${handheld ? '' : `  float ao=mix(1.,texture2D(shade,at).r,shaded);
   // Bright surfaces such as flames take no occlusion.
   c*=mix(ao,1.,smoothstep(.8,2.4,max(c.r,max(c.g,c.b))));
-  c+=texture2D(bloom,at).rgb*glow;
+`}  c+=texture2D(bloom,at).rgb*glow;
   vec2 d=(at-.5)*vec2(mix(1.,aspect,.45),1.);
   c*=exposure*mix(1.,1.-smoothstep(.32,1.02,length(d)),.62*vignette);
   c=AgXToneMapping(c);
@@ -167,11 +196,40 @@ function pass(material, target) {
   renderer.setRenderTarget(target)
   renderer.render(quad, flat)
 }
+// Half floats, or on phones 11 bits a channel in half the bytes. Nothing here needs the
+// alpha channel, and the noise of the last pass hides the coarser steps.
+let format = { type: T.HalfFloatType }
 const target = (w, h, options) =>
   new T.WebGLRenderTarget(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), {
-    type: T.HalfFloatType,
+    ...format,
     ...options,
   })
+function compact() {
+  const gl = renderer.getContext()
+  gl.getExtension('EXT_color_buffer_float')
+  const buffer = gl.createRenderbuffer(),
+    frame = gl.createFramebuffer()
+  gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.R11F_G11F_B10F, 4, 4)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, buffer)
+  const fine = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null)
+  gl.deleteFramebuffer(frame)
+  gl.deleteRenderbuffer(buffer)
+  gl.getError()
+  if (fine) format = { type: T.UnsignedInt101111Type, format: T.RGBFormat }
+}
+// Tells the chip that nobody will read the depth or the single samples of a target, so
+// that they never leave the tile.
+function discard(t) {
+  const gl = renderer.getContext(),
+    { __webglMultisampledFramebuffer: many, __webglFramebuffer: one } = renderer.properties.get(t)
+  if (!many && !one) return
+  renderer.state.bindFramebuffer(gl.FRAMEBUFFER, many || one)
+  gl.invalidateFramebuffer(gl.FRAMEBUFFER, many ? [gl.DEPTH_ATTACHMENT, gl.COLOR_ATTACHMENT0] : [gl.DEPTH_ATTACHMENT])
+}
 // Everything that is see-through or cut out stays out of the occlusion pass.
 class Occlusion extends T.GTAOPass {
   _overrideVisibility() {
@@ -189,24 +247,46 @@ class Occlusion extends T.GTAOPass {
   }
 }
 let scale = 1
-export function resize() {
-  const level = levels[graphics.level]
-  const ratio = Math.min(
+const ratioOf = (level) =>
+  Math.min(
     level.ratio,
     devicePixelRatio,
     Math.sqrt(level.pixels / (innerWidth * innerHeight)),
   )
-  renderer.setPixelRatio(ratio * scale)
+// The size of the window that the targets were made for.
+let made = { w: 0, h: 0 },
+  waiting
+// Phones report many sizes while they turn, and a new height whenever the bars of the
+// browser slide or the keyboard opens. The page stretches the old picture meanwhile, and
+// the camera already has the new shape, so nothing looks squeezed. A little stretching
+// may stay for good.
+export function resize() {
+  if (!handheld || !scene) return allocate()
+  clearTimeout(waiting)
+  const typing = document.activeElement?.matches('input,textarea')
+  const near = Math.abs(innerHeight / made.h - 1) < 0.2
+  if (innerWidth === made.w && (near || typing)) return
+  waiting = setTimeout(() => {
+    allocate()
+    rest()
+  }, 180)
+}
+function allocate() {
+  const level = levels[graphics.level]
+  const ratio = ratioOf(level)
+  made = { w: innerWidth, h: innerHeight }
+  renderer.setPixelRatio(handheld ? ratio : ratio * scale)
   renderer.setSize(innerWidth, innerHeight, false)
   for (const t of [scene, finished, ...halves]) t?.dispose()
   const w = width(),
     h = height()
-  scene = target(w, h, { samples: level.samples })
+  scene = target(w, h, { samples: level.samples, resolveDepthBuffer: !handheld })
+  overdue = true
   finished = level.smooth
     ? target(w, h, { type: T.UnsignedByteType, depthBuffer: false })
     : null
   halves = []
-  for (let s = level.bloom; halves.length < 6 && h * s > 8; s /= 2)
+  for (let s = level.bloom; halves.length < (level.steps ?? 6) && h * s > 8; s /= 2)
     halves.push(target(w * s, h * s, { depthBuffer: false }))
   occlusion?.setSize(
     Math.max(1, Math.round(w * (level.occlusion || 0.1))),
@@ -224,7 +304,7 @@ export const onLevel = (f) => watchers.push(f)
 export const shadowSize = () => levels[graphics.level].shadow
 function apply(level) {
   graphics.level = level
-  resize()
+  allocate()
   for (const f of watchers) f()
 }
 export function setGraphics(choice) {
@@ -235,14 +315,64 @@ export function setGraphics(choice) {
   if (!renderer) return
   scale = 1
   rest()
+  if (handheld) return plan()
   apply(choice === 'auto' ? starting() : choice)
 }
 // Browsers without a graphics card draw on the processor. They start at the bottom.
-function starting() {
+function chip() {
   const gl = renderer.getContext()
   const info = gl.getExtension('WEBGL_debug_renderer_info')
-  const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
-  return /swiftshader|llvmpipe|software|basic render/i.test(name) ? 'low' : 'high'
+  return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
+}
+const starting = () => (/swiftshader|llvmpipe|software|basic render/i.test(chip()) ? 'low' : 'high')
+// Phones follow a list of steps instead. Most of them only draw a smaller part of the
+// target, which costs nothing to change. A level the player chose keeps its resolution,
+// and only the pace may drop to an even 30.
+const found = key + '-found'
+let steps,
+  pilot,
+  noted
+function plan() {
+  const auto = graphics.choice === 'auto'
+  const all = auto
+    ? Object.entries({ high: [1, 0.87], medium: [1, 0.9, 0.8], low: [1, 0.9, 0.8, 0.7, 0.6] }).flatMap(
+        ([level, parts]) => parts.map((part) => ({ level, part })),
+      )
+    : [{ level: graphics.choice, part: 1 }]
+  for (const step of all) step.load = (innerWidth * innerHeight * (ratioOf(levels[step.level]) * step.part) ** 2) / 1e6
+  // On screens with few pixels a level may draw no more than the one below it.
+  steps = all.filter((step, i) => all.slice(i + 1).every((next) => next.load < step.load))
+  const last = steps.length - 1
+  let at = Math.round(guess({ name: chip(), cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) * last),
+    calm = false
+  // What held on the last visit is a better guess.
+  try {
+    const old = auto && JSON.parse(localStorage.getItem(found))
+    const same = old ? steps.findIndex((step) => step.level === old.level && step.part === old.part) : -1
+    if (same >= 0) (at = same), (calm = !!old.calm)
+  } catch {}
+  const floor = steps.findIndex((step) => step.level === 'low' && step.part <= 0.8)
+  pilot = governor({ loads: steps.map((step) => step.load), at, calm, floor: floor < 0 ? last : floor })
+  follow()
+}
+function follow() {
+  const { level, part } = steps[pilot.state.at]
+  scale = part
+  if (level !== graphics.level || !scene) apply(level)
+}
+function drive(ms, idle) {
+  if (graphics.choice === 'auto' && pilot.held() > 10000) {
+    const { level, part } = steps[pilot.state.at]
+    const now = JSON.stringify({ level, part, calm: pilot.state.calm })
+    if (now !== noted)
+      try {
+        localStorage.setItem(found, (noted = now))
+      } catch {}
+  }
+  if (idle) pilot.rest(ms)
+  const drawing = pilot.tick(ms)
+  follow()
+  return drawing || idle
 }
 let settle = 0,
   spent = 0,
@@ -253,9 +383,17 @@ let settle = 0,
 // scenes and hidden tabs do not count.
 export const rest = (ms = 1200) => {
   settle = performance.now() + ms
+  pilot?.rest(performance.now(), ms)
   spent = strikes = times.length = 0
 }
-export function pace(ms, elapsed) {
+// Call at the start of every frame, with idle for frames that draw nothing. Says whether
+// to draw this one, because phones leave some out to keep an even pace.
+export function pace(ms, elapsed, idle) {
+  if (handheld) return drive(ms, idle)
+  tune(ms, elapsed)
+  return true
+}
+function tune(ms, elapsed) {
   if (graphics.choice !== 'auto' || document.hidden || ms < settle) return
   spent += elapsed
   times.push(elapsed)
@@ -290,9 +428,48 @@ export function createRenderer(canvas) {
   // The chain below does its own tone mapping. This one serves portraits.
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.45
+  wrapShadows()
+  if (handheld) {
+    compact()
+    plan()
+    return renderer
+  }
   graphics.level = graphics.choice === 'auto' ? starting() : graphics.choice
   resize()
   return renderer
+}
+// Models that are only there to cast shadows, for many others at once. See fold.js.
+export const stencils = new Set()
+// Adds to the renderer's own shadow pass, which comes after it has listed what to draw.
+function wrapShadows() {
+  const { shadowMap } = renderer,
+    cast = shadowMap.render
+  shadowMap.render = function (lights, ...rest) {
+    const due = shadowMap.needsUpdate
+    if (due) for (const o of stencils) o.visible = true
+    cast.call(this, lights, ...rest)
+    if (!due) return
+    for (const o of stencils) o.visible = false
+    if (!handheld) return
+    const back = renderer.getRenderTarget()
+    for (const { shadow } of lights) if (shadow.map) discard(shadow.map)
+    renderer.setRenderTarget(back)
+  }
+}
+// Phones take the graphics card away from pages in the background. The renderer sets
+// itself up again when it comes back, and f has to build the scene anew.
+export const lost = () => renderer.getContext().isContextLost()
+export function onReturn(f) {
+  const { domElement } = renderer
+  domElement.addEventListener('webglcontextrestored', () => {
+    environments.clear()
+    occlusion?.dispose()
+    occlusion = null
+    casters.clear()
+    wrapShadows()
+    allocate()
+    f()
+  })
 }
 // The material a mesh casts its shadow with. Meshes with bones get one of their own,
 // because a material that serves both kinds looks for its shader again at each turn.
@@ -322,8 +499,9 @@ export function prime(stage, camera) {
   stage.traverse((o) => o.material && worn.set(o, o.material))
   // Compiles the scene as one of the passes draws it. Meshes without a material are
   // passed over.
+  // Folded models are never drawn themselves.
   const compile = (choose) => {
-    const picks = [...worn.keys()].map((o) => [o, choose(o) || null])
+    const picks = [...worn.keys()].map((o) => [o, (!o.userData.folded && choose(o)) || null])
     for (const [o, material] of picks) o.material = material
     renderer.compile(stage, camera)
     for (const [o, material] of worn) o.material = material
@@ -351,7 +529,12 @@ export function prime(stage, camera) {
   quad.material = finish
   renderer.compile(quad, flat)
   renderer.setRenderTarget(null)
-  const textures = new Set([...worn.values()].flatMap(images))
+  const textures = new Set([...worn.values()].flatMap(images)),
+    sent = [...textures]
+  // Every step of anisotropy is another read on a slanted floor.
+  if (handheld) for (const texture of sent) texture.anisotropy = Math.min(texture.anisotropy, 2)
+  overdue = true
+  let warm
   // A lost graphics card never finishes, so there is an end to waiting.
   const end = performance.now() + 15000
   return new Promise((done) => {
@@ -363,11 +546,43 @@ export function prime(stage, camera) {
         renderer.initTexture(texture)
         textures.delete(texture)
       }
-      if ((!textures.size && compiled()) || from > end) done()
+      if (from > end || lost()) return done()
+      if (textures.size || !compiled()) return setTimeout(look, 4)
+      if (!handheld) return done()
+      if (!warm) {
+        warm = preview(stage, camera)
+        for (const texture of sent) release(texture)
+      }
+      if (warm()) done()
       else setTimeout(look, 4)
     }
     look()
   })
+}
+// Buffers go to the graphics card when something is first drawn. This draws a few models
+// at a time into a single pixel, so that the first frame of a scene has nothing left to do.
+function preview(stage, camera) {
+  const eye = camera.clone(),
+    lamps = []
+  eye.layers.set(7)
+  stage.traverse((o) => o.isLight && lamps.push(o))
+  // The number of lights is part of every shader.
+  for (const o of lamps) o.layers.enable(7)
+  const left = []
+  stage.traverseVisible((o) => o.geometry && o.material && left.push(o))
+  return () => {
+    const some = left.splice(0, 8)
+    for (const o of some) o.layers.enable(7)
+    const { needsUpdate } = renderer.shadowMap
+    renderer.shadowMap.needsUpdate = false
+    scene.viewport.set(0, 0, 1, 1)
+    renderer.setRenderTarget(scene)
+    renderer.render(stage, eye)
+    renderer.setRenderTarget(null)
+    renderer.shadowMap.needsUpdate = needsUpdate
+    for (const o of some) o.layers.disable(7)
+    return !left.length
+  }
 }
 export const compiled = () => renderer.info.programs.every((p) => p.isReady())
 const images = (material) =>
@@ -401,6 +616,8 @@ export const mirrors = []
 // Keeps meshes with bones together, for the reason given above.
 const grouped = (a, b) =>
   (a.object.isSkinnedMesh ? 1 : 0) - (b.object.isSkinnedMesh ? 1 : 0) || a.z - b.z || a.id - b.id
+// How much light so many steps of bloom add up to.
+const light = (n) => (1 - 0.92 ** n) / 0.08
 // Draws the stage again within a frame. Nothing has moved, so matrices and bones stay as
 // they are. The renderer uploads bones once for each frame number.
 function again(stage, render) {
@@ -409,16 +626,30 @@ function again(stage, render) {
   render()
   stage.matrixWorldAutoUpdate = true
 }
-export function draw(stage, camera, look = {}) {
+// Where people only breathe, phones renew shadows in every other frame.
+let overdue = true,
+  turn = 0
+export function draw(stage, camera, look = {}, lively = true) {
   const level = levels[graphics.level]
   look = { ...neutral, ...look }
-  renderer.shadowMap.needsUpdate = true
+  renderer.shadowMap.needsUpdate = !handheld || lively || overdue || turn++ % 2 === 0
+  overdue = false
+  if (handheld) {
+    const w = Math.max(1, Math.round(scene.width * scale)),
+      h = Math.max(1, Math.round(scene.height * scale))
+    scene.viewport.set(0, 0, w, h)
+    used.set(w / scene.width, h / scene.height)
+    edge.set((w - 0.5) / scene.width, (h - 0.5) / scene.height)
+    // Portraits use the canvas in between, and may think of it in the size of the window.
+    renderer.setViewport(0, 0, made.w, made.h)
+  }
   const { frame } = renderer.info.render
   for (const o of mirrors) if (o.parent === stage) o.reflect(renderer, stage, camera)
   renderer.setRenderTarget(scene)
   const main = () => renderer.render(stage, camera)
   if (renderer.info.render.frame === frame) main()
   else again(stage, main)
+  if (handheld) discard(scene)
   if (level.occlusion) {
     shading(stage, camera)
     occlusion.scene = stage
@@ -433,6 +664,11 @@ export function draw(stage, camera, look = {}) {
     shrink.uniforms.first.value = !i
     // The first step may cover four pixels, so it samples wider.
     texel.set(1 / from.width, 1 / from.height).multiplyScalar(i ? 1 : 0.5 / level.bloom)
+    if (handheld && !i) texel.divide(used)
+    else if (handheld) {
+      used.set(1, 1)
+      edge.set(1, 1)
+    }
     pass(shrink, half)
   })
   renderer.autoClear = false
@@ -444,11 +680,18 @@ export function draw(stage, camera, look = {}) {
   }
   const u = finish.uniforms
   u.map.value = scene.texture
+  if (handheld) {
+    used.set(scene.viewport.z / scene.width, scene.viewport.w / scene.height)
+    edge.set((scene.viewport.z - 0.5) / scene.width, (scene.viewport.w - 0.5) / scene.height)
+    // Clearing first saves the chip from reading the last picture back into its tiles.
+    renderer.autoClear = true
+  }
   u.bloom.value = halves[0].texture
   u.shade.value = occlusion?.gtaoMap ?? null
   u.shaded.value = level.occlusion ? 0.85 : 0
   u.exposure.value = 1.42 * look.exposure
-  u.glow.value = 0.16 * look.bloom
+  // Every step adds its light, so fewer of them have to shine brighter.
+  u.glow.value = 0.16 * look.bloom * (level.steps ? light(6) / light(halves.length) : 1)
   u.saturation.value = look.saturation
   u.contrast.value = look.contrast
   u.vignette.value = look.vignette

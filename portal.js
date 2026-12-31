@@ -93,7 +93,7 @@ export function passage(at) {
     const t = performance.now() / 1000
     o.visible = open > 0.01
     o.scale.set(0.82 * (0.35 + 0.65 * open), 1.3 * open, 1)
-    material.uniforms.time.value = t * 1.6
+    material.uniforms.time.value = (t % 3600) * 1.6
     material.uniforms.stir.value = 0.5
     if (!o.visible) return
     const axis = V(Math.sin(1.12), 0, Math.cos(1.12))
