@@ -136,7 +136,7 @@ export function school({ btn, coins, join, title }) {
       title(`Spells · ${list.length}/${room}`) +
       `<div class="grid loadout">${places}</div>` +
       (stock.length
-        ? '<small>The first one that is ready and helps is used.</small>' +
+        ? '<small>The first one that is ready and helps is used, every other turn at most.</small>' +
           `<div class="grid spells">${join(stock, (id) => {
             const on = list.includes(id)
             return icon(id, 'ready', id, {

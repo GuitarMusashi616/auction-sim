@@ -64,7 +64,7 @@ const lands = {
     for (let i = 0; i < 5; i++) {
       const a = (calm() ? 0 : t * 4.4) + (i * Math.PI * 2) / 5
       const at = top.clone().add(V(Math.cos(a) * 0.46, 0.08 * Math.sin(a * 2), Math.sin(a) * 0.34))
-      c.fx.glow('star' + i, at, 0.3 * fade, tint, 1.7 * fade)
+      c.fx.glow('star' + i, at, 0.15 * fade, tint, 1.5 * fade)
     }
     c.fx.ring('daze', seg(t, 0, 0.5), { at: top, size: 0.8, tint, power: 1.6 })
     c.fx.flare('daze', seg(t, 0, 0.24), { at: top, size: 1.2, tint, spin: c.salt, power: 3.2 })
@@ -91,7 +91,7 @@ const lands = {
   },
   // A sign that hangs before the enemy and closes in.
   mark(t, c, tint) {
-    const at = c.foe.chest(0.62).add(V(-0.35, 0, 0.35))
+    const at = c.foe.chest(0.62).add(V(-0.05, 0, 0.3))
     const way = V(-1, 0.1, 0.5).normalize()
     for (const k of [0, 1])
       c.fx.ring('mark' + k, seg(t, 0.02 + k * 0.1, 1.05), { at, size: 0.95 - 0.4 * k, axis: way, tint, power: 2.2, wide: 0.07 })

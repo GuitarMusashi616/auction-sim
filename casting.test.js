@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { classes } from './items.js'
 import { dungeons } from './dungeons.js'
 import { team, stats } from './party.js'
@@ -153,6 +153,18 @@ test('a fight from an older save goes on without class levels or rage', () => {
     s.fight.camp ? march(s) : step(s)
   }
   assert.ok(s.report)
+})
+// Record again after an intended change with RECORD=1 node --test casting.test.js
+test('seeded runs with spells and talents match the recorded results', () => {
+  const file = new URL('./casting.fixture.json', import.meta.url)
+  const results = dungeons.map(({ rank }, d) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const { won, wave, rounds, s } = run(i * 7919 + d, d, 2, { kit: kits[rank], lore: { level: 3 + 3 * d } })
+      return [Number(won), wave, rounds.join('-'), s.seed].join(' ')
+    }),
+  )
+  if (process.env.RECORD) writeFileSync(file, JSON.stringify(results, null, 1) + '\n')
+  assert.deepEqual(results, JSON.parse(readFileSync(file)))
 })
 test('every spell has a look and a sound', () => {
   const code = readFileSync(new URL('./charms.js', import.meta.url), 'utf8')

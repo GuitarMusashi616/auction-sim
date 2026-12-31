@@ -198,6 +198,8 @@ function numbers(show) {
       const { skill } = classes[show.party[e.i].type]
       put(e, ['spend', skill[0].toUpperCase() + skill.slice(1) + ' −' + e.n])
     }
+    // A spell that taunts already shows its name there.
+    if (e.kind === 'taunt' && e.by != null) continue
     if (!words[e.kind] || (['venom', 'dot', 'well'].includes(e.kind) && !e.n)) continue
     put(e, words[e.kind](e))
     if (e.absorbed) put(e, ['shield', e.absorbed], 0.06)
@@ -241,10 +243,12 @@ function float(list, unit) {
     n.top ??= u.fallen < now() - 0.5 ? 0.7 : Math.min(2.1, u.height * 0.8)
     const p = V(u.home.x, n.top, u.home.z).project(lens)
     const side = [0, 1, -1, 2][n.lane] * 46 * (u.face > 0 ? 1 : -1)
+    // Names are wider than numbers.
+    const edge = n.style === 'spend' ? 62 : 40
     // Out fast, hang, then drift away.
     const rise = 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
     const swell = calm() ? 1 : 1 + 0.75 * (1 - seg(age, 0, 0.13)) ** 2
-    n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, 40, w - 40).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
+    n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, edge, w - edge).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
     n.el.style.opacity = Math.min(1, age * 14) * (1 - seg(age, 0.78, 1.15))
   }
 }
