@@ -449,6 +449,9 @@ canvas.addEventListener('pointerup', (e) => {
   // A click beside everyone closes a panel that leaves the scene in reach.
   document.querySelector(held.on || '.shade')?.click()
 })
+// The browser would send a click of its own after this, right into a panel that a tap
+// has just opened.
+canvas.addEventListener('touchend', (e) => e.preventDefault(), { passive: false })
 // Only a real right click goes back.
 canvas.addEventListener('contextmenu', (e) => {
   if (e.pointerType !== 'touch') return
