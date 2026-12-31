@@ -203,7 +203,11 @@ export function stroke(move, type) {
   return {
     ...rest,
     go: go === 'launch' ? (type === 'gun' ? 'shot' : 'bow') : go,
-    land: land === 'weapon' ? landing[type] || 'bash' : land,
+    // An aimed shot is an arrow even without a bow in hand.
+    land:
+      land === 'weapon'
+        ? landing[type] || (go === 'launch' ? 'arrow' : 'bash')
+        : land,
   }
 }
 // All sounds of one round, in order. At is a time on the clock of the show, and
