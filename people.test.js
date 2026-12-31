@@ -50,12 +50,11 @@ test('people clips last as long as fights expect and loops close', async () => {
   }
 })
 
+const model = async (name) => {
+  const file = await read(name + '.glb')
+  return JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)))
+}
 test('every person has a face, clothes for each armor and all sockets', async () => {
-  const file = await read('people.glb')
-  const { nodes, meshes, accessors } = JSON.parse(
-    file.subarray(20, 20 + file.readUInt32LE(12)),
-  )
-  const node = Object.fromEntries(nodes.map((n) => [n.name, n]))
   const wears = {
     orc: ['mail', 'plate'],
     smith: ['mail', 'plate'],
@@ -64,12 +63,14 @@ test('every person has a face, clothes for each armor and all sockets', async ()
     elf: ['leather'],
     gnome: ['leather'],
   }
-  const triangles = (name) =>
-    meshes[node[name].mesh].primitives.reduce(
-      (sum, { indices }) => sum + accessors[indices].count / 3,
-      0,
-    )
   for (const who of [...heroes, ...folk]) {
+    const { nodes, meshes, accessors } = await model('people/' + who)
+    const node = Object.fromEntries(nodes.map((n) => [n.name, n]))
+    const triangles = (name) =>
+      meshes[node[name].mesh].primitives.reduce(
+        (sum, { indices }) => sum + accessors[indices].count / 3,
+        0,
+      )
     const { tall, sockets } = node[who].extras
     assert.ok(tall > 1 && tall < 2.2, who)
     assert.deepEqual(
@@ -99,4 +100,23 @@ test('every person has a face, clothes for each armor and all sockets', async ()
     const total = worn.reduce((sum, { name }) => sum + triangles(name), 0)
     assert.ok(total < 20000, `${who} has ${total} triangles`)
   }
+})
+
+test('everybody loads the paints they wear', async () => {
+  const { files } = await import('./figures.js')
+  const { residents } = await import('./halls.js')
+  const paints = async (who, wanted) => {
+    const { materials } = await model('people/' + who)
+    return materials
+      .map((m) => m.name.replace('Outfit_', '').toLowerCase())
+      .filter((name) => /^(hair|folk|plain|mail|plate|leather|cloth)$/.test(name) && wanted(name))
+  }
+  for (const def of Object.values(residents).flat()) {
+    const list = files(def),
+      who = list[0].slice(7)
+    for (const name of await paints(who, () => true)) assert.ok(list.includes('people/' + name), who + ' ' + name)
+    for (const name of list) await model(name)
+  }
+  assert.deepEqual(files(['orc', '', '', 'axe_0', { armor: 'plate_0' }]), ['people/orc', 'people/hair', 'people/plate'])
+  assert.deepEqual(files(['elf', '', '', undefined, {}]), ['people/elf', 'people/hair', 'people/plain'])
 })

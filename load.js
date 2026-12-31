@@ -6,7 +6,7 @@ const pending = new Map(),
   files = new Map(),
   sizes = new Map()
 // Files every scene waits for. A module that draws in several places adds its own
-// once, at the top level: share('people')
+// once, at the top level: share('halls_surfaces')
 export const shared = new Set()
 export const share = (...names) => names.forEach((name) => shared.add(name))
 // Work that has to follow the arrival of a file before anyone uses it.
@@ -67,10 +67,13 @@ function free(object) {
 // freed, and they return to it when they are drawn again.
 const held = new Set()
 export const hold = (name) => held.add(name)
-// Frees every file outside this list and the shared ones. Returns their names.
+// People and their gear walk from place to place, and portraits show them anywhere.
+const roaming = /^(people\/|gear$)/
+// Frees every file outside this list, the shared ones and the people. Returns their
+// names.
 export function keep(names) {
   const gone = [...files.keys()].filter(
-    (name) => !shared.has(name) && !names.includes(name),
+    (name) => !shared.has(name) && !roaming.test(name) && !names.includes(name),
   )
   for (const name of gone) {
     free(files.get(name).scene)

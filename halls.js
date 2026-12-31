@@ -3,7 +3,7 @@
 import * as T from './assets/engine.js'
 import { accent, glow, group, piece, shadow, stage, stain } from './models.js'
 import { interactive, light, place, sky, updates, view } from './scene.js'
-import { figure } from './figures.js'
+import { figure, files } from './figures.js'
 // Files each place loads when the player goes there.
 export const needs = {
   auction: ['halls_auction'],
@@ -13,7 +13,7 @@ export const needs = {
   market: ['halls_market'],
   portal: ['halls_gate'],
 }
-const merchant = {
+export const residents = {
   auction: [
     ['gob', 'coat', 'a32625', 'Gavel'],
     ['vex', 'robe', '156058', ''],
@@ -34,6 +34,8 @@ const merchant = {
     ['troll', 'plate', '793330', 'Sword'],
   ],
 }
+// The files of the people who work in a place.
+export const staff = (room) => (residents[room] || []).flatMap(files)
 // Craft stations by profession, and the professions taught in each hall.
 const stations = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar', 'Rack']
 // How high above each station its crystal floats.
@@ -127,8 +129,8 @@ function square() {
     clouds: 0.62,
   })
 }
-function residents(room) {
-  const list = merchant[room]
+function welcome(room) {
+  const list = residents[room]
   // Soft light from the viewer's side keeps faces readable in warm rooms.
   if (room !== 'market') light(0, 2.35, room === 'auction' ? 3.3 : 3.7, 0xffe6cc, room === 'auction' ? 13 : 17, 7.5)
   const gap = [0, 0, 2.18, 1.69, 1.5][list.length]
@@ -153,5 +155,5 @@ export function interior(room, s) {
   else if (room === 'market') square()
   else if (room === 'home') workshop(s)
   else guild(room)
-  if (merchant[room]) residents(room)
+  if (residents[room]) welcome(room)
 }

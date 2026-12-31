@@ -34,8 +34,8 @@ import {
   view,
 } from './scene.js'
 import { file } from './creatures.js'
-import { figure } from './figures.js'
-import { interior, needs } from './halls.js'
+import { everyone, figure, files } from './figures.js'
+import { interior, needs, staff } from './halls.js'
 import { fight } from './battle.js'
 import { portalHall } from './portal.js'
 import { outfitFor } from './wardrobe.js'
@@ -138,14 +138,22 @@ function build() {
 }
 // Render character cards from the same meshes as the fighting party.
 const portraits = new Map()
-// Cards waiting to be painted. Each takes a few frames, so that none of them stutters.
+const kit = (m) => [...files(outfitFor(m)), 'gear']
+const posing = new Set()
+// Cards whose models are here, waiting to be painted. Each takes a few frames, so that none of them stutters.
 const easel = new Map()
 function paintCards() {
   for (const el of document.querySelectorAll('[data-hero]')) {
     const id = el.dataset.hero,
       copy = portraits.get(id)
     if (copy) el.getContext('2d').drawImage(copy, 0, 0)
-    else if (!easel.has(id)) easel.set(id, null)
+    else if (!posing.has(id)) {
+      posing.add(id)
+      Promise.all(kit(JSON.parse(id)).map(load)).then(
+        () => easel.set(id, null),
+        () => posing.delete(id),
+      )
+    }
   }
 }
 function pose(id) {
@@ -177,6 +185,7 @@ function paintNext() {
   if (!posed) return easel.set(id, pose(id))
   if (!compiled()) return
   easel.delete(id)
+  posing.delete(id)
   const { card, cam } = posed
   // Drawn at twice the size, because the canvas itself has no antialiasing.
   const size = 320 / renderer.getPixelRatio()
@@ -197,10 +206,10 @@ share('halls_surfaces')
 // Models that came from each hall file.
 const adopted = new Map()
 // Files the current place cannot do without, beyond the shared ones.
-const needed = ({ room, s }) =>
-  room === 'portal' && s.fight
-    ? [...areas[s.dungeon].needs, file(s.dungeon)]
-    : needs[room]
+const needed = ({ room, s }) => [
+  ...(room === 'portal' ? team(s).flatMap(kit) : staff(room)),
+  ...(room === 'portal' && s.fight ? [...areas[s.dungeon].needs, file(s.dungeon)] : needs[room]),
+]
 const bar = document.createElement('progress')
 let announce
 // Shows how far loading has come. Quick loads pass without a message.
@@ -229,7 +238,7 @@ function arrive() {
 function sync() {
   if (!ready || !view.current) return
   const { room, s, panel, npc } = view.current
-  const all = [...shared, ...needed(view.current)]
+  const all = [...new Set([...shared, ...needed(view.current)])]
   if (all.some((name) => !loaded(name))) {
     wait(all)
     Promise.all(all.map(load)).then(sync, (error) => {
@@ -282,6 +291,8 @@ function sync() {
       rest()
       if (own === 1) begin()
       arrive()
+      // Whoever is for hire comes next.
+      if (room === 'portal' && !s.fight) for (const name of s.offers[s.dungeon].flatMap(kit)) load(name).catch(() => {})
     })
     for (const thing of belongings.splice(0, old)) thing.dispose()
     for (const name of keep(all)) {
@@ -303,7 +314,7 @@ function sync() {
 function begin() {
   renderer.setAnimationLoop(frame)
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
-  idle(() => warm(Object.values(needs).flat()))
+  idle(() => warm([...Object.values(needs).flat(), ...everyone, 'gear']))
 }
 export function display(room, s, panel, npc) {
   view.current = { room, s, panel, npc }

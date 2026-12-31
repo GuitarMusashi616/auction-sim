@@ -1,11 +1,9 @@
 // Models from assets/gear.glb. The middle of a node is the socket it attaches to.
 import * as T from './assets/engine.js'
 import { goods } from './items.js'
-import { loaded, share } from './load.js'
+import { loaded } from './load.js'
 import { glow, group, once } from './models.js'
 import { updates } from './scene.js'
-// Every scene waits for this file.
-share('gear')
 export const auras = { fire: 0xff7a2c, frost: 0x7fdcff, poison: 0x9be34a }
 // Worn and sturdy gear is dull and stained. The amount is 1 for worn.
 function age(source, amount) {

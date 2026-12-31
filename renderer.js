@@ -310,7 +310,9 @@ export function prime(stage, camera) {
   const passes = [shrink, spread]
   // Shaders differ between a target and the screen.
   renderer.setRenderTarget(scene)
-  renderer.compile(stage, camera)
+  // What takes neither light nor fog keeps its shader from the last scene.
+  compile(({ material: m }) =>
+    (m.isMeshStandardMaterial || m.lights || m.fog || !renderer.properties.get(m).currentProgram) && m)
   if (levels[graphics.level].occlusion) {
     const { normalMaterial, gtaoMaterial, pdMaterial } = shading(stage, camera)
     compile((o) => solid(o) && normalMaterial)
