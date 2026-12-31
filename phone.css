@@ -173,6 +173,10 @@ nav b,
   .choice {
     min-height: 48px;
   }
+  /* The coins of a fee would have no width in a line of text. */
+  .choice .coins span {
+    display: inline-flex;
+  }
   .buy button {
     margin-bottom: 5px;
   }
@@ -812,6 +816,7 @@ nav b,
   .dock .spoils {
     flex: 1;
     min-width: 0;
+    padding-inline: 6px;
     overflow-x: auto;
     scrollbar-width: none;
   }

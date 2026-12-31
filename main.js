@@ -221,6 +221,8 @@ let page = s.fight || s.report ? at.portal : at.auction,
   // The shared potion waiting for someone to drink it, see giving.js.
   giving = null,
   where = '',
+  // When a fight last turned into a camp or back.
+  moved = -Infinity,
   timer
 const scene = () =>
   page === at.classes
@@ -1178,7 +1180,8 @@ function render(keep = false) {
   if (panel === 'gear' && !team(s)[member]) panel = 'party'
   // A new place on screen, such as the camp after a fight, starts afresh.
   const { wave, camp } = seen().fight || {}
-  if (where !== wave + '-' + camp) giving = null
+  const elsewhere = where !== wave + '-' + camp
+  if (elsewhere) giving = null
   where = wave + '-' + camp
   giving = follow(s, giving)
   const { id, dataset, classList } = document.activeElement || {}
@@ -1275,6 +1278,8 @@ function render(keep = false) {
   display(scene(), seen(), panel, panel === 'gear' ? member : npc)
   sheet.refresh()
   cover()
+  // Building the scene takes a while, and only then does the screen change.
+  if (elsewhere) moved = performance.now()
   save()
   // The mouse did not enter a tile that stayed, but its tooltip may be out of date.
   const over =
@@ -1355,6 +1360,9 @@ document.addEventListener('click', (e) => {
   const typed = !e.detail && document.activeElement === b
   let msg
   if (a === 'back') return back()
+  // The dock of a camp is higher than that of a fight, so a tap meant for a potion would
+  // eat a meal or send the party on.
+  if (byFinger() && ['use', 'personal', 'march', 'retreat'].includes(a) && e.timeStamp - moved < 500) return
   asking = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
