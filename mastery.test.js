@@ -152,8 +152,15 @@ test('no order of spending fills a whole tree or gets stuck early', () => {
       assert.ok(treeOf(type).flatMap((r) => r.list).some((id) => hurdle(s, id) !== 'Complete'))
     }
   for (const { at, needs, type } of Object.values(talents)) {
-    assert.ok(at[0] < rows.length && at[1] < 3)
-    if (needs) assert.ok(talents[needs].type === type && talents[needs].at[0] < at[0])
+    assert.ok(at[0] < rows.length && at[1] < 4)
+    if (!needs) continue
+    // The line between them stays in one column and crosses nothing.
+    const above = talents[needs]
+    assert.ok(above.type === type && above.at[0] < at[0] && above.at[1] === at[1])
+    for (const id of talentsOf(type)) {
+      const [row, column] = talents[id].at
+      assert.ok(column !== at[1] || row <= above.at[0] || row >= at[0])
+    }
   }
 })
 test('every talent does something and says what', () => {

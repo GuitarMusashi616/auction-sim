@@ -136,14 +136,13 @@ export function tell(id, rank = 1, m, attack) {
     m ? points(m, id, e, attack) : Math.round(e.x * 100) + '% of attack'
   const say = {
     hit: (e) =>
-      `Deals ${amount(e)} damage` +
-      (e.times ? `, ${e.times} times` : '') +
+      `Hits${e.times ? ` ${e.times} times` : ''} for ${amount(e)}` +
       (e.crit ? `, +${e.crit}% critical chance` : '') +
       (e.pure ? ', ignores armor' : '') +
       (e.below ? `. Only below ${below(e.below)}` : ''),
     dot: (e) => `${{ bleed: 'Bleeds', burn: 'Burns', poison: 'Poisons' }[e.kind]} for ${amount(e)} a round, ${rounds(e.rounds)}`,
-    taunt: (e) => `The enemy has to attack you for ${rounds(e.rounds)}`,
-    wall: (e) => `You take ${e.n}% less damage for ${rounds(e.rounds)}`,
+    taunt: (e) => `Forces the enemy to attack the caster for ${rounds(e.rounds)}`,
+    wall: (e) => `The caster takes ${e.n}% less damage for ${rounds(e.rounds)}`,
     stun: () => 'The enemy loses its next turn',
     weaken: (e) => `The enemy deals ${e.n}% less damage for ${rounds(e.rounds)}`,
     expose: (e) => `The enemy takes ${e.n}% more damage for ${rounds(e.rounds)}`,
@@ -151,12 +150,12 @@ export function tell(id, rank = 1, m, attack) {
       `Heals ${e.all ? 'everyone' : 'the most wounded'} for ${amount(e)}` +
       (e.below ? `. Only below ${below(e.below)}` : ''),
     hot: (e) => `Heals ${e.all ? 'everyone' : 'the most wounded'} for ${amount(e)} a round, ${rounds(e.rounds)}`,
-    shield: (e) => `Shields ${e.all ? 'everyone' : e.self ? 'yourself' : 'the most wounded'} from ${amount(e)} damage`,
-    rally: (e) => `${e.all ? 'Everyone' : 'You'} +${e.n}% attack for ${rounds(e.rounds)}`,
-    keen: (e) => `+${e.n}% critical chance for ${rounds(e.rounds)}`,
-    evade: (e) => `+${e.n}% dodge for ${rounds(e.rounds)}`,
-    fade: (e) => `You lose ${e.n}% of your threat`,
-    mana: (e) => `Restores ${e.n}% of your mana`,
+    shield: (e) => `Shields ${e.all ? 'everyone' : e.self ? 'the caster' : 'the most wounded'}, absorbing ${amount(e)}`,
+    rally: (e) => `+${e.n}% attack${e.all ? ' for everyone' : ''}, ${rounds(e.rounds)}`,
+    keen: (e) => `+${e.n}% critical chance, ${rounds(e.rounds)}`,
+    evade: (e) => `+${e.n}% dodge, ${rounds(e.rounds)}`,
+    fade: (e) => `Drops ${e.n}% of the caster’s threat`,
+    mana: (e) => `Restores ${e.n}% of all mana`,
   }
   return list.map((e) => say[e.do](e) + '.')
 }
