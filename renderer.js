@@ -266,6 +266,8 @@ export function createRenderer(canvas) {
   })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
+  // Draw asks for new shadows once a frame. The scene is drawn more often than that.
+  renderer.shadowMap.autoUpdate = false
   // The chain below does its own tone mapping. This one serves portraits.
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.45
@@ -277,6 +279,7 @@ export function draw(stage, camera, look = {}) {
   const level = levels[graphics.level]
   look = { ...neutral, ...look }
   renderer.setRenderTarget(scene)
+  renderer.shadowMap.needsUpdate = true
   renderer.render(stage, camera)
   if (level.occlusion) {
     if (!occlusion) {
@@ -299,7 +302,12 @@ export function draw(stage, camera, look = {}) {
     }
     occlusion.scene = stage
     occlusion.camera = camera
+    // Nothing has moved since, so matrices and bones stay as they are. The renderer
+    // uploads bones once for each frame number.
+    stage.matrixWorldAutoUpdate = false
+    renderer.info.render.frame--
     occlusion.render(renderer, null, scene)
+    stage.matrixWorldAutoUpdate = true
   }
   halves.forEach((half, i) => {
     const from = i ? halves[i - 1] : scene

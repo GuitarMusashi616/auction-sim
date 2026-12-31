@@ -154,6 +154,10 @@ function clipsFor(who, holds) {
   sets.set(key, set)
   return set
 }
+const same = (a, b) =>
+  a === b ||
+  (a.bones.length === b.bones.length &&
+    a.bones.every((bone, i) => bone === b.bones[i] && a.boneInverses[i].equals(b.boneInverses[i])))
 const turn = new T.Quaternion()
 export function figure(
   def,
@@ -175,6 +179,8 @@ export function figure(
     bones = {},
     sockets = {}
   const drop = []
+  // All meshes of a person hang on the same bones, so they share one set of them.
+  let skeleton
   body.traverse((o) => {
     if (o.isBone) {
       // The loader numbers bones that every person has. Clips need plain names.
@@ -182,6 +188,10 @@ export function figure(
       bones[o.name] = o
     }
     if (!o.isMesh) return
+    if (o.isSkinnedMesh) {
+      skeleton ||= o.skeleton
+      if (same(o.skeleton, skeleton)) o.skeleton = skeleton
+    }
     const label = (o.userData.name || o.name).slice(who.length + 1)
     const [part, extra] = label.split('.')
     const isBody = part === 'plain' || part in cloth
