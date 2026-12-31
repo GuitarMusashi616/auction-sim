@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { add, count, rand } from './core.js'
 import { classes, equipment, goods, hosts, ids, proficient } from './items.js'
-import { dungeons, foes, level } from './dungeons.js'
+import { dungeons, duties, foes, level } from './dungeons.js'
 import {
   choose,
   dismiss,
+  duty,
   equip,
   hire,
   reroll,
@@ -19,14 +20,17 @@ import {
 import {
   beltSize,
   cheers,
+  cooldown,
   drink,
   eat,
   pack,
   unpack,
   use,
+  pace,
   personal,
+  thirsty,
 } from './supplies.js'
-import { enter, manaCost, march, step } from './combat.js'
+import { enter, manaCost, march, pull, step } from './combat.js'
 import { findGear, odds } from './loot.js'
 import { repair, repairCost } from './crafts.js'
 import { labor, list, start, wages } from './town.js'
@@ -84,7 +88,7 @@ test('offers rise in level and price, belong to one dungeon and refill their tie
       dungeons[d].levels,
     )
     assert.ok(mid.cost > low.cost * 2 && high.cost > mid.cost * 2)
-    assert.equal(new Set([low, mid, high].map((m) => m.type)).size, 3)
+    assert.equal(new Set([low, mid, high].map(duty)).size, 3)
     if (d) assert.ok(high.cost > s.offers[d - 1][2].cost)
   }
   const before = reload(s.offers)
@@ -103,6 +107,130 @@ test('offers rise in level and price, belong to one dungeon and refill their tie
   assert.equal(team(s).length, 1)
   dismiss(s, 0)
   assert.equal(s.gold, 1e7 - fee)
+})
+test('a refill mostly brings a role the party lacks', () => {
+  const s = start(0)
+  s.gold = 1e9
+  let fits = 0
+  const seen = new Set()
+  for (let i = 0; i < 400; i++) {
+    s.parties[0] = []
+    reroll(Object.assign(s, { rerolls: s.rerolls.map(() => 0) }))
+    hire(s, 2)
+    const next = duty(s.offers[0][2])
+    seen.add(next)
+    fits += next !== duty(team(s)[0])
+  }
+  assert.ok(fits > 330 && fits < 400)
+  assert.equal(seen.size, 3)
+})
+test('every role is on offer again after a run', () => {
+  const s = crew([0])
+  for (const m of s.offers[0]) m.type = 4
+  enter(s)
+  lose(s)
+  assert.equal(new Set(s.offers[0].map(duty)).size, 3)
+})
+test('tanks are sturdy, damage dealers hit hard and healers are fragile', () => {
+  const s = crew([0, 1, 2, 3, 4, 5], [], ['sword_0', 'staff_0', 'bow_0', 'mace_0', 'wand_0', 'dagger_0'])
+  const [warrior, shaman, ranger, paladin, mage, rogue] = team(s).map(stats)
+  for (const tank of [warrior, paladin])
+    for (const m of [shaman, ranger, mage, rogue]) {
+      assert.ok(tank.health > m.health * 2)
+      assert.ok(m.attack > tank.attack * 1.2)
+    }
+  for (const m of [ranger, mage, rogue]) assert.ok(m.attack > shaman.attack)
+})
+// Fights on without an end. Before is called with every round to come.
+function spar(s, rounds, before) {
+  for (let i = 0; i < rounds; i++) {
+    Object.assign(s.fight, { attack: 0, hp: 1e6, round: 0 })
+    before?.(i)
+    step(s)
+  }
+}
+const struck = (s) =>
+  s.fight.events
+    .filter((e) => ['hit', 'crit', 'dodge'].includes(e.kind))
+    .map((e) => e.i)
+test('the enemy attacks the member in focus and stays until threat passes the margin', () => {
+  const s = crew([4, 3], [], ['staff_0', 'sword_0'])
+  enter(s)
+  // The tank walks in front, whoever was hired first.
+  assert.deepEqual(team(s).map((m) => m.type), [3, 4])
+  const [tank, mage] = team(s)
+  assert.equal(s.fight.focus, 0)
+  assert.deepEqual([tank.threat, mage.threat], [0, 0])
+  spar(s, 1)
+  assert.deepEqual(struck(s), [0])
+  assert.ok(tank.threat && mage.threat)
+  // More threat alone is not enough.
+  mage.threat = 1e6
+  tank.threat = 0.9e6
+  assert.ok(pull(team(s), 0, 1) < 1)
+  spar(s, 1)
+  assert.equal(s.fight.focus, 0)
+  mage.threat = 2e6
+  assert.equal(pull(team(s), 0, 1), 1)
+  spar(s, 1)
+  // The enemy turns after its blow, so the next target shows in advance.
+  assert.deepEqual(struck(s), [0])
+  assert.equal(s.fight.focus, 1)
+  assert.deepEqual(s.fight.events.at(-1), { i: 1, kind: 'focus' })
+  spar(s, 1)
+  assert.deepEqual(struck(s), [1])
+  // Whoever falls loses the enemy to the next.
+  mage.hp = 0
+  spar(s, 1)
+  assert.deepEqual(struck(s), [0])
+  assert.equal(s.fight.focus, 0)
+})
+test('a warrior taunts the enemy back, but not every round', () => {
+  const s = crew([0, 4], [], ['sword_0', 'staff_0'])
+  enter(s)
+  const mage = team(s)[1]
+  const calls = []
+  for (let i = 0; i < 9; i++) {
+    mage.threat = 10 * (team(s)[0].threat + 1000)
+    spar(s, 1)
+    const taunted = s.fight.events.some((e) => e.kind === 'taunt')
+    if (taunted) assert.deepEqual(struck(s), [0])
+    calls.push(taunted)
+  }
+  assert.ok(calls.includes(true) && calls.includes(false))
+  assert.ok(!calls.some((call, i) => call && calls[i + 1]))
+})
+test('each wave starts with no threat and the tank in front', () => {
+  const s = crew([4, 0], [], ['staff_0', 'sword_0'])
+  enter(s)
+  spar(s, 2)
+  s.fight.focus = 1
+  clear(s)
+  assert.ok(team(s).every((m) => !m.threat))
+  march(s)
+  assert.equal(s.fight.focus, 0)
+})
+test('a fight saved before roles goes on', () => {
+  const s = crew([0, 4, 1], ['draught_0', 'cordial_0'], ['sword_0', 'staff_0'])
+  enter(s)
+  step(s)
+  for (const key of ['focus', 'auto']) delete s.fight[key]
+  for (const m of team(s)) {
+    for (const key of ['wait', 'threat', 'taunt']) delete m[key]
+    m.drunk = ['health']
+    m.hp -= 1
+  }
+  const old = reload(s)
+  assert.ok(thirsty(team(old)[0], 'health'))
+  assert.equal(pull(team(old), old.fight.focus, 0), 0)
+  drink(old, 0)
+  for (let n = 0; old.fight; n++) {
+    assert.ok(n < 500)
+    old.fight.camp ? march(old) : step(old)
+    for (const m of team(old))
+      assert.ok(m.threat >= 0 && m.wait >= 0 && m.hp >= 0)
+  }
+  assert.ok(old.report)
 })
 test('rerolls rise in price, stop after three and return only with a victory', () => {
   const s = crew([0, 1])
@@ -142,7 +270,7 @@ test('the belt holds eight supplies and returns what was packed', () => {
   assert.deepEqual(s.inv, { stew_0: 9, draught_0: 1, sword_0: 1 })
 })
 test('waves lead to a camp without free healing, where one meal feeds everyone', () => {
-  const s = crew([0, 4], ['stew_0', 'roast_0', 'loaf_0'])
+  const s = crew([0, 3], ['stew_0', 'roast_0', 'loaf_0'])
   enter(s)
   use(s, 0)
   assert.equal(s.belt.length, 3)
@@ -174,7 +302,7 @@ test('waves lead to a camp without free healing, where one meal feeds everyone',
   assert.equal(party[1].hp, 0)
   assert.ok(cheers.every((n, i) => !i || n > cheers[i - 1]))
 })
-test('potions refill their own pool, find the neediest and are limited per wave', () => {
+test('potions refill their own pool, find the neediest and wait for a cooldown', () => {
   const s = crew(
     [0, 4, 1],
     ['draught_0', 'draught_0', 'cordial_0', 'cordial_0'],
@@ -199,6 +327,51 @@ test('potions refill their own pool, find the neediest and are limited per wave'
   assert.equal(warrior.mana, 0)
   assert.equal(s.belt.length, 1)
 })
+test('a drink of any kind starts the cooldown, which rounds and camps end', () => {
+  const s = crew([4], ['draught_0', 'cordial_0', 'draught_0'])
+  enter(s)
+  s.manual = true
+  const [mage] = team(s)
+  const weaken = () => {
+    Object.assign(s.fight, { attack: 0, hp: 1e6 })
+    Object.assign(mage, { hp: 5, mana: 0 })
+  }
+  weaken()
+  drink(s, 0)
+  for (let left = pace; left; left--) {
+    weaken()
+    assert.equal(cooldown(mage), left)
+    assert.ok(!thirsty(mage, 'health') && !thirsty(mage, 'mana'))
+    drink(s, 0)
+    assert.equal(s.belt.length, 2)
+    step(s)
+  }
+  weaken()
+  drink(s, 0)
+  assert.equal(s.belt.length, 1)
+  assert.equal(cooldown(mage), pace)
+  clear(s)
+  assert.ok(s.fight.camp && !cooldown(mage))
+})
+test('automatic potions save one member at a time, the neediest first', () => {
+  const s = crew([0, 4, 1], ['draught_0', 'draught_0', 'draught_0'])
+  enter(s)
+  const drinks = []
+  for (let i = 0; i < 9; i++) {
+    Object.assign(s.fight, { attack: 0, hp: 1e6 })
+    for (const [i, m] of team(s).entries())
+      Object.assign(m, { hp: 9 - 3 * i, mana: 0 })
+    step(s)
+    const list = s.fight.events.filter((e) => e.kind === 'health')
+    assert.ok(list.length < 2)
+    if (list.length) drinks.push([i, list[0].i])
+  }
+  assert.equal(drinks.length, 2)
+  assert.equal(drinks[0][0], 0)
+  assert.ok(drinks[1][0] > pace)
+  // The shaman holds the lowest share of health.
+  assert.equal(drinks[0][1], 2)
+})
 test('members drink on their own when low unless told not to', () => {
   for (const manual of [false, true]) {
     const s = crew([0], ['draught_0'])
@@ -215,7 +388,8 @@ test('casters spend mana on their skills and fight weakly without it', () => {
     const s = crew([type, 0], [], [type === 2 ? 'bow_0' : 'staff_0'])
     enter(s)
     let total = 0
-    const [m, ally] = team(s)
+    const m = team(s).find((m) => m.type === type)
+    const ally = team(s).find((other) => other !== m)
     for (let i = 0; i < 200; i++) {
       Object.assign(s.fight, { hp: 1e6, poison: 0, round: 0, attack: 0 })
       m.mana = mana ? 1000 : 0
@@ -244,7 +418,7 @@ test('poison levels off instead of growing without end', () => {
   enter(s)
   const seen = []
   for (let i = 0; i < 60; i++) {
-    Object.assign(s.fight, { hp: 1e6, round: 0 })
+    Object.assign(s.fight, { hp: 1e6, round: 0, attack: 0 })
     team(s)[0].hp = 100
     step(s)
     seen.push(s.fight.poison)
@@ -514,7 +688,7 @@ test('a phase 2 save keeps its party, gear and supplies when the rules change', 
 })
 test('every enemy has a trait and every class a role', () => {
   assert.ok(foes.every((f) => f.name && f.trait))
-  assert.ok(classes.every((c) => c.role && c.skill))
+  assert.ok(classes.every((c) => c.role && c.skill && duties[c.duty]))
 })
 
 test('personal doses follow the recruit, restore only missing points and leave shared stock alone', () => {
@@ -540,8 +714,8 @@ test('personal doses follow the recruit, restore only missing points and leave s
   s.manual = true
   mage.mana = 0
   warrior.hp = stats(warrior).health
-  s.fight.attack = 0
-  step(s)
+  Object.assign(s.fight, { attack: 0, hp: 1e6 })
+  while (cooldown(mage)) step(s)
   assert.equal(mage.mana, 0)
   s.manual = false
   step(s)

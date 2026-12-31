@@ -329,7 +329,10 @@ test('a new guild can hire, craft, fight and fund the next party after a wipe', 
     cast(s, id, 0)
     finish(s, 5000)
   }
-  for (const tier of [0, 1, 2]) hire(s, tier)
+  for (const [tier, type] of [5, 2, 0].entries()) {
+    s.offers[0][tier].type = type
+    hire(s, tier)
+  }
   equip(s, 0, 'dagger_0')
   equip(s, 0, 'draught_0')
   for (const [i, id] of [

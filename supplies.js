@@ -30,9 +30,11 @@ export function eat(s, i) {
 // Health and mana potions refill what they are named after.
 const pools = { health: 'hp', mana: 'mana' }
 const share = (m, slot) => m[pools[slot]] / stats(m)[slot]
-// Each member can take one health and one mana potion per wave.
+// Rounds a member waits after any potion. Camps end the wait.
+export const pace = 4
+export const cooldown = (m) => m.wait || 0
 export const thirsty = (m, slot) =>
-  m.hp > 0 && !m.drunk.includes(slot) && share(m, slot) < 1
+  m.hp > 0 && !cooldown(m) && share(m, slot) < 1
 export function drink(s, i, m) {
   const id = s.belt[i],
     { slot, power } = goods[id] || {}
@@ -48,7 +50,7 @@ function restore(m, slot, power) {
   const pool = pools[slot]
   const before = m[pool]
   m[pool] = Math.min(stats(m)[slot], m[pool] + power)
-  m.drunk.push(slot)
+  m.wait = pace
   return { m, slot, power: m[pool] - before }
 }
 export function personal(s, i, slot) {
