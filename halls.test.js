@@ -16,6 +16,9 @@ import {
   cancelListing,
   shop,
   payout,
+  draft,
+  total,
+  amend,
 } from './town.js'
 import { add, rand } from './core.js'
 import {
@@ -161,6 +164,25 @@ test('unit orders never draw from a lot holding the player’s bid', () => {
   purchase(s, cheap.key, 0, true)
   assert.equal(s.gold, startingGold - 1000 - 1100)
   assert.equal(s.inv.grain, 6)
+})
+test('lot prices follow the quantity and keep a typed price per unit', () => {
+  const lot = draft('ore')
+  const totals = () => ['qty', 'min', 'buy'].map((k) => total(lot, k))
+  const [, min, buy] = totals()
+  amend(lot, 'qty', 2)
+  assert.deepEqual(totals(), [2, 2 * min, 2 * buy])
+  amend(lot, 'qty', 3)
+  amend(lot, 'min', 100)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
+  amend(lot, 'qty', 6)
+  assert.deepEqual(totals(), [6, 200, 6 * buy])
+  // Rounding on the way never adds up.
+  for (const qty of [1, 7, 2, 3]) amend(lot, 'qty', qty)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
+  // A field that is empty or half typed changes nothing.
+  for (const n of [0, -1, 1.5, NaN])
+    for (const k of ['qty', 'min', 'buy']) amend(lot, k, n)
+  assert.deepEqual(totals(), [3, 100, 3 * buy])
 })
 test('losing bids refunded, winning bids and sales settle once', () => {
   const s = start()

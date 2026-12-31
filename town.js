@@ -277,6 +277,22 @@ export function purchaseUnits(s, id, qty, shown) {
   add(s, id, qty)
   return 'Bought ' + qty + ' × ' + goods[id].name
 }
+// Merchants take anything. Auctioneers have no use for junk.
+export const auctionable = (id) => id !== 'junk'
+// A lot being written up. Its prices are per unit, so the quantity scales them.
+export const draft = (id) => ({
+  id,
+  qty: 1,
+  min: Math.round(goods[id].base * retail * 0.75),
+  buy: Math.round(goods[id].base * retail * 1.2),
+})
+export const total = (lot, key) =>
+  key === 'qty' ? lot.qty : Math.max(1, Math.round(lot[key] * lot.qty))
+// Takes what was typed into one field, where prices are for the whole lot.
+export function amend(lot, key, n) {
+  if (!Number.isSafeInteger(n) || n < 1) return
+  lot[key] = key === 'qty' ? n : n / lot.qty
+}
 export function list(s, id, qty, min, buy) {
   if (
     ![qty, min, buy].every(
@@ -284,7 +300,7 @@ export function list(s, id, qty, min, buy) {
     ) ||
     qty > count(s, id) ||
     min >= buy ||
-    id === 'junk'
+    !auctionable(id)
   )
     return 'Check quantity and prices. Buyout must exceed the opening bid.'
   add(s, id, -qty)

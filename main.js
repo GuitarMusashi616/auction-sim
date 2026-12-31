@@ -47,6 +47,10 @@ import {
   openLots,
   quoteUnits,
   purchaseUnits,
+  auctionable,
+  draft,
+  total,
+  amend,
   list,
   cancelListing,
   trend,
@@ -179,6 +183,8 @@ let page = s.fight || s.report ? 4 : 0,
   // The stack about to be sold to a merchant, and when it was picked.
   pile = '',
   picked = 0,
+  // The lot in the sell panel, with prices per unit.
+  lot = {},
   timer
 const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
 // The rules finish a round before the screen shows it. This is the state on
@@ -535,6 +541,15 @@ function tally() {
       ? stock + ' available'
       : 'Buy'
 }
+// Brings the other fields of the sell panel in step with the one typed in.
+function scale(typed) {
+  if (!$('#each')) return
+  if (typed) amend(lot, typed.id, Number(typed.value))
+  for (const id of ['qty', 'min', 'buy'])
+    if (typed && id !== typed.id) $('#' + id).value = total(lot, id)
+  const each = (id) => coins(Math.round(lot[id]))
+  $('#each').innerHTML = `Each · Bid ${each('min')} · Buyout ${each('buy')}`
+}
 const shelves = {
   Weapons: ['weapon'],
   Armor: ['armor', 'wrist', 'head'],
@@ -564,8 +579,9 @@ function exchange() {
     btn('panel', 'Sell', 'sell') +
     '</div>'
   if (panel === 'sell') {
-    const stock = held(s).filter((id) => id !== 'junk')
+    const stock = held(s).filter(auctionable)
     if (!stock.includes(selected)) selected = ''
+    if (selected && lot.id !== selected) lot = draft(selected)
     return (
       bar +
       (stock.length
@@ -577,7 +593,7 @@ function exchange() {
           (selected
             ? title(named(selected)) +
               prices(selected) +
-              `<p>Lot prices in copper</p>${field('qty', 'Quantity', 1)}${field('min', 'Opening bid', Math.round(goods[selected].base * retail * 0.75))}${field('buy', 'Buyout', Math.round(goods[selected].base * retail * 1.2))}${btn('list', 'List lot')}`
+              `<p>Prices for the whole lot in copper</p><div class="order buy">${field('qty', 'Quantity', lot.qty)}${btn('all', 'All ' + count(s, selected))}${field('min', 'Opening bid', total(lot, 'min'))}${field('buy', 'Buyout', total(lot, 'buy'))}</div><small id="each"></small>${btn('list', 'List lot')}`
             : '')
         : '<p>Your backpack has no tradable items.</p>')
     )
@@ -999,6 +1015,7 @@ function render(keep = false) {
     }
   }
   tally()
+  scale()
   $('aside').hidden = !bag
   if (bag) $('aside').innerHTML = backpack()
   $('#progress').innerHTML = s.cast
@@ -1132,10 +1149,14 @@ document.addEventListener('click', (e) => {
   } else if (a === 'bids') bidding = !bidding
   else if (a === 'units') msg = purchaseUnits(s, chosen, number('amount'), n)
   else if (a === 'select') selected = v
-  else if (a === 'list') {
+  else if (a === 'all') {
+    $('#qty').value = count(s, selected)
+    scale($('#qty'))
+  } else if (a === 'list') {
     const before = s.listings.length
     msg = list(s, selected, number('qty'), number('min'), number('buy'))
     if (s.listings.length > before) {
+      lot = {}
       filter = 'My auctions'
       panel = 'browse'
     }
@@ -1397,6 +1418,7 @@ for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
 
 document.addEventListener('input', ({ target }) => {
   if (target.id === 'amount') tally()
+  if (['qty', 'min', 'buy'].includes(target.id)) scale(target)
   if (target.type !== 'range') return
   const value = Number(target.value)
   if (target.id === 'volume') setVolume(s, value)
