@@ -1,22 +1,20 @@
-// The people: heroes and townsfolk as skinned characters from assets/people.glb.
+// The people: heroes and townsfolk as skinned characters from assets/people.
 //
-// The file holds one armature for each person. Its meshes are named after what they
+// Each person has a file with one armature. Its meshes are named after what they
 // are: orc.head, orc.hands, orc.eyes, orc.hair, orc.beard, one body for each outfit
 // such as orc.plate, and orc.plate.2 and orc.plate.4 for the pieces that better
 // armor adds. Clips lie in assets/people_clips.bin, written by models/people.py. Some
-// have versions for a weapon, such as idle.bow.
+// have versions for a weapon, such as idle.bow. The paint of hair and outfits lies in
+// files of its own, because several people wear it.
 import * as T from './assets/engine.js'
 import { goods } from './items.js'
 import { group, once, shadow, stage } from './models.js'
-import { loaded, prepare, share } from './load.js'
+import { loaded, prepare } from './load.js'
 import { animate, clips } from './actor.js'
 import { clamp, pointer, updates, view } from './scene.js'
 import { dress } from './wardrobe.js'
-const file = 'people'
-// Every scene waits for this file.
-share(file)
-let reel
-prepare(file, async () => {
+let reel, reading
+async function read() {
   const url = new URL('./assets/people_clips.bin', import.meta.url)
   const response = await fetch(url)
   if (!response.ok) throw Error('Missing clips')
@@ -30,7 +28,12 @@ prepare(file, async () => {
   const numbers = new Int16Array(half)
   for (let i = 0; i < half; i++) numbers[i] = data[i] | (data[i + half] << 8)
   reel = { sets, clips, numbers }
-})
+}
+// Everybody waits for the clips, which are read once. A failure is tried again.
+const rolling = () => (reading ||= read().catch((error) => {
+  reading = null
+  throw error
+}))
 // Townsfolk by the face and outfit of the list in halls.js. Two share both, so the
 // dye decides between them.
 const folk = {
@@ -46,6 +49,22 @@ const folk = {
   'troll robe': 'oryn',
   'troll plate': 'tarn',
 }
+// The paints that the townsfolk wear. Heroes wear the one of their armor.
+const worn = {
+  grizz: ['folk', 'plain'],
+  vexa: ['folk', 'cloth'],
+  pippa: ['folk', 'plain', 'cloth'],
+  brom: ['folk', 'plain'],
+  rix: ['folk', 'plain'],
+  grusha: ['folk', 'plain'],
+  lira: ['folk', 'cloth'],
+  ivy: ['folk', 'plain', 'cloth'],
+  rue: ['folk', 'cloth'],
+  oryn: ['folk', 'cloth'],
+  tarn: ['plate'],
+}
+const heroes = ['orc', 'troll', 'elf', 'smith', 'sage', 'gnome']
+for (const who of [...heroes, ...Object.keys(worn)]) prepare('people/' + who, rolling)
 // The color of the undyed cloth or metal in the textures, and how pure a dye gets.
 const cloth = {
   mail: ['8e9092', 0.4],
@@ -57,6 +76,26 @@ const gloved = ['mail', 'plate', 'leather']
 function whoIs([face, outfit, dye, , gear]) {
   if (gear) return face
   return folk[`${face} ${outfit} ${dye}`] || folk[`${face} ${outfit}`] || 'orc'
+}
+const wearOf = (gear) => goods[gear?.armor]?.type || 'plain'
+// The files that drawing a person takes, by the same definition that figure gets.
+export function files(def) {
+  const [, , , tool, gear] = def,
+    who = whoIs(def)
+  const paints = gear ? [wearOf(gear)] : worn[who]
+  const props = !gear && tool ? ['tools'] : []
+  return [who, 'hair', ...paints, ...props].map((name) => 'people/' + name)
+}
+export const everyone = [...heroes, ...Object.keys(worn), 'hair', 'plain', ...Object.keys(cloth), 'folk', 'tools'].map(
+  (name) => 'people/' + name,
+)
+// Gives a material the pictures that lie in the file of its paint.
+function fill(material) {
+  const [, name] = material.name.match(/^(?:Outfit_)?(hair|folk|plain|mail|plate|leather|cloth)$/i) || []
+  if (!name || material.map) return
+  const { map, normalMap, roughnessMap, metalnessMap } =
+    loaded('people/' + name.toLowerCase()).scene.getObjectByName('paint').material
+  Object.assign(material, { map, normalMap, roughnessMap, metalnessMap })
 }
 // Paints color only where the red channel of the roughness map allows dye.
 function dyed(material, key, tint) {
@@ -154,6 +193,10 @@ function clipsFor(who, holds) {
   sets.set(key, set)
   return set
 }
+const same = (a, b) =>
+  a === b ||
+  (a.bones.length === b.bones.length &&
+    a.bones.every((bone, i) => bone === b.bones[i] && a.boneInverses[i].equals(b.boneInverses[i])))
 const turn = new T.Quaternion()
 export function figure(
   def,
@@ -162,10 +205,9 @@ export function figure(
   const [face, outfit, dye, tool, gear] = def
   const rig = group(x, y, z, size, root)
   const who = whoIs(def)
-  const { scene } = loaded(file)
-  const source = scene.getObjectByName(who)
+  const source = loaded('people/' + who).scene.getObjectByName(who)
   const armor = goods[gear?.armor]
-  const wear = armor?.type || 'plain'
+  const wear = wearOf(gear)
   // Common armor is plain, the others go from Novice to Master.
   const rank = armor?.rarity ? armor.rank + 1 : 0
   const body = T.cloneSkinned(source)
@@ -175,6 +217,8 @@ export function figure(
     bones = {},
     sockets = {}
   const drop = []
+  // All meshes of a person hang on the same bones, so they share one set of them.
+  let skeleton
   body.traverse((o) => {
     if (o.isBone) {
       // The loader numbers bones that every person has. Clips need plain names.
@@ -182,12 +226,17 @@ export function figure(
       bones[o.name] = o
     }
     if (!o.isMesh) return
+    if (o.isSkinnedMesh) {
+      skeleton ||= o.skeleton
+      if (same(o.skeleton, skeleton)) o.skeleton = skeleton
+    }
     const label = (o.userData.name || o.name).slice(who.length + 1)
     const [part, extra] = label.split('.')
     const isBody = part === 'plain' || part in cloth
     if (isBody && gear && (part !== wear || +extra > rank)) return drop.push(o)
     if (part === 'hands' && gear && gloved.includes(wear)) return drop.push(o)
     parts[label] = o
+    fill(o.material)
     o.castShadow = o.receiveShadow = true
     // Bounds do not follow the clips, and picking uses a simple shape instead.
     o.frustumCulled = false
@@ -386,6 +435,7 @@ export function figure(
       arms.position.y += (high - arms.position.y) * 0.1
     })
   if (!gear && tool) {
+    const { scene } = loaded('people/tools')
     const model = scene.getObjectByName('tool' + tool) || scene.getObjectByName('tool.' + tool)
     if (model) {
       const prop = model.clone()

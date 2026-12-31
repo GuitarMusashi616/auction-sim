@@ -467,6 +467,8 @@ function effect(kind, id, ...size) {
 const up = V(0, 1, 0),
   ahead = V(0, 0, 1)
 let brightest = 0
+// Functions that draw what only some moves need, for the same purpose.
+export const warmers = []
 export const fx = {
   // Adds the light to a new stage. It never leaves, because the number of lights
   // is part of every material's shader.
@@ -481,6 +483,8 @@ export const fx = {
       effect(kind, 'warm').position.set(0, -9, 0)
     for (const look of ['bolt', 'trail', 'streak'])
       effect('ribbon', 'warm', 1, 24, look).position.set(0, -9, 0)
+    for (const kind of ['rock', 'ice']) fx.pieces('warm', 1, kind, 0, (o) => o.position.set(0, -9, 0))
+    for (const warm of warmers) warm()
   },
   // Call before drawing a frame. Whatever is not asked for again disappears.
   clear() {

@@ -2,7 +2,8 @@ import { add } from './core.js'
 import { goods, ids } from './items.js'
 import { dungeons, level } from './dungeons.js'
 import { post, hireCost } from './party.js'
-import { refreshShops } from './town.js'
+import { introduce, refreshShops } from './town.js'
+import { novices } from './mastery.js'
 
 // What prepared supplies restored before runs had a belt.
 const plain = { bread: 4, water: 3, salve: 9, dew: 7 }
@@ -19,6 +20,11 @@ export function migrate(s) {
         for (const m of offers) m.cost = hireCost(d, m.tier)
       }
   }
+  if (!Object.hasOwn(s, 'hearth')) {
+    s.hearth = 0
+    introduce(s, 'hearthstone')
+  }
+  s.mastery ??= novices()
   if (s.parties) return s
   const { team = [], food, boost = {}, ...rest } = s
   s = {

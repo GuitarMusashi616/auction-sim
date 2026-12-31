@@ -3,7 +3,7 @@
 // attacker's place and, for models without clips, how the body bends. Contact
 // moments come from playback.js.
 import * as T from './assets/engine.js'
-import { V, bell, calm, clamp, ease, flash, fx, rnd, rush, seg } from './effects.js'
+import { V, bell, calm, clamp, ease, flash, fx, rnd, rush, seg, warmers } from './effects.js'
 import { group, once } from './models.js'
 const steel = 0xffe2b0
 export const pose = () => ({
@@ -45,7 +45,7 @@ function dash(t, c, o, { go = 0.04, land, leave = land + 0.2, back = leave + 0.2
   return { x: c.u.home.x + d.x, z: c.u.home.z + d.z }
 }
 // What a weapon and its enchant throw up when they hit.
-function impact(k, t, at, c, { weight = 1, tint = steel, blunt = false } = {}) {
+export function impact(k, t, at, c, { weight = 1, tint = steel, blunt = false } = {}) {
   if (t <= 0 || c.miss) return
   const { aura, rune, ground } = c,
     way = aims(c),
@@ -84,7 +84,7 @@ function impact(k, t, at, c, { weight = 1, tint = steel, blunt = false } = {}) {
   }
 }
 // Pieces fly out, land and sink away.
-function splinters(c, id, t, at, n, color, kind = 'rock', size = 0.1, far = 1.5, long = 1.1) {
+export function splinters(c, id, t, at, n, color, kind = 'rock', size = 0.1, far = 1.5, long = 1.1) {
   if (t <= 0 || t >= long) return
   c.fx.pieces(id, n, kind, color, (o, i) => {
     const a = i * 2.399 + c.salt,
@@ -255,11 +255,11 @@ export function mend(id, t, ally, tint = 0x9fd88a) {
   fx.shine(V(at.x, h * 0.6, at.z + 0.6), tint, 2 * bell(q), 4)
 }
 // The shield a paladin lends an ally.
-export function ward(id, t, ally) {
+export function ward(id, t, ally, tint = 0xffce7a) {
   if (t <= 0 || t >= 1.35) return
   const at = ally.at()
-  fx.ward(id + 'shell', seg(t, 0, 1.35), { at, height: ally.height * 1.02, tint: 0xffce7a, power: 1.15, time: t })
-  fx.ring(id + 'ring', seg(t, 0, 0.6), { at, size: 1.1, tint: 0xffce7a, power: 1 })
+  fx.ward(id + 'shell', seg(t, 0, 1.35), { at, height: ally.height * 1.02, tint, power: 1.15, time: t })
+  fx.ring(id + 'ring', seg(t, 0, 0.6), { at, size: 1.1, tint, power: 1 })
   fx.sparks(id + 'motes', seg(t, 0, 0.9), { n: 26, at: V(at.x, 0.1, at.z), reach: 0.8, flat_: 1, rise: 1.6, delay: 0.3, size: 0.018, hot: 0xffffff, cool: 0xffc566, power: 2.6 })
   fx.shine(V(at.x, 1.2, at.z + 0.8), 0xffce7a, 2 * bell(seg(t, 0, 0.9)), 4)
 }
@@ -732,7 +732,75 @@ function sweep(t, c, o) {
   if (boss) c.fx.ring('wave', seg(q, 0.06, 0.7), { at: V(-2.2, 0, 0.1), size: 3.4, tint: cool, power: 1.5 })
   fx.shine(from.clone().lerp(front, run).add(V(0, 0.9, 1)), cool, 18 * big * flash(seg(q, -0.02, 0.7)), 10)
 }
-export const moves = { leap, storm, pierce, hammer, fireball, vanish, swing, stab, shoot, zap, punch: blunt, strike, double, sweep }
+warmers.push(() => {
+  for (const make of [arrow, maul]) fx.prop('warm' + make.name, make).position.set(0, -9, 0)
+})
+// Two or more plain attacks in one turn, each with its own effects.
+const again = (move, gap) => (t, c, o) => {
+  c.hits.forEach((hit, k) => {
+    const start = k ? (c.hits[k - 1] + hit) / 2 - gap : 0
+    if (t < start) return
+    const own = Object.fromEntries(
+      Object.entries(c.fx).map(([key, f]) => [key, (id, ...rest) => f(k + id, ...rest)]),
+    )
+    const mine = pose()
+    const memo = (c.memo['turn' + k] ??= {})
+    move(t, { ...c, id: c.id + k, fx: own, memo, hits: [hit] }, mine)
+    const next = c.hits[k + 1]
+    const share = next ? 1 - seg(t, (hit + next) / 2 - gap, (hit + next) / 2) : 1
+    for (const key of ['x', 'y', 'z', 'spin', 'lean', 'arm', 'off', 'chop']) o[key] += mine[key] * share
+  })
+}
+// Burning rocks that fall from behind the caster. Size 1 is as large as a head.
+function rock(k, t, c, hit, size) {
+  const to = c.foe.chest(0.55).add(V(0.25 * (k - 1), 0.1 * k, 0.1)),
+    from = V(to.x - 3.4 + 0.5 * k, 7 + 0.4 * k, to.z - 1.2 + 0.5 * k)
+  const path = along(from, to),
+    q = seg(t, hit - 0.34, hit)
+  if (q > 0 && t < hit) {
+    const at = path(q)
+    c.fx.orb('rock' + k, at, 0.17 * size, { time: t * 2, hot: 0xffd08a, cool: 0xd84410, power: 1.8, rough: 0.6 })
+    c.fx.glow('halo' + k, at, 1.3 * size, 0xff7a2a, 0.7)
+    c.fx.trail('tail' + k, path, q, { long: 0.5, width: 0.3 * size, tint: 0xff4a10, hot: 0xffe0a0, power: 2.8, time: t, seed: k * 5 })
+  }
+  const h = t - hit
+  if (h <= 0 || c.miss) return
+  const floor = V(to.x, 0, to.z)
+  c.fx.puffs('blast' + k, seg(h, 0, 0.9), { n: 18, at: to, reach: 0.8 * size, rise: 0.7, size: 0.36 * size, heat: 1, hot: 0xffd98a, cool: 0xf54a10, shade: 0x120d0b, tint: 0x40322a, power: 2, density: 0.8 })
+  c.fx.sparks('embers' + k, seg(h, 0, 1), { n: 46, at: to, reach: 1.7 * size, fall: 1.1, size: 0.022, hot: 0xffe6b0, cool: 0xff5a14, power: 3.8 })
+  c.fx.ring('wave' + k, seg(h, 0, 0.45), { at: floor, size: 1.7 * size, tint: 0xff8a3a, power: 1.2 })
+  impact('hit' + k, h, to, c, { weight: 0.7 * size, tint: 0xffb060 })
+  if (size > 1.5) {
+    splinters(c, 'crater', h, V(to.x, 0.1, to.z), 16, 0x3a2a26, 'rock', 0.13, 1.8)
+    c.fx.scar('crater', seg(h, 0, 2.2), { at: floor, size: 1.7, tint: 0xff5a14, power: 3, crack: 1, scorch: 1, seed: c.salt })
+  }
+  fx.shine(to.clone().add(V(-0.3, 0.4, 0.8)), 0xff8a3a, 13 * size * flash(seg(h, -0.02, 0.45)), 9)
+}
+// The caster calls with a raised hand and brings it down.
+function call(t, c, o) {
+  const [hit] = c.hits
+  const up = ease(seg(t, 0.02, 0.24)) * (1 - ease(seg(t, hit - 0.14, hit))),
+    down = bell(seg(t, hit - 0.12, hit + 0.3))
+  o.off = 2 * up
+  o.arm = 1.2 * up + 0.4 * down
+  o.lean = -0.18 * up + 0.26 * down
+  o.y = 0.1 * up
+}
+function stars(t, c, o) {
+  call(t, c, o)
+  c.hits.forEach((hit, k) => rock(k, t, c, hit, 1))
+}
+function comet(t, c, o) {
+  call(t, c, o)
+  rock(1, t, c, c.hits[0], 2.1)
+}
+export const moves = {
+  volley: again(shoot, 0.05),
+  flurry: again(stab, 0.05),
+  stars,
+  comet,
+  leap, storm, pierce, hammer, fireball, vanish, swing, stab, shoot, zap, punch: blunt, strike, double, sweep,
+}
 // The clips a move plays, with the contact each one is for.
 export const acting = {
   leap: [['leap', 0]],
@@ -746,6 +814,10 @@ export const acting = {
   shoot: [['shoot', 0, -0.1]],
   zap: [['cast', 0, -0.14]],
   punch: [['stab', 0]],
+  volley: [['shoot', 0, -0.1], ['shoot', 1, -0.1]],
+  flurry: [['stab', 0], ['swing', 1]],
+  stars: [['raise', 0]],
+  comet: [['raise', 0, -0.14]],
   strike: [['attack', 0]],
   double: [['attack', 0], ['attack', 1]],
   sweep: [['special', 0, -0.1]],

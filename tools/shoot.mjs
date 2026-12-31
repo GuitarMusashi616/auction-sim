@@ -1,8 +1,9 @@
 // Opens the game in headless Chromium and runs a script against it.
 //   node tools/shoot.mjs script.mjs
-// The script's default export receives { open, ev, shot, sleep, size, logs }.
+// The script's default export receives { open, ev, press, shot, sleep, size, logs }.
 //   open(save)      load the game, optionally with a save object
 //   ev(code)        evaluate code in the page and return its value
+//   press(selector) click an element with the mouse, which counts as a gesture
 //   shot(file)      write a .jpg or .png of the page
 // Set LOOK=path/page.html to open another page of the repository, and QUALITY=low,
 // medium or auto to change the graphics setting, which is high here.
@@ -13,7 +14,7 @@ import { homedir, tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const root = resolve(import.meta.dirname, '..')
-const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary' }
+const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' }
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   try {
@@ -74,12 +75,18 @@ try {
     await sleep(800)
     if (script) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier })
   }
+  const press = async (selector) => {
+    const at = await ev(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el || el.disabled) return; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    if (!at) return false
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
+    return true
+  }
   const shot = async (file) => {
     const png = file.endsWith('.png')
     const { data } = await send('Page.captureScreenshot', { format: png ? 'png' : 'jpeg', ...(png ? {} : { quality: 88 }) })
     writeFileSync(file, Buffer.from(data, 'base64'))
   }
-  await (await import(pathToFileURL(resolve(process.argv[2])))).default({ open, ev, shot, sleep, size, logs })
+  await (await import(pathToFileURL(resolve(process.argv[2])))).default({ open, ev, press, shot, sleep, size, logs })
   console.log(logs.length ? [...new Set(logs)].join('\n') : 'no console errors')
 } finally {
   socket?.close(); chrome.kill(); server.close()

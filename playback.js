@@ -46,6 +46,11 @@ const turns = {
   shoot: { time: 0.7, hits: [0.4] },
   zap: { time: 0.7, hits: [0.4] },
   punch: { time: 0.66, hits: [0.32] },
+  // Spells that hit more than once, and what falls from the sky.
+  volley: { time: 0.9, hits: [0.34, 0.62] },
+  flurry: { time: 0.8, hits: [0.26, 0.5] },
+  stars: { time: 0.9, hits: [0.4, 0.53, 0.66] },
+  comet: { time: 0.9, hits: [0.6] },
   // Monsters.
   strike: { time: 0.8, hits: [0.38] },
   double: { time: 0.8, hits: [0.26, 0.52] },
@@ -61,6 +66,22 @@ const basics = {
   gun: 'shoot',
   staff: 'zap',
   wand: 'zap',
+}
+// Spells that need more than the usual attack. The others add their effects from
+// charms.js to it.
+const forms = {
+  finish: 'leap',
+  twin: 'volley',
+  seeker: 'pierce',
+  rebuke: 'hammer',
+  toll: 'hammer',
+  hallow: 'hammer',
+  cinder: 'fireball',
+  stars: 'stars',
+  comet: 'comet',
+  cuts: 'flurry',
+  smoke: 'vanish',
+  throat: 'vanish',
 }
 // Warriors and rogues have no spell to cast. Their move marks a critical hit.
 const special = (type, { cast, crit }) =>
@@ -81,25 +102,30 @@ export function perform(before, after) {
     left = fight.hp
   const doomed = !(after.fight.hp > 0)
   const strikes = events.filter((e) => e.kind === 'strike')
-  let drunk = []
+  // Drinks and taunts that come before the next strike.
+  let early = []
   for (const [k, e] of events.entries()) {
-    if (['health', 'mana'].includes(e.kind)) drunk.push(e)
+    if (['health', 'mana', 'taunt'].includes(e.kind) && e.by == null) early.push(e)
     if (e.kind !== 'strike') continue
     const m = party[e.by]
-    const help = events[k + 1]?.by === e.by && events[k + 1].kind !== 'strike'
-      ? events[k + 1]
-      : null
+    // What the turn does for allies, to the enemy or back to the attacker.
+    const helps = []
+    for (let j = k + 1; events[j]?.by === e.by; j++)
+      if (['strike', 'dot'].includes(events[j].kind)) break
+      else helps.push(events[j])
+    const spend = { kind: 'spend', i: e.by, n: e.cost, threat: e.threat, spell: e.spell, force: e.force, pool: e.pool }
     if (end != null) {
       // The monster is down. Whatever else the rules did shows as it falls.
-      const late = [...drunk, help].filter(Boolean)
+      const late = [...early, ...helps]
       late.forEach((e, j) => cue(end + 0.3 + 0.15 * j, e))
-      cue(end + 0.8, { kind: 'spend', i: e.by, n: e.cost })
-      drunk = []
+      cue(end + 0.8, spend)
+      early = []
       continue
     }
     const type = goods[m.gear.weapon]?.type
     const skill = special(m.type, e)
-    const move = skill ? skills[m.type] : basics[type] || 'punch'
+    const plain = basics[type] || 'punch'
+    const move = e.spell ? forms[e.spell] || plain : skill ? skills[m.type] : plain
     const { time, hits, help: when = hits[0] } = turns[move]
     const beat = {
       by: e.by,
@@ -111,19 +137,20 @@ export function perform(before, after) {
       miss: !!e.miss,
       crit: !!e.crit,
       ranged: !!weapons[type]?.ranged,
-      ally: help?.i,
-      help: help && t + when,
+      spell: e.spell,
+      // Several at once follow each other closely.
+      helps: helps.map((e, j) => ({ ...e, at: t + when + 0.05 * j })),
     }
     beats.push(beat)
-    drunk.forEach((e, j) => cue(t + 0.04 + 0.12 * j, e))
-    drunk = []
-    cue(t + 0.24, { kind: 'spend', i: e.by, n: e.cost })
-    if (help) cue(beat.help, help)
+    early.forEach((e, j) => cue(t + 0.04 + 0.12 * j, e))
+    early = []
+    cue(t + 0.24, spend)
+    for (const e of beat.helps) cue(e.at, e)
     // A move with two cuts deals its damage in two parts.
     let rest = e.n
     beat.hits.forEach((at, j) => {
       const last = j === hits.length - 1
-      const n = last ? rest : Math.round(e.n * 0.45)
+      const n = last ? rest : (e.parts?.length === hits.length ? e.parts[j] : Math.round(e.n * 0.45))
       rest -= n
       if (!e.miss || last) cue(at, e, { n, foe: true })
       left -= n
@@ -136,6 +163,16 @@ export function perform(before, after) {
     const at = Math.max(0, t - 0.06)
     cue(at, venom, { foe: true })
     if (!(left - venom.n > 0) && venom.n) end = at
+  }
+  for (const [j, e] of events.filter((e) => e.kind === 'dot').entries()) {
+    const at = Math.max(0, t - 0.06 + 0.04 * j)
+    // The threat still counts when the wound itself comes too late.
+    if (end != null) cue(end + 0.9, e, { n: 0 })
+    else {
+      cue(at, e, { foe: true })
+      left -= e.n
+      if (!(left > 0)) end = at
+    }
   }
   if (doomed) {
     end ??= t
@@ -161,11 +198,16 @@ export function perform(before, after) {
     dodges: blows.filter((e) => e.kind === 'dodge').map((e) => [e.blow, e.i]),
   }
   if (blows.length) beats.push(beat)
+  for (const e of events.filter((e) => e.kind === 'stunned')) cue(t + 0.1, e)
   // A blast rolls over the party from front to back.
   for (const e of blows) cue(beat.hits[e.blow] + (wide ? 0.05 * e.i : 0), e)
   for (const e of events.filter((e) => e.kind === 'poison'))
     cue(t + time - 0.12 + 0.05 * e.i, e)
+  for (const e of events.filter((e) => e.kind === 'mend' && e.spell))
+    // Always after the poison of the same member.
+    cue(t + time - 0.11 + 0.05 * e.i, e)
   t += time
+  for (const e of events.filter((e) => e.kind === 'focus')) cue(t, e)
   const wiped = after.party.every((m) => !(m.hp > 0))
   return finish(wiped ? t + defeat : t, wiped ? 'loss' : null)
 
@@ -199,8 +241,14 @@ export function tell(show, e) {
   const total = m && stats(m)
   if (e.foe) fight.hp = Math.max(0, fight.hp - e.n) || 0
   if (e.kind === 'venom') fight.poison = e.left
-  if (e.kind === 'spend') m.mana -= e.n
-  if (e.kind === 'health' || e.kind === 'heal')
+  if (e.kind === 'spend') m.mana = e.pool ?? m.mana - e.n
+  if (m && e.force != null) m.force = e.force
+  if (e.kind === 'spend' || e.kind === 'taunt') m.threat = e.threat
+  if (e.kind === 'focus' || e.kind === 'taunt') fight.focus = e.i
+  if (e.by != null && e.threat != null && party[e.by]) party[e.by].threat = e.threat
+  if (e.kind === 'boon') m.boons = [...(m.boons || []), e]
+  if (e.kind === 'bane') fight.banes = [...(fight.banes || []), e]
+  if (['health', 'heal', 'mend'].includes(e.kind))
     m.hp = Math.min(total.health, m.hp + e.n)
   if (e.kind === 'mana') m.mana = Math.min(total.mana, m.mana + e.n)
   if (e.kind === 'shield') m.shield = e.n

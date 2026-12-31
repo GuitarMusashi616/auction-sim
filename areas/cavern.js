@@ -2,7 +2,7 @@
 // Everything here is made once and reused when a scene is rebuilt.
 import * as T from '../assets/engine.js'
 import { disk, once, stage } from '../models.js'
-import { loaded } from '../load.js'
+import { hold, loaded } from '../load.js'
 import { light, updates } from '../scene.js'
 export const color = (hex, k = 1) => new T.Color(hex).multiplyScalar(k)
 // One clock drives every shader.
@@ -248,6 +248,7 @@ export const flat = `varying vec2 st;varying vec3 spot;void main(){st=uv;vec4 p=
 // Files give shared geometry. The baked light moves to its own attribute, so that
 // three.js does not multiply it into the color.
 export function pieces(file) {
+  hold(file)
   const out = {}
   loaded(file).scene.updateMatrixWorld(true)
   loaded(file).scene.traverse((o) => {

@@ -12,10 +12,12 @@ import {
   stage,
 } from './models.js'
 import {
+  compiled,
   createRenderer,
   draw,
   onLevel,
   pace,
+  prime,
   resize,
   rest,
   shadowSize,
@@ -32,8 +34,8 @@ import {
   view,
 } from './scene.js'
 import { file } from './creatures.js'
-import { figure } from './figures.js'
-import { interior, needs } from './halls.js'
+import { everyone, figure, files } from './figures.js'
+import { interior, needs, staff } from './halls.js'
 import { fight } from './battle.js'
 import { portalHall } from './portal.js'
 import { outfitFor } from './wardrobe.js'
@@ -56,14 +58,20 @@ const atmosphere = {
   home: 'hall',
   trainers: 'forge',
   masters: 'arcane',
+  vanguard: 'forge',
+  mystic: 'arcane',
+  shadow: 'hall',
   market: 'day',
   portal: 'night',
 }
-// Scenes may add their own lights. Every caster follows the graphics setting.
+// Scenes may add their own lights. Every caster follows the graphics setting, and one
+// that came with a size of its own takes that at most.
 function sizeShadows() {
-  const size = shadowSize()
   stage.traverse((o) => {
-    if (!o.castShadow || !o.isLight || o.shadow.mapSize.x === size) return
+    if (!o.castShadow || !o.isLight) return
+    const own = (o.userData.finest ??= o === view.key ? 4096 : o.shadow.mapSize.x)
+    const size = Math.min(shadowSize(), own)
+    if (o.shadow.mapSize.x === size) return
     o.shadow.mapSize.set(size, size)
     o.shadow.map?.dispose()
     o.shadow.map = null
@@ -103,13 +111,12 @@ function build() {
   })
   key.shadow.normalBias = 0.025
   key.shadow.bias = -0.0004
-  sizeShadows()
   if (!needs[room].length) {
     light(0.46, 3.18, 2.01, 0xffc379, 2.3, 6)
     light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
   }
   // Slowly drifting embers catch the light close to the fire or portal.
-  if (outside || room === 'home' || room === 'trainers') {
+  if (outside || room === 'home' || room === 'trainers' || room === 'vanguard') {
     for (let i = 0; i < 22; i++) {
       const ember = glow(
         stage,
@@ -133,54 +140,82 @@ function build() {
   if (!outside) interior(room, s)
   else if (s.fight) fight(s)
   else portalHall(s)
+  sizeShadows()
 }
 // Render character cards from the same meshes as the fighting party.
 const portraits = new Map()
+const kit = (m) => [...files(outfitFor(m)), 'gear']
+const posing = new Set()
+// Cards whose models are here, waiting to be painted. Each takes a few frames, so that none of them stutters.
+const easel = new Map()
 function paintCards() {
   for (const el of document.querySelectorAll('[data-hero]')) {
-    const id = el.dataset.hero
-    if (!portraits.has(id)) {
-      const card = new T.Scene(),
-        cam = new T.PerspectiveCamera(32, 1, 0.05, 7)
-      card.background = new T.Color(0x282223)
-      card.environment = surround('hall')
-      card.environmentIntensity = 0.6
-      card.add(new T.HemisphereLight(0xffebd4, 0x987565, 1.85))
-      put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
-      put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
-      const before = updates.length
-      const { rig: bust, height, bones } = figure(outfitFor(JSON.parse(id)), { root: card })
-      updates.splice(before)
-      bust.rotation.y = 0.38
-      // Head and shoulders, whatever the height. Cards are small.
-      const face = bones.Head.getWorldPosition(new T.Vector3())
-      const k = 0.55 + 0.45 * (height / 1.85)
-      cam.position.set(face.x, face.y + 0.06 * k, face.z + 1.62 * k)
-      cam.lookAt(face.x, face.y - 0.03 * k, face.z)
-      // Drawn at twice the size, because the canvas itself has no antialiasing.
-      const size = 320 / renderer.getPixelRatio()
-      renderer.setViewport(0, 0, size, size)
-      renderer.render(card, cam)
-      const copy = document.createElement('canvas')
-      copy.width = copy.height = 160
-      const pen = copy.getContext('2d')
-      pen.imageSmoothingQuality = 'high'
-      pen.drawImage(canvas, 0, canvas.height - 320, 320, 320, 0, 0, 160, 160)
-      if (portraits.size >= 64) portraits.clear()
-      portraits.set(id, copy)
-      renderer.setViewport(0, 0, innerWidth, innerHeight)
+    const id = el.dataset.hero,
+      copy = portraits.get(id)
+    if (copy) el.getContext('2d').drawImage(copy, 0, 0)
+    else if (!posing.has(id)) {
+      posing.add(id)
+      Promise.all(kit(JSON.parse(id)).map(load)).then(
+        () => easel.set(id, null),
+        () => posing.delete(id),
+      )
     }
-    el.getContext('2d').drawImage(portraits.get(id), 0, 0)
   }
+}
+function pose(id) {
+  const card = new T.Scene(),
+    cam = new T.PerspectiveCamera(32, 1, 0.05, 7)
+  card.background = new T.Color(0x282223)
+  card.environment = surround('hall')
+  card.environmentIntensity = 0.6
+  card.add(new T.HemisphereLight(0xffebd4, 0x987565, 1.85))
+  put(card, new T.DirectionalLight(0xffdda5, 2.11), -2, 3, 3)
+  put(card, new T.DirectionalLight(0x77ccff, 2.62), 1, 2, -2)
+  const before = updates.length
+  const { rig: bust, height, bones } = figure(outfitFor(JSON.parse(id)), { root: card })
+  updates.splice(before)
+  bust.rotation.y = 0.38
+  // Head and shoulders, whatever the height. Cards are small.
+  const face = bones.Head.getWorldPosition(new T.Vector3())
+  const k = 0.55 + 0.45 * (height / 1.85)
+  cam.position.set(face.x, face.y + 0.06 * k, face.z + 1.62 * k)
+  cam.lookAt(face.x, face.y - 0.03 * k, face.z)
+  renderer.compile(card, cam)
+  return { card, cam }
+}
+// Paints one waiting card at most. It uses a corner of the screen, which the scene
+// covers right after.
+function paintNext() {
+  const [id, posed] = easel.entries().next().value || []
+  if (!id) return
+  if (!posed) return easel.set(id, pose(id))
+  if (!compiled()) return
+  easel.delete(id)
+  posing.delete(id)
+  const { card, cam } = posed
+  // Drawn at twice the size, because the canvas itself has no antialiasing.
+  const size = 320 / renderer.getPixelRatio()
+  renderer.setViewport(0, 0, size, size)
+  renderer.render(card, cam)
+  const copy = document.createElement('canvas')
+  copy.width = copy.height = 160
+  const pen = copy.getContext('2d')
+  pen.imageSmoothingQuality = 'high'
+  pen.drawImage(canvas, 0, canvas.height - 320, 320, 320, 0, 0, 160, 160)
+  card.traverse((o) => o.skeleton?.dispose())
+  if (portraits.size >= 64) portraits.clear()
+  portraits.set(id, copy)
+  renderer.setViewport(0, 0, innerWidth, innerHeight)
+  paintCards()
 }
 share('halls_surfaces')
 // Models that came from each hall file.
 const adopted = new Map()
 // Files the current place cannot do without, beyond the shared ones.
-const needed = ({ room, s }) =>
-  room === 'portal' && s.fight
-    ? [...areas[s.dungeon].needs, file(s.dungeon)]
-    : needs[room]
+const needed = ({ room, s }) => [
+  ...(room === 'portal' ? team(s).flatMap(kit) : staff(room)),
+  ...(room === 'portal' && s.fight ? [...areas[s.dungeon].needs, file(s.dungeon)] : needs[room]),
+]
 const bar = document.createElement('progress')
 let announce
 // Shows how far loading has come. Quick loads pass without a message.
@@ -197,10 +232,19 @@ function wait(names) {
   if (first) tell()
   announce = setInterval(tell, first ? 60 : 180)
 }
+// Counts the scenes built so far. Fresh is true until the newest one can be drawn, and
+// the picture stands still until then.
+let builds = 0,
+  fresh = false
+function arrive() {
+  clearInterval(announce)
+  status.hidden = true
+  document.body.classList.add('ready')
+}
 function sync() {
   if (!ready || !view.current) return
   const { room, s, panel, npc } = view.current
-  const all = [...shared, ...needed(view.current)]
+  const all = [...new Set([...shared, ...needed(view.current)])]
   if (all.some((name) => !loaded(name))) {
     wait(all)
     Promise.all(all.map(load)).then(sync, (error) => {
@@ -211,8 +255,6 @@ function sync() {
     })
     return
   }
-  clearInterval(announce)
-  status.hidden = true
   for (const name of all) {
     if (!name.startsWith('halls_') || adopted.has(name)) continue
     const gltf = loaded(name)
@@ -241,31 +283,44 @@ function sync() {
     const old = belongings.length
     stage.traverse((o) => {
       if (o.isLight || o.isInstancedMesh) o.dispose()
+      // People and monsters bring bones of their own, which live in a texture.
+      o.skeleton?.dispose()
     })
     build()
+    wait(all)
+    fresh = true
+    const own = ++builds
+    // Compiling comes before disposing, because both scenes may use the same shader.
+    prime(stage, camera).then(() => {
+      if (own !== builds) return
+      fresh = false
+      rest()
+      if (own === 1) begin()
+      arrive()
+      // Whoever is for hire comes next.
+      if (room === 'portal' && !s.fight) for (const name of s.offers[s.dungeon].flatMap(kit)) load(name).catch(() => {})
+    })
     for (const thing of belongings.splice(0, old)) thing.dispose()
     for (const name of keep(all)) {
       forget(adopted.get(name) || [])
       adopted.delete(name)
     }
-    if (!signature) begin()
     signature = key
-    rest()
   }
   if (lastTurn !== s.fight?.turn) {
     view.turn = performance.now() / 1000
     lastTurn = s.fight?.turn
   }
-  view.focus = panel === 'talk' ? targets[npc] : null
+  view.focus = panel === 'talk' || panel === 'gear' ? targets[npc] : null
   for (const l of labels) l.el = document.querySelector(l.selector)
   paintCards()
-  document.body.classList.add('ready')
+  if (!fresh) arrive()
 }
 // Runs once, when the first place is on screen.
 function begin() {
   renderer.setAnimationLoop(frame)
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
-  idle(() => warm(Object.values(needs).flat()))
+  idle(() => warm([...Object.values(needs).flat(), ...everyone, 'gear']))
 }
 export function display(room, s, panel, npc) {
   view.current = { room, s, panel, npc }
@@ -285,21 +340,27 @@ function move(e) {
   pick.setFromCamera(pointer, camera)
   let obj = pick.intersectObjects(targets, true)[0]?.object
   while (obj && !obj.userData.selector) obj = obj.parent
-  view.hover = obj
+  // A figure only answers while its button is there. It still covers whoever is
+  // behind it, so that a click never reaches the wrong one.
+  view.hover = obj && document.querySelector(obj.userData.selector) ? obj : null
   canvas.style.cursor = view.hover ? 'pointer' : 'grab'
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   move(e)
-  drag = { x: e.clientX, y: e.clientY, yaw, pitch }
+  // Figures move during a fight, so the one under the press counts.
+  const on = view.hover?.userData.selector
+  drag = { x: e.clientX, y: e.clientY, yaw, pitch, on }
   canvas.setPointerCapture(e.pointerId)
 })
 canvas.addEventListener('pointermove', move)
 canvas.addEventListener('pointercancel', () => (drag = null))
 canvas.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return
-  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 && view.hover)
-    document.querySelector(view.hover.userData.selector)?.click()
+  const slack = e.pointerType === 'touch' ? 14 : 6
+  // A click beside everyone closes a panel that leaves the scene in reach.
+  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < slack)
+    document.querySelector(drag.on || '.shade')?.click()
   drag = null
 })
 canvas.addEventListener(
@@ -326,7 +387,7 @@ function frame(ms) {
   const alpha = 1 - Math.exp(-Math.min(120, ms - previous) * 0.006)
   previous = ms
   const t = ms * 0.001
-  if (!view.current) return
+  if (!view.current || fresh) return
   const { room, s } = view.current
   const counter = room === 'auction' || room === 'market',
     home = room === 'home'
@@ -396,6 +457,7 @@ function frame(ms) {
       Math.round((clamp((1 - p.y) * 50, 13, 82) * innerHeight) / 100) + 'px'
     el.classList.toggle('lit', rig === view.hover)
   }
+  paintNext()
   draw(stage, camera, view.look)
 }
 async function start() {

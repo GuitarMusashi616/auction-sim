@@ -1,10 +1,13 @@
 // Seeded dungeon runs for balance.test.js. The game itself does not load this.
 import { add, rand } from './core.js'
 import { classes, formulas, goods, hosts, proficient } from './items.js'
-import { dungeons, level } from './dungeons.js'
+import { duties, dungeons, level } from './dungeons.js'
 import { equip, stats, team } from './party.js'
-import { beltSize, drink, eat, pack } from './supplies.js'
-import { enter, march, step } from './combat.js'
+import { beltSize, drink, eat, pack, sip, thirsty } from './supplies.js'
+import { hurdle, novices, practice, spellSlots, spend, totals } from './mastery.js'
+import { gatesOf, spellsOf } from './spells.js'
+import { talentsOf } from './talents.js'
+import { enter, manaCost, march, step } from './combat.js'
 
 const pick = (s, list) => list[Math.floor(rand(s) * list.length)]
 // The order in which a kit fills its slots.
@@ -67,21 +70,67 @@ const blank = (seed, dungeon) => ({
   cleared: dungeon,
   fight: null,
   parties: dungeons.map(() => []),
-  offers: [],
+  offers: dungeons.map(() => []),
   rerolls: dungeons.map(() => 0),
 })
-// Plays one run. Each member has a tier and a type. Without kit they fight bare.
-export function run(seed, d, tier, { kit, belt = true, types, slots } = {}) {
-  const s = blank(seed, d)
-  types ??= Array.from({ length: 3 }, () =>
-    Math.floor(rand(s) * classes.length),
+// Gives a member what its class has learned by some level. Spells are what to take
+// along in order and talents where the points go first. By default both are random
+// picks of what is open.
+function teach(s, m, { level, spells: wish, talents: tree, force }) {
+  const mixed = (list) => {
+    const rest = [...list]
+    return list.map(() => rest.splice(Math.floor(rand(s) * rest.length), 1)[0])
+  }
+  const known = spellsOf(m.type).filter((id) => gatesOf(id)[0] <= level)
+  m.ranks = Object.fromEntries(
+    known.map((id) => [id, gatesOf(id).filter((gate) => gate <= level).length]),
   )
+  const chosen = wish?.[m.type] ?? mixed(known)
+  m.spells = chosen.filter((id) => m.ranks[id]).slice(0, spellSlots(m))
+  const book = { gold: Infinity, mastery: novices(), parties: [] }
+  practice(book, [m.type], totals[level])
+  for (let left = tree === null ? 0 : level - 1; left > 0; left--) {
+    const open = talentsOf(m.type).filter((id) => !hurdle(book, id))
+    const first = (tree?.[m.type] || []).find((id) => open.includes(id))
+    spend(book, first ?? pick(s, open))
+  }
+  m.talents = force?.[m.type] ?? book.mastery[m.type].talents
+  for (const key of ['spells', 'talents'])
+    if (!Object.keys(m[key]).length) delete m[key]
+}
+// A player who hands out potions in time, first to whoever is under attack.
+function help(s) {
+  const party = team(s)
+  const low = (m) => m.hp / stats(m).health
+  const list = party
+    .filter((m) => thirsty(m, 'health') && low(m) < (m === party[s.fight.focus] ? 0.6 : 0.45))
+    .sort((a, b) => low(a) - low(b))
+  for (const m of list) sip(s, m, 'health')
+  for (const m of party)
+    if (stats(m).mana && m.mana < manaCost(m) && thirsty(m, 'mana'))
+      sip(s, m, 'mana')
+}
+// Plays one run. Each member has a tier and a type, by default a random class for
+// each of the roles. Without kit they fight bare. Hand turns automatic potions off.
+// Lore gives them spells and talents, and watch sees every round.
+export function run(
+  seed,
+  d,
+  tier,
+  { kit, belt = true, types, slots, roles = Object.keys(duties), hand, lore, watch } = {},
+) {
+  const s = blank(seed, d)
+  s.manual = !!hand
+  const able = (role) =>
+    [...classes.keys()].filter((type) => classes[type].duty === role)
+  types ??= roles.map((role) => pick(s, able(role)))
   s.parties[d] = types.map((type) => ({
     type,
     tier,
     lv: level(d, tier),
     gear: {},
   }))
+  if (lore) for (const m of s.parties[d]) teach(s, m, lore)
   const used = []
   for (const [i, type] of types.entries())
     for (const id of kit
@@ -116,7 +165,12 @@ export function run(seed, d, tier, { kit, belt = true, types, slots } = {}) {
       march(s)
     }
     rounds[f.wave] = f.round + 1
+    if (hand) help(s)
+    const party = team(s)
+    const before = watch && structuredClone({ fight: f, party })
+    const { turn } = f
     step(s)
+    if (f.turn > turn) watch?.(before, { fight: f, party })
   }
   return { ...s.report, types, used, rounds, s }
 }

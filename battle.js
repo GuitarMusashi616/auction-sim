@@ -6,13 +6,15 @@ import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, part } from './models.js'
 import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
-import { fire, light, updates, view } from './scene.js'
+import { fire, light, targets, updates, view } from './scene.js'
 import { clips } from './actor.js'
 import { creature } from './creatures.js'
 import { figure } from './figures.js'
 import { live } from './playback.js'
 import { V, bell, calm, clamp, ease, fx, rush, seg } from './effects.js'
 import { acting, mend, moves, pose, sip, ward } from './moves.js'
+import { charm, tintOf } from './charms.js'
+import { spells } from './spells.js'
 import { passage, shade, step } from './portal.js'
 import { enchanted, outfitFor } from './wardrobe.js'
 // Where the camera rests. The rest of the scene is built for this view.
@@ -70,6 +72,25 @@ function clip(u, name, options) {
   const length = u.play?.(name, options) || 0
   if (length) u.moving = true
   return length
+}
+// Lets a click on the figure count as one on the button over the member's card,
+// which is only there while a potion waits for someone to drink it.
+function answer(u, i, tall = 1.02) {
+  const selector = `.give[data-v="${i}"]`
+  u.rig.userData.selector = selector
+  targets.push(u.rig)
+  return (t) => {
+    const button = document.querySelector(selector)
+    if (!button) return
+    const over = view.hover === u.rig
+    button.classList.toggle('lit', over)
+    const near = over || button.matches(':hover, :focus-visible')
+    const tint = button.matches('.mana') ? 0x7db4ee : 0x9fd88a
+    const at = u.at(),
+      power = near ? 1 : 0.6
+    fx.ring('call' + i, calm() ? 0.5 : (t * 0.8) % 1, { at, size: 1, tint, power: 2.4 * power })
+    fx.ward('call' + i, 0.56, { at, height: u.height * tall, tint, power: 0.36 * power, time: t })
+  }
 }
 // One round's worth of clips, worked out once when it begins.
 function rehearse(show, heroes, foe) {
@@ -145,6 +166,10 @@ function cast(show, heroes, foe, dungeon) {
 }
 // Numbers rise from whoever they belong to. They are plain elements above the
 // picture, so they stay sharp.
+// What kind of wound a spell leaves.
+const wounds = Object.fromEntries(
+  Object.values(spells).map(({ id, effects }) => [id, effects.find((e) => e.do === 'dot')?.kind]),
+)
 const words = {
   strike: (e) => (e.miss ? ['miss', 'Miss'] : [e.crit ? 'deal crit' : 'deal', e.n]),
   venom: (e) => ['venom', e.n],
@@ -156,6 +181,11 @@ const words = {
   health: (e) => ['heal', '+' + e.n],
   mana: (e) => ['mana', '+' + e.n],
   shield: (e) => ['shield', e.n],
+  taunt: () => ['taunt', 'Taunt'],
+  dot: (e) => ['venom ' + wounds[e.spell], e.n],
+  mend: (e) => ['heal', '+' + e.n],
+  well: (e) => ['mana', '+' + e.n],
+  stunned: () => ['miss', 'Stunned'],
 }
 function numbers(show) {
   const list = []
@@ -163,11 +193,14 @@ function numbers(show) {
     text && list.push({ show, at: e.at + shift, i: e.i, kind: e.kind, style, text, el: null })
   for (const e of show.cues) {
     // Names the skill and what it cost, over the one who cast it.
-    if (e.kind === 'spend' && e.n) {
+    if (e.kind === 'spend' && e.spell) put(e, ['spend', spells[e.spell].name])
+    else if (e.kind === 'spend' && e.n) {
       const { skill } = classes[show.party[e.i].type]
       put(e, ['spend', skill[0].toUpperCase() + skill.slice(1) + ' −' + e.n])
     }
-    if (!words[e.kind] || (e.kind === 'venom' && !e.n)) continue
+    // A spell that taunts already shows its name there.
+    if (e.kind === 'taunt' && e.by != null) continue
+    if (!words[e.kind] || (['venom', 'dot', 'well'].includes(e.kind) && !e.n)) continue
     put(e, words[e.kind](e))
     if (e.absorbed) put(e, ['shield', e.absorbed], 0.06)
   }
@@ -210,10 +243,13 @@ function float(list, unit) {
     n.top ??= u.fallen < now() - 0.5 ? 0.7 : Math.min(2.1, u.height * 0.8)
     const p = V(u.home.x, n.top, u.home.z).project(lens)
     const side = [0, 1, -1, 2][n.lane] * 46 * (u.face > 0 ? 1 : -1)
+    // Names are wider than numbers.
+    const edge = n.style === 'spend' ? 62 : 40
     // Out fast, hang, then drift away.
-    const rise = 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
+    // Names stay above the numbers over the same head.
+    const rise = (n.style === 'spend' ? 26 : 0) + 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
     const swell = calm() ? 1 : 1 + 0.75 * (1 - seg(age, 0, 0.13)) ** 2
-    n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, 40, w - 40).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
+    n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, edge, w - edge).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
     n.el.style.opacity = Math.min(1, age * 14) * (1 - seg(age, 0.78, 1.15))
   }
 }
@@ -276,6 +312,7 @@ export function fight(s) {
     }
     return u
   })
+  const answers = heroes.map((u, i) => answer(u, i))
   const [x, z] = spots.foe
   const made = creature(dungeon, f.foe, { x, z })
   const foe = stand(made, { home: V(x, 0, z), face: -1.28, size: 1 })
@@ -293,8 +330,9 @@ export function fight(s) {
     score = [],
     floats = [],
     gifts = 0
-  const built = now()
+  let built
   updates.push((t) => {
+    built ??= now()
     fx.clear()
     if (live.show && live.show !== show) {
       show = live.show
@@ -329,12 +367,12 @@ export function fight(s) {
         if (since > 0 && !r.c.miss) shake = Math.max(shake, force * Math.exp(-since * 13))
       }
       // Help for an ally is part of the healer's turn.
-      const { ally, help } = r.beat
-      if (help) {
-        const cue = r.show.cues.find((e) => e.i === ally && ['heal', 'shield'].includes(e.kind) && Math.abs(e.at - help) < 0.01)
-        const lend = cue?.kind === 'heal' ? mend : ward
-        lend(r.c.id + 'help', r.show.clock.t - help + 0.05, heroes[ally])
-      }
+      const { helps = [], spell } = r.beat
+      helps.forEach((e, k) => {
+        const lend = { heal: mend, shield: ward, well: sip, boon: { hot: mend, rally: sip }[e.do] }[e.kind]
+        lend?.(r.c.id + 'help' + k, r.show.clock.t - e.at + 0.05, heroes[e.i], tintOf(spell))
+      })
+      if (spell) charm(spell, age, r.c)
     }
     if (show) react(show, c, heroes, foe, poses)
     for (const g of live.gifts) {
@@ -365,6 +403,7 @@ export function fight(s) {
       // Where the weapon really was drawn, for the effects of the next frame.
       u.grip = [socket(u, 0), socket(u, 0.95)]
     }
+    for (const show of answers) show(t)
     const goal = { x: 0, z: 0, push: 0 }
     if (turn) {
       const { beat, who, c: k } = turn,
@@ -381,7 +420,7 @@ export function fight(s) {
       Object.assign(goal, { x: down.home.x, z: down.home.z, push: boss ? 0.4 : 0.8 })
     }
     direct(goal, shake)
-    float(floats, (n) => (n.i == null || n.kind === 'strike' || n.kind === 'venom' ? foe : heroes[n.i]))
+    float(floats, (n) => (n.i == null || ['strike', 'venom', 'dot'].includes(n.kind) ? foe : heroes[n.i]))
     floats = floats.filter((n) => n.age() < 1.3)
     // The arena opens from the dark and closes before a camp or a defeat report.
     if (trip == null) {
@@ -489,14 +528,17 @@ function camp(s) {
     settle?.('rest')
     rig.rotation.y = side ? -side * 0.95 : -0.35
     const home = V(x, 0, back)
-    return { home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
+    return { rig, home, height: height || 1.95 * rig.scale.x, face: 1, at: () => home.clone() }
   })
+  const answers = heroes.map((u, i) => u && answer(u, i, 0.72))
   const direct = director()
-  const built = now()
+  let built
   let floats = [],
     lane = 0
-  updates.push(() => {
+  updates.push((t) => {
+    built ??= now()
     fx.clear()
+    for (const show of answers) show?.(t)
     for (const g of live.gifts) {
       const u = heroes[g.i]
       if (!u) continue
@@ -509,7 +551,10 @@ function camp(s) {
     direct({ x: 0, z: 0, push: 0.8 }, 0)
     float(floats, (n) => heroes[n.i])
     floats = floats.filter((n) => n.age() < 1.3)
-    shade(1 - seg(now() - built, 0, 0.6))
+    // A hearthstone closes the camp from here.
+    const { trip } = live
+    if (trip) shade(seg(trip.clock.t, trip.time - 0.8, trip.time - 0.05), s.dungeon)
+    else shade(1 - seg(now() - built, 0, 0.6))
   })
 }
 function bonfire(pit) {

@@ -1,0 +1,3 @@
+// Written by models/icons_spells.py. The place of each picture, 64 to a file.
+export const order =
+  'jeer gash brace hobble knock warcry finish hide hands voice boil scars edge unbroken drill stream lash bark rain hex spring tide herbs pool roots quiet soothe coals elders river barb mark twin snare breath leaves seeker eye string quiver padded heads patience oneshot pack rebuke prayer vow toll hallow shelter grace plate faith oath candle anvil judge bulwark wing cinder lance rime stars freeze clear comet study vessel kindling hush focus frost overload script cuts fester low smoke seam rush throat whet vial wind shade twist brew leech nimble spellbook academy'.split(' ')

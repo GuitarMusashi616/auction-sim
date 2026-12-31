@@ -1,8 +1,9 @@
 import { ITEMS, RECIPES, add, count, rand, log } from './core.js'
 import { initMarket, tickMarket, forecast, book } from './market.js'
-import { goods, ids, reagents, retail, starters } from './items.js'
+import { essences, goods, ids, reagents, retail, starters } from './items.js'
 import { dungeons } from './dungeons.js'
 import { post } from './party.js'
+import { novices } from './mastery.js'
 
 export function coins(n) {
   return [
@@ -21,17 +22,23 @@ const stock = Object.assign({}, ...counters)
 export const price = (id) => Math.ceil((goods[id].base * retail * 110) / 100)
 export const payout = (id) =>
   Math.floor(goods[id].base * retail * (id === 'junk' ? 0.85 : 0.32))
-export function shop(s, id, buy) {
+export function shop(s, id, buy, qty = 1) {
+  if (!Number.isSafeInteger(qty) || qty < 1) return
   if (buy) {
-    if (!Object.hasOwn(stock, id) || !s.stock[id] || s.gold < price(id)) return
-    s.stock[id]--
-    s.gold -= price(id)
+    if (!Object.hasOwn(stock, id) || !(s.stock[id] >= qty)) return
+    if (s.gold < price(id) * qty) return
+    s.stock[id] -= qty
+    s.gold -= price(id) * qty
   } else {
-    if (!count(s, id)) return
-    s.gold += payout(id)
+    if (count(s, id) < qty) return
+    s.gold += payout(id) * qty
   }
-  add(s, id, buy ? 1 : -1)
-  return (buy ? 'Bought ' : 'Sold ') + goods[id].name
+  add(s, id, buy ? qty : -qty)
+  return (
+    (buy ? 'Bought ' : 'Sold ') +
+    (qty > 1 ? qty + ' × ' : '') +
+    goods[id].name
+  )
 }
 // Work that is always available once per market tick, so nobody can go broke.
 export const wages = 800
@@ -59,12 +66,14 @@ export function start(now = Date.now()) {
     parties: dungeons.map(() => []),
     offers: [],
     rerolls: dungeons.map(() => 0),
+    mastery: novices(),
     cleared: 0,
     listings: [],
     serial: 0,
     lots: [],
     receipts: [],
     refill: {},
+    hearth: 0,
     stock: { ...stock },
     updated: now,
     elapsed: 0,
@@ -83,14 +92,17 @@ export function start(now = Date.now()) {
 
 // Lots on offer and the thirty-second ticks an empty shelf takes to refill.
 // Scarce reagents sell far above their value. Dungeons are the better source.
-// NPCs never offer common or uncommon equipment and supplies.
+// NPCs never offer common or uncommon equipment and supplies, and nobody but an
+// enchanter has essences. Two hours pass before the next hearthstone.
 const shelves = Object.fromEntries(
   ids
-    .filter((id) => id !== 'junk' && id !== 'bottle')
+    .filter((id) => !['junk', 'bottle', ...essences].includes(id))
     .map((id) => {
       const { slot, rarity } = goods[id]
       if (reagents.includes(id))
         return [id, { lots: 1, ticks: 240, markup: 2.2 }]
+      if (id === 'hearthstone')
+        return [id, { lots: 1, ticks: 240, markup: 1.5 }]
       if (id === 'crystal') return [id, { lots: 4, ticks: 60 }]
       if (!slot) return [id, { lots: 6, ticks: 20 }]
       if (rarity === 2) return [id, { lots: 2, ticks: 30 }]
@@ -113,6 +125,10 @@ export function worth(s, id) {
   const swing = trade ? s.market.fair[trade] / ITEMS[trade].base : 1
   return goods[id].base * swing
 }
+// What an item is worth at auction in copper, and what its ingredients are.
+export const auctionValue = (s, id) => Math.round(worth(s, id) * retail)
+export const materialCost = (s, inputs) =>
+  Object.entries(inputs).reduce((sum, [id, n]) => sum + auctionValue(s, id) * n, 0)
 function demand(s, id) {
   const trade = wholesale(id)
   if (!trade) return 0
@@ -153,6 +169,11 @@ export function refreshShops(s) {
     const reserved = s.lots.filter((lot) => lot.id === id).length
     for (let i = reserved; i < capacity(s, id); i++) offerLot(s, id, i)
   }
+}
+// Puts a good on offer that an older save has never seen.
+export function introduce(s, id) {
+  const lots = s.lots.filter((lot) => lot.id === id).length
+  for (let i = lots; i < capacity(s, id); i++) offerLot(s, id, i)
 }
 export function setVolume(s, volume) {
   s.volume = volume
@@ -271,6 +292,22 @@ export function purchaseUnits(s, id, qty, shown) {
   add(s, id, qty)
   return 'Bought ' + qty + ' × ' + goods[id].name
 }
+// Merchants take anything. Auctioneers have no use for junk.
+export const auctionable = (id) => id !== 'junk'
+// A lot being written up. Its prices are per unit, so the quantity scales them.
+export const draft = (id) => ({
+  id,
+  qty: 1,
+  min: Math.round(goods[id].base * retail * 0.75),
+  buy: Math.round(goods[id].base * retail * 1.2),
+})
+export const lotTotal = (lot, key) =>
+  key === 'qty' ? lot.qty : Math.max(1, Math.round(lot[key] * lot.qty))
+// Takes what was typed into one field, where prices are for the whole lot.
+export function amend(lot, key, n) {
+  if (!Number.isSafeInteger(n) || n < 1) return
+  lot[key] = key === 'qty' ? n : n / lot.qty
+}
 export function list(s, id, qty, min, buy) {
   if (
     ![qty, min, buy].every(
@@ -278,7 +315,7 @@ export function list(s, id, qty, min, buy) {
     ) ||
     qty > count(s, id) ||
     min >= buy ||
-    id === 'junk'
+    !auctionable(id)
   )
     return 'Check quantity and prices. Buyout must exceed the opening bid.'
   add(s, id, -qty)

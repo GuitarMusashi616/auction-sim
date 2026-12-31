@@ -1,5 +1,13 @@
 import { add, count, log, rand } from './core.js'
-import { goods, ids, formulas, retail } from './items.js'
+import {
+  essences,
+  formulas,
+  goods,
+  hosts,
+  ids,
+  retail,
+  wearable,
+} from './items.js'
 export const ranks = ['Novice', 'Apprentice', 'Journeyman', 'Expert', 'Master']
 export const gates = [1, 50, 100, 150, 200]
 // Items, skills and saves refer to a profession by its index here.
@@ -54,7 +62,7 @@ export function visiblePlans(s, j, trainer) {
 }
 export const held = (s) => ids.filter((id) => count(s, id) > 0)
 export const slots = (s) =>
-  Math.min(6, 2 + Math.max(s.cleared, Math.floor(s.made / 4)))
+  Math.min(jobs.length, 2 + Math.max(s.cleared, Math.floor(s.made / 4)))
 export function train(s, j) {
   const skill = s.skills[j],
     rank = skill ? skill.rank + 1 : 0
@@ -91,31 +99,106 @@ export function recipe(s, id) {
     color: ['orange', 'yellow', 'green', 'gray'][tier],
     chance: [100, 85, 50, 0][tier],
     duration: [4000, 3000, 2000, 1000][tier],
+    // How many the ingredients in the backpack are enough for.
+    most: Math.min(
+      ...Object.entries(p.inputs).map(([k, n]) => Math.floor(count(s, k) / n)),
+    ),
+    // A known recipe stays usable, even if an update moved its level up.
     ready:
-      gap >= 0 &&
       skill.rank >= p.rank &&
       s.known.includes(id) &&
       Object.entries(p.inputs).every(([k, n]) => count(s, k) >= n),
   }
 }
-export function cast(s, id, now) {
+// A batch takes as long as a single craft.
+export function cast(s, id, now, qty = 1) {
   if (s.cast) return
   const p = recipe(s, id)
-  if (!p.ready) return
-  for (const [k, n] of Object.entries(p.inputs)) add(s, k, -n)
-  s.cast = { id, start: now, end: now + p.duration, chance: p.chance }
+  if (!p.ready || !Number.isSafeInteger(qty) || qty < 1 || qty > p.most) return
+  for (const [k, n] of Object.entries(p.inputs)) add(s, k, -n * qty)
+  s.cast = { id, start: now, end: now + p.duration, qty }
 }
 export function finish(s, now) {
   if (!s.cast || now < s.cast.end) return
-  const { id, chance } = s.cast,
-    skill = s.skills[plans[id].j]
+  if (s.cast.salvage) return settle(s)
+  const { id, qty = 1 } = s.cast,
+    { j } = plans[id]
   s.cast = null
-  add(s, id, 1)
-  s.made++
-  const gained = chance === 100 || (chance > 0 && rand(s) * 100 < chance)
-  if (gained) skill.level++
+  add(s, id, qty)
+  s.made += qty
+  // Every item rolls at the skill reached so far, as if made one by one.
+  let gained = 0
+  for (let i = 0; i < qty; i++) {
+    const { chance } = recipe(s, id)
+    if (chance < 100 && (!chance || rand(s) * 100 >= chance)) continue
+    s.skills[j].level++
+    gained++
+  }
   const message =
-    'Made ' + goods[id].name + (gained ? ' · ' + jobs[plans[id].j] + ' +1' : '')
+    'Made ' +
+    (qty > 1 ? qty + ' × ' : '') +
+    goods[id].name +
+    (gained ? ' · ' + jobs[j] + ' +' + gained : '')
+  log(s, message)
+  return message
+}
+// Disenchanting turns gear into the essence of its rank. The rarity decides how
+// much comes out, how often one essence of the next rank does, in percent, and
+// how much skill it takes beyond the start of the rank.
+const remains = [
+  { least: 1, most: 1, odds: 0, wait: 0 },
+  { least: 1, most: 2, odds: 10, wait: 8 },
+  { least: 2, most: 3, odds: 15, wait: 16 },
+  { least: 3, most: 3, odds: 20, wait: 24 },
+  { least: 4, most: 6, odds: 25, wait: 30 },
+]
+const enchanting = jobs.indexOf('Enchanting')
+// Enchants are made of essence already and never turn back into it.
+export const salvageable = (id) => wearable(id) && !hosts[goods[id].slot]
+export function salvage(s, id) {
+  const { rank, rarity } = goods[id],
+    { least, most, odds, wait } = remains[rarity],
+    skill = s.skills[enchanting]
+  const need = gates[rank] + wait,
+    gap = (skill?.level ?? 0) - need
+  // The same steps as in recipe.
+  const tier = gap < 12 ? 0 : gap < 25 ? 1 : gap < 40 ? 2 : 3
+  const better = essences[rank + 1]
+  return {
+    rank,
+    level: need,
+    essence: essences[rank],
+    least,
+    most,
+    better,
+    odds: better ? odds : 0,
+    color: ['orange', 'yellow', 'green', 'gray'][tier],
+    chance: [100, 85, 50, 0][tier],
+    duration: 2000 + 1000 * rank + 500 * rarity,
+    able: gap >= 0 && skill.rank >= rank,
+  }
+}
+// The item is gone at once and the essence appears when the time is up.
+export function disenchant(s, id, now) {
+  if (s.cast || !count(s, id) || !salvageable(id)) return
+  const { able, duration } = salvage(s, id)
+  if (!able) return
+  add(s, id, -1)
+  s.cast = { id, start: now, end: now + duration, salvage: true }
+}
+function settle(s) {
+  const { id } = s.cast,
+    { essence, least, most, better, odds, chance } = salvage(s, id)
+  s.cast = null
+  const found = [[essence, least + Math.floor(rand(s) * (most - least + 1))]]
+  if (rand(s) * 100 < odds) found.push([better, 1])
+  for (const [k, n] of found) add(s, k, n)
+  const gained = rand(s) * 100 < chance
+  if (gained) s.skills[enchanting].level++
+  const message =
+    'Disenchanted: ' +
+    found.map(([k, n]) => n + ' × ' + goods[k].name).join(', ') +
+    (gained ? ' · Enchanting +1' : '')
   log(s, message)
   return message
 }

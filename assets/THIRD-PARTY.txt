@@ -92,7 +92,7 @@ dark_wood, rough_wood, rock_surface, dark_rock, rust_coarse_01, rough_linen,
 brown_leather, leafy_grass, bark_brown_02, cobblestone_floor_04
 
 
-Monsters and people (creatures/, people.glb)
+Monsters and people (creatures/, people/)
 
 Some monster faces start from the heads in the Human Base Meshes by Blender Studio
 (https://www.blender.org/download/demo-files/#assets), released under CC0.
@@ -108,3 +108,260 @@ Repainted from textures by Poly Haven (https://polyhaven.com), released under CC
 bark_willow_02, brown_mud_02, brown_mud_leaves_01, burned_ground_01,
 dark_rock_02, forrest_ground_01, lichen_rock, rock_08, rock_face, rough_wood,
 seaside_rock
+
+
+--------------------------------------------------------------------------------
+Sounds and music (audio/)
+
+Everything here is released under CC0 1.0 on the page named with it
+(https://creativecommons.org/publicdomain/zero/1.0/). The recordings are cut,
+layered, filtered, brought to one loudness and, where they repeat, made to loop.
+The files used from Freesound are its public previews.
+
+Music
+"Medieval: King's Feast" by RandomMind, auction house
+  https://opengameart.org/content/medieval-kings-feast
+"Medieval: Harvest Season" by RandomMind, professions hall
+  https://opengameart.org/content/medieval-harvest-season
+"Medieval: The Old Tower Inn" by RandomMind, workshop
+  https://opengameart.org/content/medieval-the-old-tower-inn
+"Medieval: Market Day" by RandomMind, market square
+  https://opengameart.org/content/medieval-market-day
+"Fantasy: Rising Moon" by RandomMind, portal hall
+  https://opengameart.org/content/fantasy-rising-moon
+"Fantasy: Lament for a Warrior's Soul" by RandomMind, camp and retreat
+  https://opengameart.org/content/fantasy-lament-for-a-warriors-soul
+"Medieval: Battle" by RandomMind, fights
+  https://opengameart.org/content/medieval-battle
+"Determined Pursuit (epic orchestra loop)" by Emma_MA, fights
+  https://opengameart.org/content/determined-pursuit-epic-orchestra-loop
+"Boss Battle Music" by SubspaceAudio, bosses
+  https://opengameart.org/content/boss-battle-music
+"Medieval: Victory Theme" by RandomMind, victory
+  https://opengameart.org/content/medieval-victory-theme
+"Medieval: Defeat Theme" by RandomMind, defeat
+  https://opengameart.org/content/medieval-defeat-theme
+
+Collections
+"100 CC0 metal and wood SFX" by rubberduck
+  https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+"100 CC0 SFX #2" by rubberduck
+  https://opengameart.org/content/100-cc0-sfx-2
+"20 Sword Sound Effects (Attacks and Clashes)" by StarNinjas
+  https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+"40 CC0 water / splash / slime SFX" by rubberduck
+  https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+"50 RPG sound effects" by Kenney
+  https://opengameart.org/content/50-rpg-sound-effects
+"68 Workshop Sounds" by bart
+  https://opengameart.org/content/68-workshop-sounds
+"80 CC0 creature SFX" by rubberduck
+  https://opengameart.org/content/80-cc0-creature-sfx
+"80 CC0 RPG SFX" by rubberduck
+  https://opengameart.org/content/80-cc0-rpg-sfx
+"Battle Sound Effects" by artisticdude, uploaded by Ogrebane, CC0 chosen among its licenses
+  https://opengameart.org/content/battle-sound-effects
+"Dog Snarl Grunt Grumble" by qubodup
+  https://opengameart.org/content/dog-snarl-grunt-grumble
+"Fantasy Sound Effects (Tinysized SFX)" by Vehicle
+  https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx
+"Female Hurt Grunts & Groans" by Nocturnal_Vanguard
+  https://opengameart.org/content/female-hurt-grunts-groans
+"Ghost Monster Voice Moaning & Growling" by qubodup
+  https://opengameart.org/content/ghost-monster-voice-moaning-growling
+"Goblins Sound Pack" by artisticdude
+  https://opengameart.org/content/goblins-sound-pack
+"Liquid Bottle Drink Set" by qubodup
+  https://opengameart.org/content/liquid-bottle-drink-set
+"Loopable Dungeon Ambience" by JaggedStone
+  https://opengameart.org/content/loopable-dungeon-ambience
+"Magic Words + Healing Sound Effect" by Spring Spring
+  https://opengameart.org/content/magic-words-healing-sound-effect
+"RPG Sound Pack" by artisticdude
+  https://opengameart.org/content/rpg-sound-pack
+"Teleport Spell" by Ogrebane
+  https://opengameart.org/content/teleport-spell
+"Tree Creaking" by AntumDeluge
+  https://opengameart.org/content/tree-creaking
+
+Single recordings
+"DRAGON_ROAR.wav" by JoelAudio
+  https://freesound.org/people/JoelAudio/sounds/85568/
+"MonsterGrowl.mp3" by yatoimtop
+  https://freesound.org/people/yatoimtop/sounds/171178/
+"market.wav" by ninebilly
+  https://freesound.org/people/ninebilly/sounds/173013/
+"Knife Stab.wav" by Mixedupmoviestuff
+  https://freesound.org/people/Mixedupmoviestuff/sounds/179222/
+"fire_explosion.wav" by ReadeOnly
+  https://freesound.org/people/ReadeOnly/sounds/186932/
+"strike 3 sec.wav" by Littlebrojay
+  https://freesound.org/people/Littlebrojay/sounds/195439/
+"Imp Laugh" by scorpion67890
+  https://freesound.org/people/scorpion67890/sounds/205751/
+"Arrow Impact" by Twisted_Euphoria
+  https://freesound.org/people/Twisted_Euphoria/sounds/205938/
+"Deep Monster Growl" by uagadugu
+  https://freesound.org/people/uagadugu/sounds/222523/
+"Witch Laugh" by mvVoiceActing
+  https://freesound.org/people/mvVoiceActing/sounds/223851/
+"Musket Explosion" by Willlewis
+  https://freesound.org/people/Willlewis/sounds/244345/
+"Repair_metal.wav" by zbig77
+  https://freesound.org/people/zbig77/sounds/244985/
+"campfire in a forest at night.wav" by Duophonic
+  https://freesound.org/people/Duophonic/sounds/248303/
+"Magic Shield.wav" by spookymodem
+  https://freesound.org/people/spookymodem/sounds/249818/
+"GRUNT 2.wav" by vmgraw
+  https://freesound.org/people/vmgraw/sounds/257709/
+"Beast Roar.wav" by cylon8472
+  https://freesound.org/people/cylon8472/sounds/267452/
+"Anvil Hit 2" by michorvath
+  https://freesound.org/people/michorvath/sounds/270588/
+"Anvil Hit 1" by michorvath
+  https://freesound.org/people/michorvath/sounds/270589/
+"Dragons Dying Breath" by MickBoere
+  https://freesound.org/people/MickBoere/sounds/276577/
+"Sword_Clash (7).wav" by JohnBuhr
+  https://freesound.org/people/JohnBuhr/sounds/326868/
+"Smoke Bomb" by vckhaze
+  https://freesound.org/people/vckhaze/sounds/332602/
+"Electricity 4" by PureAudioNinja
+  https://freesound.org/people/PureAudioNinja/sounds/341612/
+"Beast Snarling" by Christopherderp
+  https://freesound.org/people/Christopherderp/sounds/342204/
+"Hurt 3 - (Male)" by Christopherderp
+  https://freesound.org/people/Christopherderp/sounds/342231/
+"musket.wav" by fennelliott
+  https://freesound.org/people/fennelliott/sounds/347647/
+"Bow Release (Bow and Arrow) 3" by Ali_6868
+  https://freesound.org/people/Ali_6868/sounds/384918/
+"Large Swede Stab with Whoosh.wav" by minituffy
+  https://freesound.org/people/minituffy/sounds/385966/
+"Forge - Coal burning with fan on short" by ldezem
+  https://freesound.org/people/ldezem/sounds/386149/
+"Longbow Release 2.wav" by saturdaysoundguy
+  https://freesound.org/people/saturdaysoundguy/sounds/394179/
+"Wolf howl" by NaturesTemper
+  https://freesound.org/people/NaturesTemper/sounds/398430/
+"Sword hits the body.wav" by vdovitsky
+  https://freesound.org/people/vdovitsky/sounds/411122/
+"male_hurt9.ogg" by micahlg
+  https://freesound.org/people/micahlg/sounds/413186/
+"Witch Cackle" by AntumDeluge
+  https://freesound.org/people/AntumDeluge/sounds/417826/
+"Quiet Ambience in a Small Church Sanctuary" by leonelmail
+  https://freesound.org/people/leonelmail/sounds/427862/
+"Fireball Explosion.wav" by Blankened
+  https://freesound.org/people/Blankened/sounds/431174/
+"Art Gallery Crowd Noise" by Ev-Dawg
+  https://freesound.org/people/Ev-Dawg/sounds/435515/
+"Teleport" by LilMati
+  https://freesound.org/people/LilMati/sounds/441225/
+"Goblin Scream" by qubodup
+  https://freesound.org/people/qubodup/sounds/442816/
+"Goblin Growl" by qubodup
+  https://freesound.org/people/qubodup/sounds/442817/
+"Page Turn" by qubodup
+  https://freesound.org/people/qubodup/sounds/442857/
+"Fire Spell" by qubodup
+  https://freesound.org/people/qubodup/sounds/442871/
+"Fire Magic" by qubodup
+  https://freesound.org/people/qubodup/sounds/442872/
+"Dragon Roar" by qubodup
+  https://freesound.org/people/qubodup/sounds/442964/
+"Short Choir" by Breviceps
+  https://freesound.org/people/Breviceps/sounds/444491/
+"Dragon: Snarl, Roar + Attack" by Breviceps
+  https://freesound.org/people/Breviceps/sounds/466830/
+"thunder3.ogg" by Josh74000MC
+  https://freesound.org/people/Josh74000MC/sounds/475094/
+"night_forest_owl.WAV" by thom_cookes
+  https://freesound.org/people/thom_cookes/sounds/475376/
+"Fireplace crackling wood little flame.wav" by BonnyOrbit
+  https://freesound.org/people/BonnyOrbit/sounds/484338/
+"Heavy Money Bag - 5.wav" by SpaceJoe
+  https://freesound.org/people/SpaceJoe/sounds/485776/
+"BODY FALL - V HVY - DIRT" by leonelmail
+  https://freesound.org/people/leonelmail/sounds/504626/
+"Bubbling Cauldron, A Witch Cooking" by LilMati
+  https://freesound.org/people/LilMati/sounds/506505/
+"Electric zap.wav" by michael_grinnell
+  https://freesound.org/people/michael_grinnell/sounds/512471/
+"Distant War Horn.wav" by DeVern
+  https://freesound.org/people/DeVern/sounds/512490/
+"Gut Rip (L to R)" by magnuswaker
+  https://freesound.org/people/magnuswaker/sounds/522169/
+"Meaty Splosh" by magnuswaker
+  https://freesound.org/people/magnuswaker/sounds/528834/
+"Drink_Gulp.mp3" by Defaultv
+  https://freesound.org/people/Defaultv/sounds/534336/
+"ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01" by JoeDinesSound
+  https://freesound.org/people/JoeDinesSound/sounds/534956/
+"Bow Impact" by EminYILDIRIM
+  https://freesound.org/people/EminYILDIRIM/sounds/536066/
+"old musket bang.wav" by bruno.auzet
+  https://freesound.org/people/bruno.auzet/sounds/538795/
+"Shattering Chandelier.mp3" by matt_ratz
+  https://freesound.org/people/matt_ratz/sounds/541601/
+"Voice_AdultMale_PainGrunts_09.wav" by MrFossy
+  https://freesound.org/people/MrFossy/sounds/547209/
+"Male Death Sound" by Blankened
+  https://freesound.org/people/Blankened/sounds/554443/
+"Zombie Pain 5.wav" by tonsil5
+  https://freesound.org/people/tonsil5/sounds/555426/
+"monster_sound_medium_death.wav" by Leadstarson
+  https://freesound.org/people/Leadstarson/sounds/559621/
+"Heal - Rpg" by colorsCrimsonTears
+  https://freesound.org/people/colorsCrimsonTears/sounds/562292/
+"wind howl window, slow 08.mp3" by TRP
+  https://freesound.org/people/TRP/sounds/575243/
+"Apple Bite" by AntumDeluge
+  https://freesound.org/people/AntumDeluge/sounds/584290/
+"Forest at Night Ambience" by timothyd4y
+  https://freesound.org/people/timothyd4y/sounds/587907/
+"Bodyfall" by magnuswaker
+  https://freesound.org/people/magnuswaker/sounds/614064/
+"Gavel on wooden desk" by Aerny
+  https://freesound.org/people/Aerny/sounds/618138/
+"Smoke Poof" by sushiman2000
+  https://freesound.org/people/sushiman2000/sounds/643876/
+"Spider Attack" by kongg_
+  https://freesound.org/people/kongg_/sounds/672710/
+"Spider Attack 2" by kongg_
+  https://freesound.org/people/kongg_/sounds/672712/
+"Level up" by Bastianhallo
+  https://freesound.org/people/Bastianhallo/sounds/682633/
+"Humming in F# Minor" by xkeril
+  https://freesound.org/people/xkeril/sounds/685680/
+"Ripping Seams" by Fr0gf1r3
+  https://freesound.org/people/Fr0gf1r3/sounds/716489/
+"dyingBeast" by QuantumFellow
+  https://freesound.org/people/QuantumFellow/sounds/734841/
+"Fast Warp In" by GammaGool
+  https://freesound.org/people/GammaGool/sounds/735062/
+"Magic Enchantment" by GammaGool
+  https://freesound.org/people/GammaGool/sounds/739444/
+"Thunder and wind from incoming storm" by Darsycho
+  https://freesound.org/people/Darsycho/sounds/744613/
+"Zombie Groan 0" by OwNathan
+  https://freesound.org/people/OwNathan/sounds/754438/
+"Zombie Groan 2" by OwNathan
+  https://freesound.org/people/OwNathan/sounds/754440/
+"Zombie Groan 3" by OwNathan
+  https://freesound.org/people/OwNathan/sounds/754441/
+"Metal_Sword_Parry_Impact_Hit_4" by chungkury
+  https://freesound.org/people/chungkury/sounds/760636/
+"The Last gasp before death" by randbsoundbites
+  https://freesound.org/people/randbsoundbites/sounds/798649/
+"Insect Animal Growl Chitter" by SecureSubset
+  https://freesound.org/people/SecureSubset/sounds/800277/
+"Popping open a potion or elixir for CRPG game" by randbsoundbites
+  https://freesound.org/people/randbsoundbites/sounds/844290/
+"Mysterious Sparkle Flourish" by SkySpeira
+  https://freesound.org/people/SkySpeira/sounds/844398/
+"Brewing a Magical Potion" by qubodup
+  https://freesound.org/people/qubodup/sounds/862090/
+"Lava Ambience" by IENBA
+  https://freesound.org/people/IENBA/sounds/883450/
