@@ -1,0 +1,302 @@
+/* What fingers need: the item sheet, larger targets, no selection, no stuck hover. */
+/* Everything outside the sheet only applies while the input is touch. */
+html[data-input='touch'],
+html[data-input='touch'] body {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Nameplates that the camera moves off the screen would make phones widen the page, and
+   then nothing is where a finger lands. */
+html[data-input='touch'] main {
+  overflow: clip;
+}
+html[data-input='touch'] button {
+  touch-action: manipulation;
+}
+/* Fingers turn and zoom the scene from the nameplates too. See world.js. */
+html[data-input='touch'] :is(.person, .benches button) {
+  touch-action: none;
+}
+/* Browsers take a swipe sideways for a step back, so panels only move up and down. */
+html[data-input='touch'] :is(.window, aside, .sheet) {
+  touch-action: pan-y pinch-zoom;
+}
+html[data-input='touch'] .wide .tabs {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+html[data-input='touch'] :is(.window, aside) {
+  overscroll-behavior: contain;
+}
+html[data-input='touch'] input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* iPhones zoom in on smaller fields. */
+html[data-input='touch'] input[type='number'] {
+  font-size: 16px;
+}
+/* A press shows at once, since nothing lights up beforehand. */
+html[data-input='touch'] button:active:not(:disabled) {
+  color: #ffdf91;
+  border-color: #edbe6d;
+  filter: brightness(1.35);
+  scale: 0.97;
+}
+html[data-input='touch'] button.tile:active {
+  filter: none;
+}
+html[data-input='touch'] .tile:active .art {
+  filter: brightness(1.4);
+}
+html[data-input='touch'] button.give:active {
+  background: #ffffff30;
+  filter: none;
+}
+/* Cards in a fight explain themselves when tapped. */
+html[data-input='touch'] :is(.ally, .foe:has(.enemy)) {
+  pointer-events: auto;
+}
+/* Messages stay readable above the sheet. */
+html[data-input='touch'] #toast {
+  z-index: 11;
+}
+
+.sheet-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: #0102086b;
+}
+.sheet {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 620px;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top));
+  margin: 0 auto;
+  padding: 24px calc(18px + env(safe-area-inset-right))
+    calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  background: linear-gradient(125deg, #2f2a26, #141519 38%, #101117);
+  border: 1px solid #b08c54;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  box-shadow:
+    0 0 0 2px #15120e,
+    0 0 0 3px #715e42,
+    0 -8px 40px #000c,
+    inset 0 0 24px #0005;
+  outline: none;
+  animation: rise 0.16s ease-out;
+}
+.sheet[hidden],
+.sheet-shade[hidden] {
+  display: none;
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: none;
+  }
+}
+/* The grip says that the sheet can be pulled down. */
+.sheet::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 44px;
+  height: 4px;
+  margin-left: -22px;
+  border-radius: 2px;
+  background: #83643e;
+}
+.sheet .close {
+  position: absolute;
+  top: 10px;
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.sheet .facts {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #ffda83;
+  font-size: 16px;
+}
+.facts > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+/* Keeps the words clear of the close button. */
+.facts > :last-child::before {
+  content: '';
+  float: right;
+  width: 44px;
+  height: 34px;
+}
+.sheet .name {
+  display: block;
+  font: 20px/1.2 Georgia, serif;
+}
+.facts:not([class*=' r']) .name {
+  color: #f0dfbd;
+}
+.sheet .facts small {
+  font-size: 14px;
+}
+.sheet .value {
+  max-width: 300px;
+  gap: 4px 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  font-size: 14px;
+}
+.frame {
+  position: relative;
+  display: grid;
+  flex: none;
+  padding: 2px;
+}
+.frame .art {
+  width: 76px;
+  height: 76px;
+}
+.frame .qty {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  color: #fff;
+  font: 700 17px/1 Georgia;
+  text-shadow:
+    0 0 2px #000,
+    0 0 3px #000,
+    1px 1px 1px #000;
+}
+.sheet .portrait {
+  float: none;
+  flex: none;
+  width: 76px;
+  height: 76px;
+  margin: 2px;
+}
+.sheet .do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.do small {
+  flex: 1 0 100%;
+  margin: 0;
+  text-align: center;
+}
+.do button {
+  flex: 1;
+  min-height: 50px;
+  padding: 6px 12px;
+  font-size: 16px;
+}
+.do .main {
+  flex: 2;
+  color: #ffe7a4;
+  border-color: #cf9a4c;
+  background: linear-gradient(#793424, #411d19);
+}
+/* A mark of a fight with its meaning. */
+.line {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  align-items: start;
+  gap: 10px;
+  margin-top: 12px;
+}
+.line > :first-child {
+  all: unset;
+  justify-self: start;
+  color: #d8c9a8;
+  font: 600 14px/1.5 system-ui;
+  white-space: nowrap;
+}
+.line b {
+  color: #f0dfbd;
+  font: 16px/1.3 Georgia, serif;
+}
+.line small {
+  margin: 0;
+}
+.line .shield {
+  color: #f0cb84;
+}
+.line .venom {
+  color: #a8d465;
+}
+.line .aim {
+  color: #ff8f6b;
+}
+.line .rest {
+  color: #b7c9d8;
+}
+.line .art {
+  width: 26px;
+  height: 26px;
+  margin-right: 5px;
+}
+.large {
+  margin-top: 14px;
+  color: #f0dfbd;
+  font: 22px Georgia, serif;
+}
+.large .trend {
+  gap: 5px;
+  height: 90px;
+  margin: 0;
+}
+.large .trend span {
+  width: 11px;
+}
+/* Sideways there is width to spare and little height. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .sheet {
+    flex-direction: row;
+    max-width: 680px;
+  }
+  .sheet .facts {
+    flex: 1;
+  }
+  .sheet .do {
+    flex: 0 0 200px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    margin-top: 40px;
+  }
+  .sheet .do > * {
+    flex: 0 0 auto;
+  }
+}
+/* Safari on iPhones only reports taps on things that look like they can be clicked. */
+.sheet-shade,
+html[data-input='touch'] :is(.shade, .ally, .foe:has(.enemy), [title], small:has([title])) {
+  cursor: pointer;
+}

@@ -5,11 +5,12 @@ import * as T from './assets/engine.js'
 import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, part } from './models.js'
-import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
-import { fire, light, targets, updates, view } from './scene.js'
+import { areas, arena, flames, grounds, howl, spots, upright } from './arenas.js'
+import { fire, light, pane, targets, updates, view } from './scene.js'
 import { clips } from './actor.js'
 import { creature } from './creatures.js'
 import { figure } from './figures.js'
+import { frame, lens as phoneLens, orbit, under } from './framing.js'
 import { live } from './playback.js'
 import { V, bell, calm, clamp, ease, fx, rush, seg } from './effects.js'
 import { acting, mend, moves, pose, sip, ward } from './moves.js'
@@ -45,9 +46,7 @@ function stand(made, { home, face, size }) {
 function socket(u, up) {
   // Without a skeleton, the weapon hangs from the first arm.
   const s = u.grasp || u.arms?.[0].children.find((o) => o.isGroup && o.position.z > 0.4)
-  if (!s) return
-  s.updateWorldMatrix(true, false)
-  return s.localToWorld(V(0, up, 0))
+  return s && V(0, up, 0).applyMatrix4(s.matrixWorld)
 }
 // Models without clips bend at the joints they have.
 function bend(u, o, clipped) {
@@ -78,6 +77,7 @@ function clip(u, name, options) {
 function answer(u, i, tall = 1.02) {
   const selector = `.give[data-v="${i}"]`
   u.rig.userData.selector = selector
+  u.rig.userData.tall = u.height * tall
   targets.push(u.rig)
   return (t) => {
     const button = document.querySelector(selector)
@@ -218,9 +218,13 @@ const lens = new T.PerspectiveCamera()
 function float(list, unit) {
   const box = document.querySelector('.floats')
   if (!box) return
-  const { innerWidth: w, innerHeight: h } = window
-  lens.aspect = w / h
-  lens.fov = view.camera.fov
+  const { w, h } = pane
+  if (frame.on) phoneLens(lens, view.camera.lens)
+  else {
+    lens.clearViewOffset()
+    lens.aspect = w / h
+    lens.fov = view.camera.fov
+  }
   lens.position.copy(view.camera.eye)
   lens.lookAt(view.camera.look)
   lens.updateProjectionMatrix()
@@ -242,14 +246,26 @@ function float(list, unit) {
     // Stays where it began, even when the body falls away below it.
     n.top ??= u.fallen < now() - 0.5 ? 0.7 : Math.min(2.1, u.height * 0.8)
     const p = V(u.home.x, n.top, u.home.z).project(lens)
-    const side = [0, 1, -1, 2][n.lane] * 46 * (u.face > 0 ? 1 : -1)
+    const side = [0, 1, -1, 2][n.lane] * (frame.on ? 34 : 46) * (u.face > 0 ? 1 : -1)
     // Names are wider than numbers.
     const edge = n.style === 'spend' ? 62 : 40
     // Out fast, hang, then drift away.
     // Names stay above the numbers over the same head.
     const rise = (n.style === 'spend' ? 26 : 0) + 34 * rush(seg(age, 0, 0.22)) + 26 * seg(age, 0.3, 1.15)
     const swell = calm() ? 1 : 1 + 0.75 * (1 - seg(age, 0, 0.13)) ** 2
-    n.el.style.transform = `translate(${clamp((p.x + 1) * 0.5 * w + side, edge, w - edge).toFixed(1)}px,${Math.max(h * 0.31, (1 - p.y) * 0.5 * h - rise).toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
+    const x = clamp((p.x + 1) * 0.5 * w + side, edge, w - edge),
+      y = (1 - p.y) * 0.5 * h
+    // Below the cards, with room for the number itself.
+    const top = frame.on ? under(x, y, edge) + 34 : h * 0.31
+    n.x = x
+    n.y = Math.max(top, y - rise)
+    // Little space makes the numbers of neighbors meet. Later ones go below.
+    if (frame.on)
+      for (const m of list) {
+        if (m === n) break
+        if (m.el && Math.abs(m.x - x) < edge * 1.5 && Math.abs(m.y - n.y) < 24) n.y = m.y + 24
+      }
+    n.el.style.transform = `translate(${x.toFixed(1)}px,${n.y.toFixed(1)}px) translate(-50%,-100%) scale(${swell.toFixed(3)})`
     n.el.style.opacity = Math.min(1, age * 14) * (1 - seg(age, 0.78, 1.15))
   }
 }
@@ -272,6 +288,16 @@ function director(height = 0) {
       at[k] += speed[k] * dt
     }
     if (calm()) at.push = at.x = shake = 0
+    if (frame.on) {
+      // Everyone fills the screen already, so the camera only leans toward the action.
+      const { eye: from, look: aim } = orbit(view.shot)
+      const lean = clamp(at.x, -2, 2) * 0.1 * at.push
+      aim.x += lean
+      from.x += lean + shake * 0.045 * Math.sin(t * 83)
+      from.y += 0.014 * Math.sin(t * 0.88) + shake * 0.05 * Math.sin(t * 71)
+      view.camera = { eye: from, look: aim, fov: 34, lens: { longer: 1 + 0.05 * at.push } }
+      return
+    }
     const { yaw = 0, pitch = 0, zoom = 1 } = view.orbit || {}
     const x = clamp(at.x, -3.4, 2.6)
     const aim = look
@@ -283,7 +309,7 @@ function director(height = 0) {
       .add(V(clamp(x * 0.42, -1, 0.9) * at.push, 0.4 * tall - 0.34 * at.push, 1.6 * tall - 1.45 * at.push))
     from.sub(aim).applyAxisAngle(V(0, 1, 0), yaw)
     from.y += pitch * 6
-    from.multiplyScalar(zoom * Math.max(1, 1.55 / (innerWidth / innerHeight))).add(aim)
+    from.multiplyScalar(zoom * Math.max(1, 1.55 / (pane.w / pane.h))).add(aim)
     from.y = Math.max(0.5, from.y + 0.014 * Math.sin(t * 0.88))
     from.x += shake * 0.045 * Math.sin(t * 83)
     from.y += shake * 0.05 * Math.sin(t * 71)
@@ -322,7 +348,22 @@ export function fight(s) {
   foe.girth = clamp((size.x + size.z) * 0.21, 0.5, 1.15) + clamp(Math.max(size.x, size.z) - 2.6, 0, 1.2) * 0.5
   foe.settle?.('ready')
   if (!(f.hp > 0)) foe.fallen = -Infinity
-  const gate = live.trip && passage(V(-4.35, 0, 0.1))
+  const door = V(-4.35, 0, 0.1)
+  const gate = live.trip && passage(door)
+  view.arrange = (tall) => {
+    const at = tall ? upright : spots
+    heroes.forEach((u, i) => u.home.set(at.party[i][0], 0, at.party[i][1]))
+    foe.home.set(at.foe[0] + (tall ? 0.5 * (foe.girth - 0.5) : 0), 0, at.foe[1])
+    door.x = tall ? -2.9 : -4.35
+    view.shot = {
+      eye: V(0.1, tall ? 4.4 : 2.1, 7.6),
+      look: V(-0.1, 1.2, -0.2),
+      cast: [
+        ...heroes.map((u) => ({ at: u.home, wide: 1.05, low: 0, high: Math.min(2.1, u.height) })),
+        { at: foe.home, wide: Math.max(1.3, foe.girth * 2.1), low: 0, high: Math.max(1.2, Math.min(2.8, made.height || foe.height)) },
+      ],
+    }
+  }
   const boss = f.wave === 3
   const direct = director(made.height)
   let show = null,
@@ -395,12 +436,14 @@ export function fight(s) {
     }
     heroes.forEach((u, i) => ail(i, u, parties[dungeon][i]))
     ail('foe', foe, seen)
-    const trip = live.trip && walkIn(live.trip, heroes, poses, gate)
+    const trip = live.trip && walkIn(live.trip, heroes, poses, gate, door)
     for (const [u, o] of poses) {
       if (u.fallen) topple(u, o)
       if (u.mixer) u.mixer.timeScale = stop && !calm() ? 0.06 : 1
       bend(u, o, u.moving)
       // Where the weapon really was drawn, for the effects of the next frame.
+      if (u.grasp) u.grasp.updateWorldMatrix(true, false)
+      else u.rig.updateWorldMatrix(true, true)
       u.grip = [socket(u, 0), socket(u, 0.95)]
     }
     for (const show of answers) show(t)
@@ -475,7 +518,7 @@ function topple(u, o) {
   fx.puffs('drop' + u.home.x, seg(t, drop - 0.05, drop + 1), { n: 16, at: V(u.home.x + away * u.height * 0.4, 0.06, u.home.z), reach: 1.1 * u.girth + 0.5, flat_: 1, size: 0.34, rise: 0.15, density: 0.45, shade: g.shade, tint: g.dust })
 }
 // Both ends of a visit: out of the portal on arrival, back into it after a win.
-function walkIn(trip, heroes, poses, gate) {
+function walkIn(trip, heroes, poses, gate, door) {
   const t = trip.clock.t,
     { kind, time } = trip
   const alive = heroes.filter((u) => !u.fallen)
@@ -483,7 +526,7 @@ function walkIn(trip, heroes, poses, gate) {
   if (home && trip.leg !== 0) return 1
   if (!gate) {
     // The way home opens where the party came in.
-    trip.gate ??= passage(V(-4.35, 0, 0.1))
+    trip.gate ??= passage(door)
     gate = trip.gate
   }
   gate(home ? ease(seg(t, 0, 0.35)) : 1 - ease(seg(t, time - 0.75, time - 0.15)))
@@ -492,7 +535,7 @@ function walkIn(trip, heroes, poses, gate) {
     const start = home ? 0.12 + 0.07 * (heroes.length - k) : 0.1 + 0.2 * k,
       end = home ? time - 0.12 : start + 1.35
     const q = seg(t, start, end)
-    const far = -4.5 - u.home.x,
+    const far = door.x - 0.15 - u.home.x,
       side = 0.1 - u.home.z
     const f = home ? q * q * (1.6 - 0.6 * q) : 1 - q * (1.7 - 0.7 * q)
     o.x += far * f
@@ -501,7 +544,7 @@ function walkIn(trip, heroes, poses, gate) {
     step(u, busy, o, t + k * 0.21, home ? 1.5 : 1)
     if (home) o.spin -= 2.9 * ease(seg(t, start - 0.12, start + 0.14))
     // Nobody is seen before the portal lets them through.
-    if (u.home.x + o.x < -4.3) o.show = false
+    if (u.home.x + o.x < door.x + 0.05) o.show = false
   })
   shade(home ? seg(t, time - 0.35, time - 0.02) : 1 - seg(t, 0, 0.5), view.current.s.dungeon)
   return 1
@@ -532,6 +575,15 @@ function camp(s) {
   })
   const answers = heroes.map((u, i) => u && answer(u, i, 0.72))
   const direct = director()
+  view.arrange = (tall) => {
+    const there = heroes.filter(Boolean)
+    view.shot = {
+      eye: V(0.1, tall ? 2.5 : 2, 6.1),
+      look: V(0, 0.9, 0),
+      // The fire counts as well.
+      cast: [...there.map((u) => ({ at: u.home, wide: 1.25, low: 0, high: 1.3 })), { at: V(x, 0, z), wide: 1.2, low: 0, high: 1.5 }],
+    }
+  }
   let built
   let floats = [],
     lane = 0

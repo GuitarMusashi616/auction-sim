@@ -3,6 +3,7 @@
 The static app uses browser ES modules. The [player guide](README.md) describes the gameplay loop and save format.
 
 - `main.js` handles navigation, dialogue, render timers, local saves and input.
+- `patch.js` redraws panels by changing only what differs, so focus, scroll position, typed values and clicks survive. `main.js` saves in quiet moments and whenever the page is hidden.
 - `core.js` and `market.js` simulate the wholesale market and supply the seeded random generator.
 - `town.js` manages retail lots, copper balances, daily events, caravan work and merchant counters.
 - `items.js` derives every good from tables: rarity, slots, classes, weapon types, stats, value and ingredients. `forge` adds other versions of a kind, such as plain or found gear.
@@ -10,6 +11,7 @@ The static app uses browser ES modules. The [player guide](README.md) describes 
 - `dungeons.js` holds the tables for dungeons, enemies, waves and mercenary tiers. Balance changes belong here.
 - `party.js` covers offers, hiring, rerolls, equipment rules and member stats. `supplies.js` covers the belt, meals and potions, and `loot.js` the drops.
 - `combat.js` plays a run round by round, from entering to victory or defeat.
+- `touch.js` holds what fingers use: the item sheet, holding, and the back button of a phone. [MOBILE.md](MOBILE.md) has the decisions.
 - `giving.js` keeps track of the potion that waits for someone to drink it.
 - `spells.js` and `talents.js` hold the tables of the classes. `mastery.js` covers class levels, learning and loadouts, `casting.js` spells in fights, `charms.js` how they look and `school.js` their panels.
 - `sounds.js` says what is heard when, and `audio.js` plays it.

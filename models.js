@@ -15,6 +15,12 @@ export function once(key, create) {
   if (!materials.has(key)) materials.set(key, create())
   return materials.get(key)
 }
+// Forgets everything that was made from files, for when they are loaded again.
+export function renew() {
+  materials.clear()
+  paints.clear()
+  pieces.clear()
+}
 function radial() {
   const c = document.createElement('canvas')
   c.width = c.height = 128
@@ -47,6 +53,7 @@ export function glow(root, x, y, z, w, h, color, opacity = 0.68) {
         blending: T.AdditiveBlending,
       }),
   )
+  m.userData.halo = true
   const s = put(root, new T.Sprite(m), x, y, z)
   s.scale.set(w, h, 1)
   return s
@@ -63,6 +70,7 @@ export function shadow(root, x, y, z, w, h) {
         depthWrite: false,
       }),
   )
+  m.userData.flock = true
   const s = put(root, new T.Mesh(disk, m), x, y, z)
   s.rotation.x = -Math.PI / 2
   s.scale.set(w, h, 1)

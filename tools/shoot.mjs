@@ -1,10 +1,20 @@
 // Opens the game in headless Chromium and runs a script against it.
 //   node tools/shoot.mjs script.mjs
-// The script's default export receives { open, ev, press, shot, sleep, size, logs }.
+// The script's default export receives { open, ev, press, shot, sleep, size, logs, phone,
+// tap, hold, swipe, pinch, send }.
 //   open(save)      load the game, optionally with a save object
 //   ev(code)        evaluate code in the page and return its value
 //   press(selector) click an element with the mouse, which counts as a gesture
 //   shot(file)      write a .jpg or .png of the page
+//   phone(w, h, dpr) act as a phone with a touch screen of this size, before open
+//   tap(at)         touch an element for a moment. At is a selector or { x, y }. Returns
+//                   false when the element is missing, disabled, off screen or covered
+//   hold(at, ms, keep) the same for longer. With keep the finger stays, and the function
+//                   that is returned lifts it. After half a second the element gets a
+//                   contextmenu event, as on Android, and a click follows on release, as
+//                   on some iPhones
+//   swipe(from, to, ms) drag one finger, pinch(center, from, to) spread or close two
+//   send(method, params) any other command of the DevTools protocol
 // Set LOOK=path/page.html to open another page of the repository, and QUALITY=low,
 // medium or auto to change the graphics setting, which is high here.
 import { spawn } from 'node:child_process'
@@ -81,12 +91,48 @@ try {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
     return true
   }
+  const phone = async (width, height, deviceScaleFactor = 3) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: true, screenWidth: width, screenHeight: height })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await send('Emulation.setEmitTouchEventsForMouse', { enabled: false })
+    await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', platform: 'Android' })
+  }
+  // Where a finger would land, unless something else is in the way there.
+  const spot = async (at) => {
+    if (typeof at !== 'string') return at
+    return ev(`(() => { const el = document.querySelector(${JSON.stringify(at)}); if (!el || el.disabled) return; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, hit = document.elementFromPoint(x, y); return hit && (el.contains(hit) || hit.contains(el)) ? { x, y } : undefined })()`)
+  }
+  const touch = (type, ...points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ id, ...p })) })
+  const hold = async (at, ms = 700, keep = false) => {
+    const p = await spot(at)
+    if (!p) return false
+    await touch('touchStart', p)
+    // Android asks for a context menu after half a second, and headless Chromium does not.
+    await sleep(Math.min(ms, 500))
+    if (ms >= 500) {
+      await ev(`document.elementFromPoint(${p.x}, ${p.y})?.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch', clientX: ${p.x}, clientY: ${p.y} }))`)
+      await sleep(ms - 500)
+    }
+    const lift = () => touch('touchEnd')
+    if (keep) return lift
+    await lift()
+    return true
+  }
+  const tap = (at) => hold(at, 50)
+  const glide = async (ms, f) => {
+    await touch('touchStart', ...f(0))
+    const steps = Math.max(2, Math.round(ms / 16))
+    for (let i = 1; i <= steps; i++) (await sleep(16), await touch('touchMove', ...f(i / steps)))
+    await touch('touchEnd')
+  }
+  const swipe = (from, to, ms = 250) => glide(ms, (k) => [{ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }])
+  const pinch = ({ x, y }, from, to, ms = 300) => glide(ms, (k) => [-1, 1].map((side) => ({ x: x + (side * (from + (to - from) * k)) / 2, y })))
   const shot = async (file) => {
     const png = file.endsWith('.png')
     const { data } = await send('Page.captureScreenshot', { format: png ? 'png' : 'jpeg', ...(png ? {} : { quality: 88 }) })
     writeFileSync(file, Buffer.from(data, 'base64'))
   }
-  await (await import(pathToFileURL(resolve(process.argv[2])))).default({ open, ev, press, shot, sleep, size, logs })
+  await (await import(pathToFileURL(resolve(process.argv[2])))).default({ open, ev, press, shot, sleep, size, logs, phone, tap, hold, swipe, pinch, send })
   console.log(logs.length ? [...new Set(logs)].join('\n') : 'no console errors')
 } finally {
   socket?.close(); chrome.kill(); server.close()

@@ -39,7 +39,7 @@ const short = (type, first) => {
 
 export function school({ btn, coins, join, title }) {
   const icon = (id, a, v, { cls = '', off, label = '', data = '' } = {}) =>
-    `<button class="tile spell k${(spells[id] || talents[id]).type} ${cls}" data-spell="${id}" ${data} aria-label="${(spells[id] || talents[id]).name}${label}" ${a && !off ? `data-a="${a}" data-v="${v}"` : 'aria-disabled="true"'}>${emblem(id)}`
+    `<button class="tile spell k${(spells[id] || talents[id]).type} ${cls}" data-spell="${id}" ${data} aria-label="${(spells[id] || talents[id]).name}${label}" ${a ? `data-do="${a}" data-v="${v}"` : ''} ${a && !off ? `data-a="${a}"` : 'aria-disabled="true"'}>${emblem(id)}`
   const bar = (s, type) => {
     const { level, have, need } = progress(s, type)
     return `<div class="mastery"><b>Level ${level}</b><progress max="${need || 1}" value="${need ? have : 1}" aria-label="Class experience"></progress><small>${need ? have + ' / ' + need : 'Highest level'}</small></div>`

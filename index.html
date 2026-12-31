@@ -4,9 +4,97 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
+  <meta name="theme-color" content="#151619" />
   <title>Ember Exchange • Emberfall</title>
   <link rel="icon" href="assets/icon.svg" />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    // Only phones get the phone version. Tablets, laptops with touch screens and small
+    // windows get the computer version. This is the only place that decides, and device.js
+    // passes it on. The links are written into the page so that nothing is drawn or
+    // measured before they are here.
+    if (/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent)) {
+      document.documentElement.dataset.phone = ''
+      document.querySelector('[name=viewport]').content += ',minimum-scale=1,viewport-fit=cover'
+      document.write('<link rel="stylesheet" href="phone.css" /><link rel="stylesheet" href="touch.css" />')
+    }
+  </script>
+  <!-- All modules at once, instead of one after another as they ask for each other.
+       modules.test.js checks the list. -->
+  <link rel="modulepreload" href="main.js" />
+  <link rel="modulepreload" href="art.js" />
+  <link rel="modulepreload" href="world.js" />
+  <link rel="modulepreload" href="renderer.js" />
+  <link rel="modulepreload" href="core.js" />
+  <link rel="modulepreload" href="market.js" />
+  <link rel="modulepreload" href="items.js" />
+  <link rel="modulepreload" href="crafts.js" />
+  <link rel="modulepreload" href="town.js" />
+  <link rel="modulepreload" href="dungeons.js" />
+  <link rel="modulepreload" href="party.js" />
+  <link rel="modulepreload" href="supplies.js" />
+  <link rel="modulepreload" href="giving.js" />
+  <link rel="modulepreload" href="combat.js" />
+  <link rel="modulepreload" href="playback.js" />
+  <link rel="modulepreload" href="arenas.js" />
+  <link rel="modulepreload" href="scene.js" />
+  <link rel="modulepreload" href="creatures.js" />
+  <link rel="modulepreload" href="load.js" />
+  <link rel="modulepreload" href="patch.js" />
+  <link rel="modulepreload" href="touch.js" />
+  <link rel="modulepreload" href="keyboard.js" />
+  <link rel="modulepreload" href="framing.js" />
+  <link rel="modulepreload" href="fold.js" />
+  <link rel="modulepreload" href="pace.js" />
+  <link rel="modulepreload" href="device.js" />
+  <link rel="modulepreload" href="saves.js" />
+  <link rel="modulepreload" href="mastery.js" />
+  <link rel="modulepreload" href="school.js" />
+  <link rel="modulepreload" href="spells.js" />
+  <link rel="modulepreload" href="casting.js" />
+  <link rel="modulepreload" href="audio.js" />
+  <link rel="modulepreload" href="assets/icons/index.js" />
+  <link rel="modulepreload" href="assets/icons/spells.js" />
+  <link rel="modulepreload" href="assets/engine.js" />
+  <link rel="modulepreload" href="models.js" />
+  <link rel="modulepreload" href="figures.js" />
+  <link rel="modulepreload" href="halls.js" />
+  <link rel="modulepreload" href="battle.js" />
+  <link rel="modulepreload" href="portal.js" />
+  <link rel="modulepreload" href="wardrobe.js" />
+  <link rel="modulepreload" href="talents.js" />
+  <link rel="modulepreload" href="loot.js" />
+  <link rel="modulepreload" href="areas/0.js" />
+  <link rel="modulepreload" href="areas/1.js" />
+  <link rel="modulepreload" href="areas/2.js" />
+  <link rel="modulepreload" href="areas/3.js" />
+  <link rel="modulepreload" href="areas/4.js" />
+  <link rel="modulepreload" href="areas/5.js" />
+  <link rel="modulepreload" href="actor.js" />
+  <link rel="modulepreload" href="sounds.js" />
+  <link rel="modulepreload" href="gear.js" />
+  <link rel="modulepreload" href="effects.js" />
+  <link rel="modulepreload" href="moves.js" />
+  <link rel="modulepreload" href="charms.js" />
+  <link rel="modulepreload" href="areas/cavern.js" />
+  <link rel="modulepreload" href="areas/place.js" />
+  <script>
+    // Most visits begin in the auction house. A fight goes on where it stopped.
+    try {
+      if (!/"(fight|report)":\{/.test(localStorage['ember-exchange-v3']))
+        for (const name of 'halls_surfaces halls_auction people/grizz people/vexa people/hair people/folk people/plain people/cloth people/tools people_clips'.split(' ')) {
+          const link = document.createElement('link')
+          Object.assign(link, {
+            rel: 'preload',
+            as: 'fetch',
+            crossOrigin: 'anonymous',
+            fetchPriority: 'low',
+            href: 'assets/' + name + (name === 'people_clips' ? '.bin' : '.glb'),
+          })
+          document.head.append(link)
+        }
+    } catch {}
+  </script>
   <body>
     <canvas id="viewport" aria-label="Emberfall 3D view"></canvas>
     <div id="veil"></div>

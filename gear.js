@@ -1,5 +1,6 @@
 // Models from assets/gear.glb. The middle of a node is the socket it attaches to.
 import * as T from './assets/engine.js'
+import { handheld } from './device.js'
 import { goods } from './items.js'
 import { loaded } from './load.js'
 import { glow, group, once } from './models.js'
@@ -91,7 +92,7 @@ void main(){
 }`,
     fragmentShader: `uniform float clock;uniform vec3 tint;uniform float style;
 varying vec3 at;varying float reach;varying float rim;
-float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.55);}
+float hash(vec3 p){${handheld ? 'p=mod(p,97.);' : ''}return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.55);}
 float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}

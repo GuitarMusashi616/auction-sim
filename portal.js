@@ -4,8 +4,9 @@ import * as T from './assets/engine.js'
 import { team } from './party.js'
 import { nightfall } from './halls.js'
 import { once, put, stage } from './models.js'
-import { interactive, light, place, updates, view } from './scene.js'
+import { interactive, light, pane, place, updates, view } from './scene.js'
 import { figure } from './figures.js'
+import { frame, orbit } from './framing.js'
 import { live } from './playback.js'
 import { NOISE, V, bell, calm, ease, fx, seg } from './effects.js'
 import { outfitFor } from './wardrobe.js'
@@ -92,8 +93,9 @@ export function passage(at) {
   return (open) => {
     const t = performance.now() / 1000
     o.visible = open > 0.01
+    o.position.x = at.x
     o.scale.set(0.82 * (0.35 + 0.65 * open), 1.3 * open, 1)
-    material.uniforms.time.value = t * 1.6
+    material.uniforms.time.value = (t % 3600) * 1.6
     material.uniforms.stir.value = 0.5
     if (!o.visible) return
     const axis = V(Math.sin(1.12), 0, Math.cos(1.12))
@@ -105,15 +107,38 @@ export function passage(at) {
 // The height of the steps in front of the portal, measured once.
 let steps
 function measure() {
-  const ray = new T.Raycaster(),
-    down = V(0, -1, 0)
+  const at = Array.from({ length: 30 }, (_, i) => 0.8 - i * 0.13),
+    heights = at.map(() => -1)
+  const box = new T.Box3(),
+    way = new T.Box3(V(0, -1, at.at(-1)), V(0, 1.1, at[0])),
+    [a, b, c] = [V(), V(), V()]
   stage.updateMatrixWorld(true)
-  const solid = []
-  stage.traverse((o) => o.isMesh && !o.material.transparent && solid.push(o))
-  return Array.from({ length: 30 }, (_, i) => {
-    ray.set(V(0, 1.1, 0.8 - i * 0.13), down)
-    return ray.intersectObjects(solid, false)[0]?.point.y || 0
+  stage.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.joined || o.userData.airy || o.material.transparent) return
+    const { geometry: g, matrixWorld } = o,
+      { position } = g.attributes
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!box.copy(g.boundingBox).applyMatrix4(matrixWorld).intersectsBox(way)) return
+    const corner = (v, i) => v.fromBufferAttribute(position, g.index ? g.index.getX(i) : i).applyMatrix4(matrixWorld)
+    // One look at each triangle, because every ray would look at all of them.
+    for (let i = 0; i < (g.index ?? position).count; i += 3) {
+      corner(a, i)
+      corner(b, i + 1)
+      corner(c, i + 2)
+      const area = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+      // Rays from above pass the undersides.
+      const under = matrixWorld.determinant() * area > 0
+      if (!area || under || Math.min(a.x, b.x, c.x) > 0 || Math.max(a.x, b.x, c.x) < 0) continue
+      at.forEach((z, k) => {
+        const p = ((c.x - b.x) * (z - c.z) - (b.z - c.z) * c.x) / area,
+          q = ((a.x - c.x) * (z - c.z) - (c.z - a.z) * c.x) / area
+        if (p < 0 || q < 0 || p + q > 1) return
+        const y = p * a.y + q * b.y + (1 - p - q) * c.y
+        if (y <= 1.1) heights[k] = Math.max(heights[k], y)
+      })
+    }
   })
+  return heights.map((y) => (y > -1 ? y : 0))
 }
 function footing() {
   const heights = (steps ??= measure())
@@ -137,8 +162,28 @@ export function portalHall(s) {
     const made = figure(outfitFor(m), { x, z: 0.61, size: 0.904, phase: i })
     made.rig.rotation.y = -x * 0.24
     interactive(made.rig, `.recruit[data-v="${i}"]`, made.height / made.rig.scale.y + 0.16)
-    return [{ ...made, x, base: made.rig.rotation.y }]
+    return [{ ...made, x, wide: x, z: 0.61, base: made.rig.rotation.y }]
   })
+  view.arrange = (tall) => {
+    for (const [i, u] of people.entries()) {
+      u.x = u.wide * (tall ? 0.7 : 1)
+      u.base = -u.x * 0.24
+      // Upright, the one in the middle steps forward.
+      u.z = tall && people.length > 2 && i === 1 ? 1.1 : 0.61
+      if (live.trip) continue
+      u.rig.position.x = u.x
+      u.rig.position.z = u.z
+      u.rig.rotation.y = u.base
+    }
+    view.shot = {
+      eye: V(0, tall ? 2.7 : 2.186, 6.68),
+      look: V(0, 1.47, 0),
+      head: 40,
+      cast: people.length
+        ? people.map(({ rig, height, x, z }) => ({ at: V(x, 0, z), wide: 1, low: tall ? 0 : 0.5, high: height || 1.85 * rig.scale.y }))
+        : [{ at: V(0, 0.6, middle.z), wide: 3.2, low: 0, high: 3.2 }],
+    }
+  }
   // Set by the first frame, because shaders may take a while to compile.
   let built
   const dusk = live.dusk
@@ -165,7 +210,7 @@ export function portalHall(s) {
         end = start + (home ? 1.7 : 2)
       const q = seg(t, start, end)
       const f = home ? 1 - q * (1.6 - 0.6 * q) : q * q * (1.45 - 0.45 * q)
-      const z = 0.61 + (-3.75 - 0.61) * f
+      const z = u.z + (-3.75 - u.z) * f
       const o = { y: 0, roll: 0, arm: 0, off: 0, lean: 0 }
       step(u, q > 0 && q < 1, o, t + k * 0.27, home ? 1.05 : 1.15)
       u.rig.position.set(u.x * (1 - 0.62 * ease(f)), ground(z) + o.y, z)
@@ -191,16 +236,17 @@ export function portalHall(s) {
     fx.sparks('pull', (now * 0.7) % 1, { n: 60, at: V(middle.x, middle.y, middle.z + 0.2), inward: 1, flat_: 0, reach: 2.6, delay: 0.7, size: 0.016, hot: 0xffffff, cool: 0x9fcbe6, power: 2.4 * near })
     // The camera follows them up the steps and into the light.
     const { yaw = 0, pitch = 0, zoom = 1 } = view.orbit || {},
-      wide = Math.max(1, 1.61 / (innerWidth / innerHeight))
+      wide = Math.max(1, 1.61 / (pane.w / pane.h))
     const far = 6.68 * zoom * wide,
       keep = 1 - near
-    const eye = V(Math.sin(yaw) * far * keep, 2.186 + pitch * 6 * keep, Math.cos(yaw) * far),
-      look = V(0, 1.47, 0)
+    const { eye, look } = frame.on
+      ? orbit(view.shot)
+      : { eye: V(Math.sin(yaw) * far * keep, 2.186 + pitch * 6 * keep, Math.cos(yaw) * far), look: V(0, 1.47, 0) }
     if (!calm()) {
       eye.lerp(V(0, 2.2, home ? 1.5 : -1.35), home ? near * 0.8 : near)
       look.lerp(V(0, 2.12, -4), near)
     }
-    view.camera = { eye, look, fov: 36 + (calm() ? 0 : 7 * near) }
+    view.camera = { eye, look, fov: 36 + (calm() ? 0 : 7 * near), lens: { free: calm() ? 0 : near } }
     shade(home ? 1 - seg(t, 0.02, 0.55) : seg(t, trip.time - 0.5, trip.time - 0.05), s.dungeon)
   })
   // After the walk the camera is handed back to the player.

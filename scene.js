@@ -1,23 +1,33 @@
 // What every scene shares: the current view, per-frame updates and small props.
 import * as T from './assets/engine.js'
+import { handheld } from './device.js'
 import { glow, once, piece, put, stage } from './models.js'
 // Written by world.js and read by the scenes. Turn is when the last round began.
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,
 // bloom, saturation, contrast and vignette, each 1 by default. All three reset when
-// a scene is rebuilt. Key is the light that casts shadows and fill the even light
-// that people and other models without baked light receive.
+// a scene is rebuilt. On phones, framing.js needs to know who should be visible: arrange
+// moves people to their places for an upright screen or any other and sets shot to
+// { eye, look, cast, head, roof }. Key is the light that casts shadows and fill the even light
+// that people and other models without baked light receive. Covered is true while a
+// panel hides the whole scene, which then hardly moves.
 export const view = {
   current: null,
   hover: null,
   focus: null,
   turn: 0,
   camera: null,
+  arrange: null,
+  shot: null,
   veil: 0,
   look: {},
   key: null,
   fill: null,
+  covered: false,
 }
+// The size of the window. Asking the browser for it can lay out the page again, so
+// world.js notes it down.
+export const pane = { w: globalThis.innerWidth, h: globalThis.innerHeight }
 export const pointer = new T.Vector2()
 export const updates = [],
   targets = [],
@@ -30,6 +40,9 @@ export const clamp = T.MathUtils.clamp
 // Flames are cards that turn to the camera about the upright axis. Shape narrows a
 // flame to a candle's teardrop, and every one flickers on its own.
 const flicker = { value: 0 }
+// Phones lose the sine of large numbers, which a running clock leads to. Noise may repeat
+// after so many cells without anyone noticing.
+const WRAP = handheld ? 'p=mod(p,97.);' : ''
 const flame = (candle) =>
   once(
     'flame' + candle,
@@ -42,8 +55,12 @@ const flame = (candle) =>
         blending: T.CustomBlending,
         blendSrc: T.OneFactor,
         blendDst: T.OneMinusSrcAlphaFactor,
+        // Phones draw all flames at once. See fold.js.
         vertexShader: `varying vec2 st;varying float seed;void main(){
  st=uv;
+ #ifdef USE_INSTANCING
+ mat4 modelMatrix=instanceMatrix;
+ #endif
  vec4 at=modelMatrix*vec4(0.,0.,0.,1.);
  seed=fract(sin(dot(at.xz,vec2(12.98,78.23)))*437.5)*40.;
  vec2 size=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));
@@ -52,7 +69,7 @@ const flame = (candle) =>
  at.xyz+=side*position.x*size.x+vec3(0.,position.y*size.y,0.);
  gl_Position=projectionMatrix*viewMatrix*at;}`,
         fragmentShader: `varying vec2 st;varying float seed;uniform float clock;
- float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float hash(vec2 p){${WRAP}return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float smoothed(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
  float tongue(vec2 p){return smoothed(p)*.6+smoothed(p*2.1+7.)*.28+smoothed(p*4.3)*.12;}
@@ -85,6 +102,7 @@ const clockwork = (t) => (flicker.value = t)
 function kindle(root, x, y, z, w, h, candle) {
   if (!updates.includes(clockwork)) updates.push(clockwork)
   const card = put(root, new T.Mesh(raised, flame(candle)), x, y, z)
+  card.material.userData.flock = true
   card.scale.set(w, h, 1)
   card.userData.airy = true
   return card
@@ -292,6 +310,9 @@ export function light(x, y, z, c, intensity, range, flame = false) {
 }
 export function interactive(rig, selector, height) {
   rig.userData.selector = selector
+  rig.userData.tall = height
   targets.push(rig)
-  labels.push({ rig, height, selector })
+  const label = { rig, height, selector }
+  labels.push(label)
+  return label
 }

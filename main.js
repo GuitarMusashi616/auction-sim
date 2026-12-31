@@ -92,14 +92,19 @@ import { follow, pickUp, potion, refusal } from './giving.js'
 import { enter, march, step, manaCost, pull, retreat, hearthLeft } from './combat.js'
 import { advance, clock, live, over, perform, wait } from './playback.js'
 import { areas } from './arenas.js'
+import { pane, view } from './scene.js'
 import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
+import { patch, replace } from './patch.js'
+import { handheld } from './device.js'
+import './keyboard.js'
 import { migrate } from './saves.js'
 import { learn, ready, reset, sooner, spend, unready } from './mastery.js'
 import { school, teachers, wings } from './school.js'
 import { resourceOf, spells } from './spells.js'
 import { full } from './casting.js'
 import { setVolume as setSound, volume } from './audio.js'
+import { busy, byFinger, fingered, touch } from './touch.js'
 
 const key = 'ember-exchange-v3'
 let s
@@ -117,6 +122,10 @@ const pages = [
   'Market Square',
   'Dungeons',
 ]
+// The same for the narrow bar of a phone.
+const brief = ['Auction', 'Trades', 'Classes', 'Workshop', 'Market', 'Dungeons']
+const sign = (i) =>
+  i === at.classes ? emblem('academy') : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][i])
 // Where each page is in the list above.
 const at = { auction: 0, trainers: 1, classes: 2, home: 3, market: 4, portal: 5 }
 const scenes = Object.keys(at)
@@ -212,6 +221,8 @@ let page = s.fight || s.report ? at.portal : at.auction,
   // The shared potion waiting for someone to drink it, see giving.js.
   giving = null,
   where = '',
+  // When a fight last turned into a camp or back.
+  moved = -Infinity,
   timer
 const scene = () =>
   page === at.classes
@@ -322,9 +333,10 @@ function tile(
   hint = '',
   value = id,
 ) {
+  // Do names the action even while it is off, for the sheet in touch.js.
   const label =
     goods[id].name + ' · ' + describe(id) + (hint ? ' · ' + hint : '')
-  return `<button class="tile r${goods[id].rarity} ${active ? 'active' : ''}" data-item="${id}" aria-label="${label}${n === '' ? '' : ' × ' + n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a && !off ? 'data-a="' + a + '" data-v="' + value + '"' : 'aria-disabled="true"'}>${picture(id)}${n === '' ? '' : `<b class="qty">${n}</b>`}${cost == null ? '' : coins(cost)}</button>`
+  return `<button class="tile r${goods[id].rarity} ${active ? 'active' : ''}" data-item="${id}" aria-label="${label}${n === '' ? '' : ' × ' + n}${cost == null ? '' : ' · ' + cost + ' copper'}" data-hint="${hint}" ${a ? `data-do="${a}" data-v="${value}"` : ''} ${a && !off ? `data-a="${a}"` : 'aria-disabled="true"'}>${picture(id)}${n === '' ? '' : `<b class="qty">${n}</b>`}${cost == null ? '' : coins(cost)}</button>`
 }
 function stacks(items) {
   const totals = {}
@@ -342,18 +354,35 @@ const portrait = ({ type, gear }) =>
   '<canvas class="portrait" data-hero="' +
   JSON.stringify({ type, gear }).replaceAll('"', '&quot;') +
   '" width="160" height="160"></canvas>'
-function notify(t) {
+function notify(t, ms = 3400) {
   clearTimeout(timer)
   $('#toast').innerHTML = tint(t)
-  timer = setTimeout(() => ($('#toast').textContent = ''), 3400)
+  timer = setTimeout(() => ($('#toast').textContent = ''), ms)
 }
+// Writing takes a while on a phone, so it waits for a quiet moment. Every action is
+// over by then, so nothing is ever saved half. Hidden pages may be closed at any time
+// and do not wait.
+let unsaved = false,
+  erased = false
+const later = window.requestIdleCallback
+  ? (f) => requestIdleCallback(f, { timeout: 1000 })
+  : (f) => setTimeout(f, 200)
 function save() {
+  if (!unsaved) later(write)
+  unsaved = true
+  if (document.hidden) write()
+}
+function write() {
+  if (!unsaved || erased) return
+  unsaved = false
   try {
     localStorage.setItem(key, JSON.stringify(s))
   } catch {
     notify('Storage unavailable. Progress is temporary.')
   }
 }
+addEventListener('pagehide', write)
+document.addEventListener('visibilitychange', () => document.hidden && write())
 function people() {
   const group = faces[scene()]
   return join(group, ([name, role], i) => {
@@ -579,7 +608,7 @@ const stack = (id, n) =>
     ? btn('stack', `Sell ${n}? ${coins(payout(id) * n)}`, id, false, 'active')
     : btn('stack', 'Sell all', id)
 const field = (id, label, n) =>
-  `<label>${label}<input type="number" min="1" id="${id}" value="${n}"></label>`
+  `<label>${label}<input type="number" inputmode="numeric" min="1" id="${id}" value="${n}"></label>`
 function prices(id) {
   const history = trend(s, id)
   const unit = coins(auctionValue(s, id))
@@ -613,11 +642,14 @@ function tally() {
   input.max = stock
   button.disabled = !quote || s.gold < quote.total
   button.dataset.v = quote?.total ?? ''
-  button.innerHTML = quote
-    ? 'Buy · ' + coins(quote.total)
-    : Number(input.value) > stock
-      ? stock + ' available'
-      : 'Buy'
+  draw(
+    button,
+    quote
+      ? 'Buy · ' + coins(quote.total)
+      : Number(input.value) > stock
+        ? stock + ' available'
+        : 'Buy',
+  )
 }
 // Brings the other fields of the sell panel in step with the one typed in.
 function scale(typed) {
@@ -626,7 +658,7 @@ function scale(typed) {
   for (const id of ['qty', 'min', 'buy'])
     if (typed && id !== typed.id) $('#' + id).value = lotTotal(lot, id)
   const each = (id) => coins(Math.round(lot[id]))
-  $('#each').innerHTML = `Each · Bid ${each('min')} · Buyout ${each('buy')}`
+  draw($('#each'), `Each · Bid ${each('min')} · Buyout ${each('buy')}`)
 }
 const shelves = {
   Weapons: ['weapon'],
@@ -654,7 +686,7 @@ function exchange() {
         t === filter && panel === 'browse' ? 'active' : '',
       ),
     ) +
-    btn('panel', 'Sell', 'sell') +
+    btn('panel', 'Sell', 'sell', false, panel === 'sell' ? 'here' : '') +
     '</div>'
   if (panel === 'sell') {
     const stock = held(s).filter(auctionable)
@@ -899,7 +931,7 @@ function battle() {
     const off = meal && (!f.camp || f.fed)
     const held = giving?.i === i
     const hint = held
-      ? 'Click again to cancel'
+      ? `${byFinger() ? 'Tap' : 'Click'} again to cancel`
       : !off
         ? meal ? 'Use' : 'Choose who drinks'
         : f.camp ? 'Already fed' : 'Camp only'
@@ -914,8 +946,8 @@ function battle() {
      ? `<div><b>Camp</b><div class="steps">${steps}</div></div><small>Next: ${names[dungeon][next]} · ${trait(dungeon, next)}</small>`
      : `<div><b>${names[dungeon][f.foe]}</b><div class="steps">${steps}</div></div>${meter('enemy')}<div><small>${trait(dungeon, f.foe)}${feel ? ` · <em class="${feel.toLowerCase()}">${feel}</em>` : ''}</small><p class="marks"></p></div>`
  }</div>`,
-    `${giving ? `<p class="ask">Choose who drinks ${named(giving.id)}</p>` : ''}<div class="grid">${belt || '<small>No supplies</small>'}</div>
- <div>${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') + escape() : btn('manual', 'Auto potions' + (!s.manual && s.fight?.auto ? ' · ' + s.fight.auto : ''), '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
+    `${giving ? `<p class="ask">Choose who drinks ${named(giving.id)}${stepBack('Cancel')}</p>` : ''}<div class="grid">${belt || '<small>No supplies</small>'}</div>
+ <div class="orders">${f.camp ? btn('march', f.wave === 2 ? 'Face the boss' : 'Next wave', '', false, 'active') + (f.cheer ? `<small class="green">+${f.cheer}% attack</small>` : '') + escape() : btn('manual', 'Auto potions' + (!s.manual && s.fight?.auto ? ' · ' + s.fight.auto : ''), '', false, s.manual ? '' : 'active') + btn('haste', s.haste + '×')}</div>
  <div class="spoils">${stacks(f.loot)}${f.gold ? coins(f.gold) : ''}</div>`,
   ]
 }
@@ -945,23 +977,25 @@ const lasting = (list = []) =>
   join(
     list.filter((e, i) => list.findIndex((o) => o.spell === e.spell) === i),
     ({ spell, rounds }) =>
-      `<em class="last" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
+      `<em class="last" data-mark="${spell}" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
   )
 function fill(el, n, max) {
-  const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
+  const width = `scaleX(${Math.max(0, Math.min(1, n / max))})`
   // The pale bar behind follows more slowly and shows what was just lost.
   for (const bar of el.querySelectorAll('i, s'))
-    if (bar.style.width !== width) bar.style.width = width
+    if (bar.style.transform !== width) bar.style.transform = width
   el.classList.toggle('low', n / max < 0.3)
   draw(el.querySelector('span'), n + ' / ' + max)
 }
+// Whose turn it is right now.
+const turnOf = ({ beats, clock: { t } }) =>
+  beats.find((b) => t >= b.start && t < b.start + b.time)
 // Brings the health panels up to what the screen has shown so far.
 function gauges() {
   const { fight: f, dungeon, parties } = seen(),
     { show } = live
   if (!f) return
-  const t = show?.clock.t
-  const turn = show?.beats.find((b) => t >= b.start && t < b.start + b.time)
+  const turn = show && turnOf(show)
   document.querySelectorAll('.ally').forEach((el, i) => {
     const m = parties[dungeon][i],
       max = stats(m)
@@ -983,8 +1017,8 @@ function gauges() {
         (m.hp ? marks(m) + lasting(m.boons) : '') +
         (rest ? `<em class="rest" title="Rounds until the next potion">${rest}</em>` : ''),
     )
-    el.querySelector('.threat i').style.width =
-      (f.camp || !m.hp ? 0 : 100 * pull(parties[dungeon], f.focus, i)) + '%'
+    el.querySelector('.threat i').style.transform =
+      `scaleX(${f.camp || !m.hp ? 0 : pull(parties[dungeon], f.focus, i)})`
     el.classList.toggle('target', target)
     el.classList.toggle('dead', !m.hp)
     el.classList.toggle('acting', turn?.by === i)
@@ -1075,7 +1109,7 @@ const panels = {
     ) +
     '</div>' +
     (graphics.choice === 'auto'
-      ? `<small>Lowers itself on slow computers. Now ${graphics.level}.</small>`
+      ? `<small>${byFinger() ? 'Adapts to this device' : 'Lowers itself on slow computers'}. Now ${graphics.level}.</small>`
       : '') +
     title('Sound') +
     join(
@@ -1088,10 +1122,13 @@ const panels = {
     ) +
     btn('mute', volume.mute ? 'Unmute' : 'Mute') +
     title('Emberfall') +
-    '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
+    (byFinger()
+      ? '<p>Tap an item for its details and what you can do with it. Hold it where a tap already acts, at the auction and in fights.</p><p>One finger turns the view, two fingers zoom, a double tap resets it. Your phone’s back button closes what is open.</p>'
+      : '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p>') +
+    '<p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
     btn('reset', 'Start over'),
 }
-// Replaces only what changed, so buttons survive the rounds of a fight.
+// For small parts and for those that change as a whole. The others use patch.
 const drawn = new WeakMap()
 function draw(el, html) {
   if (drawn.get(el) === html) return
@@ -1101,12 +1138,10 @@ function draw(el, html) {
 const speaker = (off) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'}"/></svg>`
 function heading() {
-  draw(
+  patch(
     $('header'),
     '<div class="brand">' +
-      (page === at.classes
-        ? emblem('academy')
-        : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][page])) +
+      sign(page) +
       '<div><small>Emberfall</small><h1>' +
       (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
@@ -1120,25 +1155,52 @@ function heading() {
   $('.book').setAttribute('aria-label', 'Spell book')
   $('.mute').setAttribute('aria-label', volume.mute ? 'Unmute' : 'Mute')
 }
+// Tells the scene when a panel hides all of it, which happens on phones only. The
+// question waits for the next frame, when the page is laid out anyway.
+let asked
+function cover() {
+  if (!handheld) return
+  if (!panel && !bag) view.covered = false
+  if (asked) return
+  asked = requestAnimationFrame(() => {
+    asked = 0
+    view.covered = [$('.window'), bag && $('aside')].some((el) => {
+      if (!el) return false
+      const { left, top, right, bottom } = el.getBoundingClientRect()
+      // Upright, only the dark strip of the header stays above a panel.
+      return left < 1 && top < 60 && right > pane.w - 1 && bottom > pane.h - 1
+    })
+  })
+}
+addEventListener('resize', cover)
+// The panel that is drawn.
+let open = ''
 function render(keep = false) {
   if (panel !== 'report' && !live.show && !live.trip) s.report = guests = null
   if (panel === 'gear' && !team(s)[member]) panel = 'party'
   // A new place on screen, such as the camp after a fight, starts afresh.
   const { wave, camp } = seen().fight || {}
-  if (where !== wave + '-' + camp) giving = null
+  const elsewhere = where !== wave + '-' + camp
+  if (elsewhere) giving = null
   where = wave + '-' + camp
   giving = follow(s, giving)
   const { id, dataset, classList } = document.activeElement || {}
   // Tiles would reopen their tooltip on focus.
   const focused =
     keep &&
+    !document.activeElement?.closest('.sheet') &&
     (id
       ? '#' + id
       : dataset?.a &&
         (!classList.contains('tile') || classList.contains('spell')) &&
         // Recruits have a button in the hall and others in the panel.
         `${document.activeElement.closest('.window') ? '.window ' : ''}[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
-  const top = $('.window')?.scrollTop || 0
+  // Lots above the field in use may be gone afterwards. It stays where the eye is, and
+  // out from under the keyboard.
+  const field = keep && document.activeElement?.closest('.window input[type=number]'),
+    height = field && field.getBoundingClientRect().top
+  const top = $('.window')?.scrollTop || 0,
+    slid = $('.wide .tabs')?.scrollLeft
   const drafts = keep
     ? [...document.querySelectorAll('.window input')].map((el) => [
         el.id,
@@ -1151,7 +1213,7 @@ function render(keep = false) {
     join(pages, (p, i) =>
       btn(
         'page',
-        '<kbd>' + (i + 1) + '</kbd>' + p,
+        `<kbd>${i + 1}</kbd>${sign(i)}<span>${p}</span><b>${brief[i]}</b>`,
         i,
         !!(s.fight || live.show || live.trip),
         page === i ? 'active' : '',
@@ -1164,44 +1226,103 @@ function render(keep = false) {
   document.body.classList.toggle('giving', !!giving)
   if (seen().fight) {
     const [arena, dock] = battle()
-    draw($('.arena'), arena)
-    draw($('.run'), dock)
+    patch($('.arena'), arena)
+    patch($('.run'), dock)
     gauges()
   }
-  $('#overlay').innerHTML = panel
-    ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${panels[panel]()}</section>`
+  const html = panel
+    ? `<div class="shade ${panel}" data-a="close"></div><section class="window ${panel === 'browse' || panel === 'sell' ? 'wide' : ''}">${btn('close', '×', '', '', 'close')}${previous() ? stepBack('‹') : ''}${wallet()}${panels[panel]()}</section>`
     : ''
+  const same = panel === open
+  if (same) patch($('#overlay'), html)
+  else replace($('#overlay'), html)
+  open = panel
+  // On phones the tabs of the auction house are one row that scrolls sideways.
+  const tabs = $('.wide .tabs')
+  if (tabs && !(same && keep)) {
+    const on = tabs.querySelector('.active, .here')
+    tabs.scrollLeft = keep ? slid : on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2
+  }
+  // What is new begins at the top, with nothing typed and nothing in focus.
+  if (panel && same && !keep) {
+    if (top) $('.window').scrollTop = 0
+    for (const input of document.querySelectorAll('.window input'))
+      input.value = input.defaultValue
+    if (document.activeElement.closest('.window')) document.activeElement.blur()
+  }
   if (panel && keep) {
-    $('.window').scrollTop = top
-    for (const [id, value] of drafts) {
+    if ($('.window').scrollTop !== top) $('.window').scrollTop = top
+    for (const [id, typed] of drafts) {
       const input = document.getElementById(id)
-      if (
-        input &&
-        (!id.startsWith('bid') || Number(value) > Number(input.value))
-      )
-        input.value = value
+      if (!input) continue
+      const { defaultValue } = input
+      const value =
+        id.startsWith('bid') && Number(typed) <= Number(defaultValue)
+          ? defaultValue
+          : typed
+      if (input.value !== value) input.value = value
     }
+    if (field?.isConnected) $('.window').scrollTop += field.getBoundingClientRect().top - height
   }
   tally()
   scale()
   $('aside').hidden = !bag
-  if (bag) $('aside').innerHTML = backpack()
-  $('#progress').innerHTML = s.cast
-    ? `<div>${s.cast.salvage ? 'Disenchanting ' : ''}${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
-    : ''
-  if (focused)
+  if (bag) patch($('aside'), backpack())
+  draw(
+    $('#progress'),
+    s.cast
+      ? `<div>${s.cast.salvage ? 'Disenchanting ' : ''}${named(s.cast.id)}${s.cast.qty > 1 ? ' × ' + s.cast.qty : ''}<progress max="${s.cast.end - s.cast.start}" value="0"></progress></div>`
+      : '',
+  )
+  const { activeElement: still } = document
+  if (focused && !still.matches(focused))
     ($(focused) || (giving && $('.give')))?.focus({ preventScroll: true })
+  // A tile bought from with the mouse does not stay in focus, or the space bar would
+  // buy another.
+  if (still.matches('.tile:not(.spell, :focus-visible)')) still.blur()
   display(scene(), seen(), panel, panel === 'gear' ? member : npc)
+  sheet.refresh()
+  cover()
+  // Building the scene takes a while, and only then does the screen change.
+  if (elsewhere) moved = performance.now()
   save()
+  // The mouse did not enter a tile that stayed, but its tooltip may be out of date.
+  const over =
+    same &&
+    document.documentElement.dataset.input === 'mouse' &&
+    $('.window .tile:hover, aside .tile:hover')
+  if (over) inspect({ target: over })
 }
 const number = (id) => Number($('#' + id).value)
 const trail = []
+// How often back finds something to undo, for the back button of a phone.
+function steps() {
+  let n = (bag ? 1 : 0) + (giving && !panel ? 1 : 0),
+    now = { panel, chosen, selected }
+  for (let i = trail.length; now.panel; n++) {
+    if (now.panel === 'browse' && now.chosen) now = { ...now, chosen: '' }
+    else if (now.panel === 'sell' && now.selected) now = { ...now, selected: '' }
+    else now = trail[--i] || {}
+  }
+  return n
+}
+// Whether going back leads to another panel instead of closing this one.
+const previous = () =>
+  !!trail.at(-1)?.panel ||
+  !!(panel === 'browse' && chosen) ||
+  !!(panel === 'sell' && selected)
+// Fingers have neither Escape nor a right button. Hidden from the mouse in phone.css.
+const stepBack = (label) =>
+  `<button data-a="back" class="back" aria-label="Back">${label}</button>`
 function back() {
+  if (sheet.close()) return
   asking = ''
   if (bag) {
     bag = false
     $('aside').hidden = true
     tip.hidden = true
+    sheet.refresh()
+    cover()
     return
   } else if (giving && !panel) return letGo()
   else if (panel === 'browse' && chosen) chosen = ''
@@ -1224,9 +1345,13 @@ function letGo() {
 }
 const onBelt = (i) =>
   ($(`.run [data-a="use"][data-v="${i}"]`) || $('.run [data-a="use"]'))?.focus()
+// Phones ask for this menu on a long press as well, and only a mouse means to go back.
 document.addEventListener('contextmenu', (e) => {
+  const mouse = (e.pointerType || document.documentElement.dataset.input) === 'mouse'
+  // A long press on a field selects and pastes.
+  if (!mouse && e.target.matches?.('input[type="number"]')) return
   e.preventDefault()
-  back()
+  if (mouse) back()
 })
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]')
@@ -1239,6 +1364,10 @@ document.addEventListener('click', (e) => {
   // Models are clicked by code as well, but only the keyboard has the focus.
   const typed = !e.detail && document.activeElement === b
   let msg
+  if (a === 'back') return back()
+  // The dock of a camp is higher than that of a fight, so a tap meant for a potion would
+  // eat a meal or send the party on.
+  if (byFinger() && ['use', 'personal', 'march', 'retreat'].includes(a) && e.timeStamp - moved < 500) return
   asking = ''
   if (['close', 'enter'].includes(a)) {
     trail.length = 0
@@ -1284,7 +1413,9 @@ document.addEventListener('click', (e) => {
   if (a === 'bag') {
     bag = !bag
     $('aside').hidden = !bag
-    if (bag) $('aside').innerHTML = backpack()
+    if (bag) patch($('aside'), backpack())
+    sheet.refresh()
+    cover()
     return
   } else if (a === 'use') {
     if (potion(s.belt[n])) giving = pickUp(s, giving, n)
@@ -1304,6 +1435,7 @@ document.addEventListener('click', (e) => {
   } else if (a === 'reset') {
     if (confirm('Erase your progress and start again?')) {
       localStorage.removeItem(key)
+      erased = true
       location.reload()
     }
     return
@@ -1421,6 +1553,8 @@ document.addEventListener('click', (e) => {
     $('.window .grid + *')?.scrollIntoView({ block: 'start' })
 })
 document.addEventListener('keydown', (e) => {
+  // The keypad of a phone has no other way to close.
+  if (e.key === 'Enter' && byFinger() && e.target.type === 'number') e.target.blur()
   if (
     !e.ctrlKey &&
     !e.altKey &&
@@ -1441,8 +1575,8 @@ document.addEventListener('keydown', (e) => {
     panel === 'book' ? back() : $('.book').click()
 })
 setInterval(() => {
-  if (!s.cast) return
-  const msg = finish(s, Date.now())
+  if (!s.cast || pressing) return
+  const msg = !busy() && finish(s, Date.now())
   if (msg) {
     notify(msg)
     render(true)
@@ -1470,33 +1604,44 @@ function hand(give) {
         })
   })
 }
-// Rounds wait while a button is held, because a redraw would swallow the click.
-let pressing = false
-document.addEventListener(
-  'pointerdown',
-  (e) => (pressing = !!e.target.closest('button')),
-)
+// Whatever happens by itself waits while a button is held, because a redraw could
+// swallow the click. After a touch the click comes a moment later.
+let pressing = false,
+  releasing
+document.addEventListener('pointerdown', (e) => {
+  clearTimeout(releasing)
+  pressing = !!e.target.closest('button')
+})
 for (const name of ['pointerup', 'pointercancel'])
-  document.addEventListener(name, () => setTimeout(() => (pressing = false)))
+  document.addEventListener(name, (e) => {
+    clearTimeout(releasing)
+    releasing = setTimeout(
+      () => (pressing = false),
+      e.pointerType === 'touch' ? 60 : 0,
+    )
+  })
 let quiet = 0
 const pause = (ms) => (quiet = performance.now() + ms)
 // Models load for a while after opening the page. Without 3D the fight goes on.
 const loading = () =>
   performance.now() < 20000 && !document.body.matches('.ready, .fallback')
+let acting
 // One look at the clock. Rounds run on timers instead of frames, because hidden
 // tabs draw no frames.
 function pulse() {
   const { show, trip } = live
   if (trip) return walk(trip)
   if (show) {
-    advance(show)
-    gauges()
-    if (!over(show) || pressing) return
+    const told = advance(show),
+      turn = turnOf(show)
+    if (told.length || turn !== acting) gauges()
+    acting = turn
+    if (!over(show) || pressing || busy()) return
     advance(show, show.time)
     live.show = null
     if (!s.fight) return conclude()
   }
-  if (!s.fight || s.fight.camp || pressing || loading()) return
+  if (!s.fight || s.fight.camp || pressing || busy() || loading()) return
   if (!show && performance.now() < quiet) return
   round()
 }
@@ -1581,13 +1726,14 @@ function loop() {
   const { show } = live
   setTimeout(loop, show ? Math.min(100, Math.max(8, 1000 * wait(show))) : 60)
 }
+const tip = document.body.appendChild(document.createElement('div'))
+tip.className = 'tip'
+tip.hidden = true
+const sheet = touch({ state: () => s, explain, coins, notify, steps, back })
 pause(900)
 loop()
 render()
 
-const tip = document.body.appendChild(document.createElement('div'))
-tip.className = 'tip'
-tip.hidden = true
 // Lists stats and users. The gear screen adds the change from the worn item.
 function compare(id) {
   const { slot, stats } = goods[id]
@@ -1624,23 +1770,27 @@ const appraise = (id) =>
     ([label, n]) => `<span>${label}</span>${coins(n)}`,
   ) +
   '</div>'
+// What there is to know about the item or spell of a tile.
+function explain(el, hint = el.dataset.hint) {
+  const { item: id, spell } = el.dataset
+  return spell
+    ? about({ ...el.dataset, hint }, s, panel === 'gear' && team(s)[member])
+    : named(id) +
+        '<small>' +
+        kindOf(id) +
+        '</small>' +
+        (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
+        // Damaged gear cannot be sold before it is repaired.
+        (el.closest('.damaged') ? '' : appraise(id)) +
+        (hint ? '<small>' + hint + '</small>' : '')
+}
 function inspect(e) {
-  const el = e.target.closest('.tile')
+  const el = !fingered(e) && e.target.closest('.tile')
   if (!el) {
     tip.hidden = true
     return
   }
-  const { item: id, hint, spell } = el.dataset
-  tip.innerHTML = spell
-    ? about(el.dataset, s, panel === 'gear' && team(s)[member])
-    : named(id) +
-      '<small>' +
-      kindOf(id) +
-      '</small>' +
-      (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
-      // Damaged gear cannot be sold before it is repaired.
-      (el.closest('.damaged') ? '' : appraise(id)) +
-      (hint ? '<small>' + hint + '</small>' : '')
+  tip.innerHTML = explain(el)
   tip.hidden = false
   const r = el.getBoundingClientRect()
   tip.style.left =
@@ -1660,11 +1810,11 @@ for (const name of ['pointerover', 'focusin'])
   document.addEventListener(name, inspect)
 for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
   document.addEventListener(name, () => (tip.hidden = true), true)
-// A tap has no hover, so spells and talents explain themselves after a click too.
+// The redraw after a click hides the tooltip, and spells and talents bring it back.
 document.addEventListener('click', (e) => {
   const id = e.target.closest('.spell')?.dataset.spell
   const el = id && $(`.window [data-spell="${id}"]`)
-  if (el) inspect({ target: el })
+  if (el) inspect({ target: el, pointerType: e.pointerType })
 })
 
 document.addEventListener('input', ({ target }) => {
@@ -1683,12 +1833,14 @@ document.addEventListener('input', ({ target }) => {
   save()
 })
 setInterval(() => {
+  if (pressing || busy()) return
   const { ticks, results } = syncMarket(s)
   if (!ticks) return
   if (results.length) notify(results.join(' · '))
   if (panel === 'guide') {
     heading()
-    if (bag) $('aside').innerHTML = backpack()
+    if (bag) patch($('aside'), backpack())
+    sheet.refresh()
     save()
   } else render(true)
 }, 1000)

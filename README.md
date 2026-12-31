@@ -2,7 +2,7 @@
 
 [Play on GitHub Pages](https://guitarmusashi616.github.io/auction-sim/)
 
-A single-player fantasy trading and crafting game with six destinations with real-time 3D scenes. Use a desktop browser with WebGL 2 enabled. Serve this directory with `python3 -m http.server 8080`. Run `node --test` with Node 22 or later. The main branch publishes through GitHub Pages.
+A single-player fantasy trading and crafting game with six destinations with real-time 3D scenes. It needs a browser with WebGL 2 and runs on computers and phones. Tablets get the computer version. Serve this directory with `python3 -m http.server 8080`. Run `node --test` with Node 22 or later. The main branch publishes through GitHub Pages.
 
 ## Getting started
 
@@ -18,6 +18,13 @@ A single-player fantasy trading and crafting game with six destinations with rea
 - Border colors show rarity: white common, green uncommon, blue rare, purple epic and orange legendary.
 - Hover or focus an item for details, what a merchant pays, its auction value and the cost of its materials. Click its tile to buy or sell one at a merchant, or sell the whole stack. Caravan work at the counter pays eight silver once per market tick.
 - The auction house stocks materials and rare or better goods. You can list anything except junk. Auction tiles show the price of one unit. Choose an item, set a quantity and buy. The order fills from the cheapest units first and splits lots when needed. You can also bid on whole lots. When you sell, the opening bid and buyout follow the quantity.
+
+## Phones
+
+- Tap an item to see its details, with a button to buy, sell, equip, pack or repair it. The sheet stays open, so several units take one tap each. Tap beside it or swipe it down to close it.
+- At the auction and in fights a tap acts at once. Hold an item there to see its details. Tap a card in a fight to read about threat, shields and spells.
+- Drag with one finger to turn the camera, pinch to zoom and double-tap to reset.
+- The back button or gesture of the phone closes what is open, one step at a time, and then leaves the page.
 
 ## Enchanting and the hearthstone
 

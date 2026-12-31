@@ -80,11 +80,13 @@ function guild(room) {
   stain(glass)
   light(0, 3.1, -3.7, color, 5, 6)
   furnish(room)
-  halls[room]?.forEach((j, i, { length }) => {
+  return halls[room]?.map((j, i, { length }) => {
     const x = (i - (length - 1) / 2) * (length > 3 ? 1.5 : 1.64)
     const size = length > 3 ? 0.72 : 0.79
-    station(j, group(x, 0, 0.93, size))
-    shadow(stage, x, 0.02, 0.93, 1.5, 1.04)
+    const root = group(x, 0, 0.93)
+    station(j, group(0, 0, 0, size, root))
+    shadow(root, 0, 0.02, 0, 1.5, 1.04)
+    return root
   })
 }
 // What stands around the trainers: model, place, turn and size.
@@ -139,6 +141,7 @@ function station(j, root, rank = 0) {
   const size = j === 5 ? 1 : 0.42,
     y = heights[j]
   const crystal = piece('Crystal', 0, y, 0, size, root)
+  crystal.userData.moves = true
   glow(root, 0, y, 0, 1.3 * size, 1.3 * size, 0x8a5cff, 0.34)
   updates.push((t) => {
     crystal.rotation.y = t * 0.6
@@ -153,7 +156,8 @@ function workshop(s) {
       place('Chair', k * 2.43, 0, -1.2, 1.09).rotation.y = -k * 0.78
   // All seven fit with four in the back row.
   const wide = keys.length > 6 ? 4 : 3
-  keys.forEach((id, i) => {
+  const upright = benches(keys.length)
+  const rigs = keys.map((id, i) => {
     const row = Math.floor(i / wide),
       cols = Math.min(wide, keys.length - row * wide)
     const x = ((i % wide) - (cols - 1) * 0.5) * (cols > 3 ? 1.6 : 1.95),
@@ -162,11 +166,38 @@ function workshop(s) {
     const rig = group(x, 0, z, (keys.length > 3 ? 0.74 : 1) + rank * 0.04)
     station(Number(id), rig, rank)
     shadow(rig, 0, 0.022, 0, 1.9, 1.5)
-    interactive(
+    const label = interactive(
       rig,
       '[data-a="bench"][data-v="' + id + '"]',
       keys.length > 3 ? 0.24 : 1.78,
     )
+    return { rig, label, spots: [[x, z], upright[i]] }
+  })
+  const small = keys.length > 3
+  view.arrange = (tall) => {
+    for (const { rig, label, spots } of rigs) {
+      ;[rig.position.x, rig.position.z] = spots[+tall]
+      if (small) label.height = tall ? 1.05 : 0.24
+    }
+    view.shot = {
+      eye: new T.Vector3(0, tall ? 3.6 : 3.17, 5.7),
+      look: new T.Vector3(0, 1.09, 0),
+      roof: 3.8,
+      head: small ? 0 : 40,
+      cast: rigs.length
+        ? rigs.map(({ rig }) => ({ at: rig.position, wide: small ? 1.15 : 1.5, low: 0, high: small ? 1.2 : 1.75 }))
+        : [{ at: new T.Vector3(0, 0, -1), wide: 3, low: 0, high: 2 }],
+    }
+  }
+}
+// Upright, the stations stand in pairs, with the odd one behind them.
+function benches(n) {
+  const rows = Math.ceil(n / 2)
+  return Array.from({ length: n }, (_, i) => {
+    const odd = n % 2,
+      row = Math.floor((i + odd) / 2)
+    const x = odd && !i ? 0 : (i + odd) % 2 ? 1 : -1
+    return n > 3 ? [x * 0.95, -1.7 + row * (3.9 / (rows - 1))] : [x * 0.95, n > 2 ? row * 1.9 - 1 : 0.38]
   })
 }
 // The sky and the moonlight around the portal.
@@ -204,13 +235,27 @@ function square() {
     clouds: 0.62,
   })
 }
-function welcome(room) {
+// Where people stand on an upright screen, by their number. The two in the middle of four
+// are the shortest, so they stand in front. Everyone else has a neighbor behind a counter.
+const ranks = {
+  3: [[-0.85, -0.8], [0, 1.1], [0.85, -0.8]],
+  4: [[-0.62, -1.6], [-1.02, 1.15], [1.02, 1.15], [0.62, -1.6]],
+}
+const nearer = { auction: 0.84, market: 1 }
+// The camera of each room: height and distance, upright and otherwise, and what it must
+// stay below.
+const views = {
+  auction: { high: [1.704, 2.3], far: 5.1, look: 1.7, roof: 3 },
+  market: { high: [1.704, 2.3], far: 5.2, look: 1.46, roof: 4 },
+}
+const nave = { high: [2.186, 3.9], far: 6.35, look: 1.5, roof: 4.3 }
+function welcome(room, benches) {
   const list = residents[room]
   // Soft light from the viewer's side keeps faces readable in warm rooms.
   if (room !== 'market') light(0, 2.35, room === 'auction' ? 3.3 : 3.7, 0xffe6cc, room === 'auction' ? 13 : 17, 7.5)
   // Class trainers have no counter in front of them and stand further apart.
   const gap = furniture[room] ? 2.5 : [0, 0, 2.18, 1.69, 1.5][list.length]
-  list.forEach((def, i) => {
+  const crew = list.map((def, i) => {
     const x = (i - (list.length - 1) / 2) * gap
     // Goblins stand on a step to look over the counter.
     const small = room === 'auction'
@@ -223,13 +268,33 @@ function welcome(room) {
     rig.rotation.y = -x * 0.155
     const talk = '[data-a="talk"][data-v="' + i + '"]'
     interactive(rig, talk, height / rig.scale.y + 0.16)
+    return { rig, height, x, bench: benches?.[i], side: benches?.[i].position.x }
   })
+  const { high, far, look, roof } = views[room] || nave
+  const counter = !!views[room]
+  view.arrange = (tall) => {
+    crew.forEach(({ rig, x, bench, side }, i) => {
+      const [u, z] = tall ? ranks[list.length] ? ranks[list.length][i] : [Math.sign(x) * (nearer[room] || 0.82), 0] : [x, 0]
+      rig.position.x = u
+      rig.position.z = z
+      rig.rotation.y = -u * 0.155
+      bench?.position.set(tall ? u : side, 0, z + 0.93)
+    })
+    view.shot = {
+      eye: new T.Vector3(0, high[+tall], far),
+      look: new T.Vector3(0, look, 0),
+      roof,
+      head: 40,
+      // Feet are the first thing to go where there is little height.
+      cast: crew.map(({ rig, height }) => ({ at: rig.position, wide: benches ? 1.35 : 1.15, low: counter ? 0.55 : tall ? 0 : 0.6, high: height })),
+    }
+  }
 }
 export function interior(room, s) {
   accent.value.set(0)
   if (room === 'auction') place('Auction')
   else if (room === 'market') square()
   else if (room === 'home') workshop(s)
-  else guild(room)
-  if (residents[room]) welcome(room)
+  const benches = furniture[room] || halls[room] ? guild(room) : null
+  if (residents[room]) welcome(room, benches)
 }

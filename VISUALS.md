@@ -53,6 +53,8 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 
 **Camera and veil.** A scene sets `view.camera = { eye, look, fov }` and `view.veil` from 0 to 1.
 
+**Phones.** On phones only, `framing.js` takes over when the screen is narrower than 6:5 or lower than 500 pixels. A place sets `view.arrange(tall)`, which moves people closer together for an upright screen and sets `view.shot = { eye, look, cast, head, roof }`. The cast lists `{ at, wide, low, high }` for everyone who has to be visible, in meters. The eye stays where it is. The focal length and the shift of the lens follow from the space that header, bar, docks, cards and panels leave free, measured only when they change. `view.camera.lens = { free, longer }` lets a directed scene return to the middle or come closer.
+
 **Light and glow.** The renderer works in HDR with bloom starting at 1. Only emissive surfaces brighter than that glow. `stage.environment` is always set, so metal has something to reflect.
 
 ## Where things are
@@ -64,7 +66,8 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 | Monsters | `creatures.js`, `models/creatures_*.py` |
 | Dungeon areas | `arenas.js`, `areas/`, `models/area_*.py` |
 | Fights and portal | `playback.js`, `battle.js`, `moves.js`, `charms.js`, `effects.js`, `portal.js` |
-| Halls and renderer | `halls.js`, `world.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
+| Halls and renderer | `halls.js`, `world.js`, `framing.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
+| Phones | `device.js`, `pace.js`, `fold.js` |
 
 ## Renderer
 
@@ -76,3 +79,11 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 - Any light with `castShadow` gets its map size from the graphics setting. `shadow.radius` scales the softness.
 - See-through and cut-out materials take no occlusion. Set `userData.airy` on other meshes to leave them out.
 - `share('halls_surfaces')` in `load.js` names a file that every scene waits for. Files in `needs` load on arrival and are freed on leaving. Pass anything else made for one scene to `own()` in `scene.js`.
+
+## Phones
+
+- `renderer.js` has levels of its own for phones. Automatic follows `pace.js`, which only knows frame times and is tested with made-up phones. It mostly changes how much of the target is drawn, so use `target.viewport` instead of the size of the target in shaders.
+- `fold.js` joins the pieces of a hall after the scene is built. Set `userData.moves` on a piece that moves. Halos, flames and the dark patches under people are drawn together, and follow their originals.
+- At most four point lights remain, the strongest ones.
+- Pictures are reduced on loading and leave main memory once they are on the graphics card. Files of people are freed when they were not needed for a while, so ask `loaded()` for them each time instead of holding on to their pictures.
+- `tools/count.mjs` counts draw calls, triangles, passes and memory of a frame.

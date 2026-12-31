@@ -1,6 +1,7 @@
 // Shared by areas 3 to 5: painted surfaces with baked light, plants, sky and motes.
 // The models come from models/places.py, which describes what each vertex carries.
 import * as T from '../assets/engine.js'
+import { handheld } from '../device.js'
 import { loaded } from '../load.js'
 import { disk, group, put, stage } from '../models.js'
 import * as scene from '../scene.js'
@@ -9,7 +10,7 @@ export const clock = { value: 0 }
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 export const color = (hex, k = 1) => new T.Color(hex).multiplyScalar(k)
 export const NOISE = `
- float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+ float hash(vec2 p){${handheld ? 'p=mod(p,97.);' : ''}p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}`
@@ -412,7 +413,7 @@ export function motes({ count, box, wind, size = 0.03, tint, flutter = 0.3, soft
   points.frustumCulled = false
   points.onBeforeRender = (renderer) => {
     const target = renderer.getRenderTarget()
-    tall.value = target ? target.height : renderer.domElement.height
+    tall.value = target ? target.viewport.w : renderer.domElement.height
   }
   return points
 }

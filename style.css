@@ -61,7 +61,8 @@ button {
   text-shadow: 0 1px 2px #000;
   border-radius: 2px;
 }
-button:hover:not(:disabled),
+/* A tap leaves its hover behind, so that is only for a mouse. */
+:where([data-input='mouse']) button:hover:not(:disabled),
 button:focus-visible {
   color: #ffdf91;
   border-color: #edbe6d;
@@ -185,7 +186,7 @@ nav button.active {
   color: #ffdb84;
   box-shadow: inset 0 -2px #f3b65a;
 }
-nav button:hover:not(:disabled) {
+:where([data-input='mouse']) nav button:hover:not(:disabled) {
   background-color: #c5892120;
 }
 kbd {
@@ -233,9 +234,9 @@ main button {
   font-size: 0.84em;
   margin: 3px 0;
 }
-.person:hover:not(:disabled),
+:where([data-input='mouse']) .person:hover:not(:disabled),
 .person.lit,
-.benches button:hover:not(:disabled),
+:where([data-input='mouse']) .benches button:hover:not(:disabled),
 .benches button.lit {
   background: none;
   color: #ffde63;
@@ -602,14 +603,17 @@ progress {
 .meter i,
 .meter s {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  /* Scaling is cheaper than a new width, which lays out the page in every frame. */
+  transform: scaleX(0);
+  transform-origin: left;
   background: linear-gradient(#8fc065, #4f8a3a 48%, #3b6d2c 52%, #2c5422);
-  transition: width 0.16s ease-out;
+  transition: transform 0.16s ease-out;
 }
 /* What a blow just took, before it drains away. */
 .meter s {
   background: #e9d3a4;
-  transition: width 0.5s ease-in 0.32s;
+  transition: transform 0.5s ease-in 0.32s;
 }
 .meter.low i {
   background: linear-gradient(#e0834d, #b34a26 48%, #92361a 52%, #6d2612);
@@ -726,10 +730,11 @@ progress {
 }
 .threat i {
   display: block;
-  width: 0;
   height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
   background: #d79a3f;
-  transition: width 0.3s ease-out;
+  transition: transform 0.3s ease-out;
 }
 .target .threat i {
   background: #e2563a;
@@ -908,85 +913,88 @@ h3 {
     width: 250px;
   }
 }
+/* Small windows on a computer. Phones have phone.css instead. */
 @media (max-width: 680px) {
-  header {
-    flex-wrap: wrap;
-    top: 7px;
-  }
-  .brand {
-    width: 100%;
-  }
-  .brand small {
-    display: none;
-  }
-  nav {
-    flex-wrap: wrap;
-    bottom: 4px;
-  }
-  nav button,
-  nav button.active {
-    padding: 8px 5px;
-    justify-content: center;
-    font-size: 13px;
-    width: 33%;
-  }
-  .row {
-    flex-wrap: wrap;
-  }
-  .person,
-  .benches button {
-    font-size: 12px;
-    white-space: normal;
-    width: 29vw;
-  }
-  /* Two rows of stations leave room for their names only. */
-  .benches:has(:nth-child(4)) button {
-    width: 23vw;
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-  .benches:has(:nth-child(4)) small {
-    display: none;
-  }
-  .arena {
-    inset: 150px 2% auto;
-    flex-wrap: wrap;
-  }
-  .allies {
-    gap: 5px;
-  }
-  .ally {
-    width: 31vw;
-    padding: 5px;
-  }
-  .ally .portrait {
-    display: none;
-  }
-  .ally b {
-    font-size: 12px;
-  }
-  .ally .marks {
-    left: 0;
-    gap: 3px;
-  }
-  .ally .marks em {
-    padding: 1px 4px;
-    font-size: 10px;
-  }
-  .foe,
-  .foe.boss {
-    width: 100%;
-    margin-top: 26px;
-  }
-  .floats b {
-    font-size: 21px;
-  }
-  .floats .crit {
-    font-size: 30px;
-  }
-  .window,
-  aside {
-    padding: 14px;
+  :where(:root:not([data-phone])) {
+    header {
+      flex-wrap: wrap;
+      top: 7px;
+    }
+    .brand {
+      width: 100%;
+    }
+    .brand small {
+      display: none;
+    }
+    nav {
+      flex-wrap: wrap;
+      bottom: 4px;
+    }
+    nav button,
+    nav button.active {
+      padding: 8px 5px;
+      justify-content: center;
+      font-size: 13px;
+      width: 33%;
+    }
+    .row {
+      flex-wrap: wrap;
+    }
+    .person,
+    .benches button {
+      font-size: 12px;
+      white-space: normal;
+      width: 29vw;
+    }
+    /* Two rows of stations leave room for their names only. */
+    .benches:has(:nth-child(4)) button {
+      width: 23vw;
+      font-size: 11px;
+      letter-spacing: 0;
+    }
+    .benches:has(:nth-child(4)) small {
+      display: none;
+    }
+    .arena {
+      inset: 150px 2% auto;
+      flex-wrap: wrap;
+    }
+    .allies {
+      gap: 5px;
+    }
+    .ally {
+      width: 31vw;
+      padding: 5px;
+    }
+    .ally .portrait {
+      display: none;
+    }
+    .ally b {
+      font-size: 12px;
+    }
+    .ally .marks {
+      left: 0;
+      gap: 3px;
+    }
+    .ally .marks em {
+      padding: 1px 4px;
+      font-size: 10px;
+    }
+    .foe,
+    .foe.boss {
+      width: 100%;
+      margin-top: 26px;
+    }
+    .floats b {
+      font-size: 21px;
+    }
+    .floats .crit {
+      font-size: 30px;
+    }
+    .window,
+    aside {
+      padding: 14px;
+    }
   }
 }
 .coins {
@@ -1060,12 +1068,12 @@ button.tile,
   outline: 2px solid #ffe2a0;
   outline-offset: 1px;
 }
-button.tile:hover:not(:disabled),
+:where([data-input='mouse']) button.tile:hover:not(:disabled),
 button.tile:focus-visible {
   background: none;
   filter: none;
 }
-.tile:hover .art,
+:where([data-input='mouse']) .tile:hover .art,
 .tile:focus-visible .art {
   filter: brightness(1.28);
 }
@@ -1255,18 +1263,20 @@ button.tile:focus-visible {
   pointer-events: auto;
 }
 @media (max-width: 680px) {
-  .grid {
-    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
-  }
-  .formula {
-    flex-wrap: wrap;
-  }
-  .wallet {
-    padding: 6px;
-  }
-  .art {
-    width: 42px;
-    height: 42px;
+  :where(:root:not([data-phone])) {
+    .grid {
+      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    }
+    .formula {
+      flex-wrap: wrap;
+    }
+    .wallet {
+      padding: 6px;
+    }
+    .art {
+      width: 42px;
+      height: 42px;
+    }
   }
 }
 header .bag .art,
@@ -1372,7 +1382,7 @@ header .mute {
 .give.mana {
   --glow: #7db4ee;
 }
-button.give:hover:not(:disabled),
+:where([data-input='mouse']) button.give:hover:not(:disabled),
 button.give:focus-visible,
 button.give.lit {
   background: #ffffff1c;
@@ -1412,11 +1422,13 @@ button.give.lit {
   color: #f0dfbd;
 }
 @media (max-width: 680px) {
-  .recruit {
-    width: 19vw;
-  }
-  .grid.worn {
-    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  :where(:root:not([data-phone])) {
+    .recruit {
+      width: 19vw;
+    }
+    .grid.worn {
+      grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+    }
   }
 }
 /* The class hall, the spell book and the spells of a recruit. */
@@ -1562,19 +1574,21 @@ header .book {
   margin-right: 2px;
 }
 @media (max-width: 680px) {
-  .tabs.classes button {
-    font-size: 12px;
-  }
-  .lesson {
-    grid-template-columns: 48px 1fr;
-  }
-  .lesson > :last-child {
-    grid-column: 2;
-    justify-content: flex-start;
-  }
-  .tree {
-    grid-template-columns: 16px repeat(4, 58px);
-    gap: 14px 4px;
+  :where(:root:not([data-phone])) {
+    .tabs.classes button {
+      font-size: 12px;
+    }
+    .lesson {
+      grid-template-columns: 48px 1fr;
+    }
+    .lesson > :last-child {
+      grid-column: 2;
+      justify-content: flex-start;
+    }
+    .tree {
+      grid-template-columns: 16px repeat(4, 58px);
+      gap: 14px 4px;
+    }
   }
 }
 @media (max-width: 940px) {
@@ -1609,4 +1623,11 @@ header .book {
 }
 .ally .marks {
   flex-wrap: wrap;
+}
+/* Parts that only phones show. */
+.back,
+nav .art,
+nav b,
+.window > .wallet {
+  display: none;
 }
