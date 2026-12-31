@@ -205,7 +205,8 @@ export function perform(before, after) {
   for (const e of events.filter((e) => e.kind === 'poison'))
     cue(t + time - 0.12 + 0.05 * e.i, e)
   for (const e of events.filter((e) => e.kind === 'mend' && e.spell))
-    cue(t + time - 0.1 + 0.03 * e.i, e)
+    // Always after the poison of the same member.
+    cue(t + time - 0.11 + 0.05 * e.i, e)
   t += time
   for (const e of events.filter((e) => e.kind === 'focus')) cue(t, e)
   const wiped = after.party.every((m) => !(m.hp > 0))

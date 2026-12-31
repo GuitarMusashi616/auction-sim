@@ -8,8 +8,8 @@
 import { foes } from './dungeons.js'
 import { duty, stats, team } from './party.js'
 import { alive, manaCost, menace, pull, turnTo } from './combat.js'
-import { costOf, effectsOf, resourceOf, spells, strength, waitOf } from './spells.js'
-import { talentBonus } from './talents.js'
+import { amountOf, costOf, effectsOf, resourceOf, spells, waitOf } from './spells.js'
+import { pointsIn, talentBonus } from './talents.js'
 
 export const full = 100
 // Rage for an attack and for a blow taken, with more for a hard one.
@@ -45,8 +45,8 @@ export function breathe(m) {
 // What a camp gives back to those who have the talent for it.
 export function refill(m) {
   const { mana } = stats(m)
-  if (m.hp > 0)
-    m.mana = Math.min(mana, m.mana + Math.round((mana * talentBonus(m, 'flow')) / 100))
+  const n = Math.max(Math.round((mana * talentBonus(m, 'flow')) / 100), pointsIn(m, 'flow'))
+  if (m.hp > 0) m.mana = Math.min(mana, m.mana + n)
 }
 // Boons change the stats of a round, and at once when they are new.
 function lift(own, { do: what, n }) {
@@ -64,8 +64,11 @@ export const soak = (m, own) =>
   (1 - sum(m.boons, 'wall') / 100) *
   (1 - talentBonus(m, 'guard') / 100) *
   (m.hp < own.health * 0.35 ? 1 - talentBonus(m, 'grit') / 100 : 1)
-export const frailty = (f) => 1 + sum(f.banes, 'expose') / 100
-export const weakness = (f) => 1 - Math.min(40, sum(f.banes, 'weaken')) / 100
+// Of several spells that weaken or expose the enemy only the strongest counts.
+const most = (list, what) =>
+  (list || []).reduce((n, e) => (e.do === what ? Math.max(n, e.n) : n), 0)
+export const frailty = (f) => 1 + most(f.banes, 'expose') / 100
+export const weakness = (f) => 1 - most(f.banes, 'weaken') / 100
 // Adds the state after a turn to its strike, for the screen.
 export function settle(m, strike) {
   vent(m, strike.crit ? anger.strike * 1.5 : anger.strike)
@@ -101,7 +104,9 @@ function useful(s, m, kit, id, e) {
   const lasts = left > own.attack * 3
   if (left <= 0 && !['heal', 'hot'].includes(e.do)) return false
   if (e.do === 'hit') return !e.below || left / f.max < e.below
-  if (['dot', 'weaken', 'expose'].includes(e.do)) return lasts && !active(f.banes, id)
+  if (e.do === 'dot') return lasts && !active(f.banes, id)
+  if (e.do === 'weaken') return lasts && most(f.banes, 'weaken') < e.n
+  if (e.do === 'expose') return lasts && most(f.banes, 'expose') < e.n
   if (e.do === 'stun') return lasts && !f.steady && !f.dazed
   if (e.do === 'rally' || e.do === 'keen') return lasts && !active(m.boons, id)
   if (e.do === 'wall') return hunted && lasts && !active(m.boons, id)
@@ -161,7 +166,7 @@ export function apply(s, m, kit, id, strike) {
     own = kit.get(m),
     by = team(s).indexOf(m)
   const say = (kind, e) => f.events.push({ kind, by, ...e })
-  const points = (e) => Math.round(own.attack * strength(m, id, e))
+  const points = (e) => amountOf(m, id, e, own.attack)
   const bane = (e, n) => {
     if (strike.miss) return
     f.banes ??= []

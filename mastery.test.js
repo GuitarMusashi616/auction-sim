@@ -185,7 +185,7 @@ test('recruits get more slots with their level', () => {
 test('recruits take along learned spells of their class in a chosen order', () => {
   const s = rich()
   for (const id of ['jeer', 'gash', 'brace', 'stream']) learn(s, id)
-  const i = recruit(s, 0, 13),
+  const i = recruit(s, 0, 15),
     m = s.parties[0][i]
   for (const id of ['jeer', 'jeer', 'stream', 'warcry', 'gash', 'brace']) ready(s, i, id)
   assert.deepEqual(m.spells, ['jeer', 'gash', 'brace'])

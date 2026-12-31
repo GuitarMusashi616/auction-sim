@@ -119,7 +119,7 @@ export const treeOf = (type) =>
   }))
 
 // The recruit's level at which each slot for a spell opens.
-export const openings = [1, 7, 13, 19, 26]
+export const openings = [1, 8, 15, 25, 31]
 export const spellSlots = (m) => openings.filter((lv) => m.lv >= lv).length
 // Recruits carry their own copy of what their class has learned, because the fight
 // and its playback only see the recruits. Nothing is noted where nothing is learned.
@@ -131,7 +131,8 @@ function inform(s, m) {
   const { spells: known, talents: held } = s.mastery[m.type]
   note(m, 'talents', held)
   note(m, 'ranks', known)
-  note(m, 'spells', (m.spells || []).filter((id) => known[id]))
+  const kept = (m.spells || []).filter((id) => known[id])
+  note(m, 'spells', kept.slice(0, spellSlots(m)))
 }
 export function brief(s) {
   for (const m of s.parties.flat()) inform(s, m)
