@@ -16,6 +16,15 @@ export const spots = {
   foe: [2.05, 0.2],
   camp: [0, 0.12],
 }
+// Upright screens are narrow, so everyone stands closer and one behind the other.
+export const upright = {
+  party: [
+    [-0.4, 1.35],
+    [-1.55, 0.45],
+    [-0.95, -1.35],
+  ],
+  foe: [1.45, -0.1],
+}
 export const arena = (dungeon) => areas[dungeon].build()
 // The colors of loose stone and of the dust it leaves, by dungeon.
 export const grounds = [

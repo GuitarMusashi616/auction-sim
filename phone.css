@@ -439,28 +439,6 @@ nav b,
   .formula {
     flex-wrap: wrap;
   }
-  .person,
-  .benches button {
-    width: 29vw;
-    font-size: 12px;
-    white-space: normal;
-  }
-  .person small,
-  .benches small {
-    font-size: 12px;
-    white-space: nowrap;
-    letter-spacing: 0;
-  }
-  .person small {
-    margin-inline: -10vw;
-  }
-  /* Four people in a row have names on two levels. */
-  .world:has(> .person:nth-child(4)):not(.portal) .person:nth-child(even) {
-    margin-top: -58px;
-  }
-  .recruit {
-    width: 19vw;
-  }
   .floats b {
     font-size: 21px;
   }
@@ -1080,5 +1058,26 @@ nav b,
 @media (pointer: coarse) {
   .keys {
     display: none;
+  }
+}
+/* Nameplates in the scene, placed by world.js. The text stays at the lower edge, above
+   the head, and the rest is room for a finger. */
+@media (max-width: 1023px) and (max-aspect-ratio: 6/5), (max-height: 500px) {
+  .person,
+  .benches:not(:has(:nth-child(4))) button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    width: max-content;
+    min-width: 44px;
+    max-width: 46vw;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .person small,
+  .benches small {
+    font-size: 12px;
+    letter-spacing: 0;
   }
 }

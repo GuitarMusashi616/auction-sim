@@ -5,7 +5,9 @@ import { glow, once, piece, put, stage } from './models.js'
 // A scene may direct the camera by setting camera to { eye, look, fov } and cover
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,
 // bloom, saturation, contrast and vignette, each 1 by default. All three reset when
-// a scene is rebuilt. Key is the light that casts shadows and fill the even light
+// a scene is rebuilt. On phones, framing.js needs to know who should be visible: arrange
+// moves people to their places for an upright screen or any other and sets shot to
+// { eye, look, cast, head, roof }. Key is the light that casts shadows and fill the even light
 // that people and other models without baked light receive.
 export const view = {
   current: null,
@@ -13,6 +15,8 @@ export const view = {
   focus: null,
   turn: 0,
   camera: null,
+  arrange: null,
+  shot: null,
   veil: 0,
   look: {},
   key: null,
@@ -292,6 +296,9 @@ export function light(x, y, z, c, intensity, range, flame = false) {
 }
 export function interactive(rig, selector, height) {
   rig.userData.selector = selector
+  rig.userData.tall = height
   targets.push(rig)
-  labels.push({ rig, height, selector })
+  const label = { rig, height, selector }
+  labels.push(label)
+  return label
 }
