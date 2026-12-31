@@ -107,12 +107,14 @@ const $ = (q) => document.querySelector(q)
 const pages = [
   'Auction House',
   'Professions Hall',
+  'Class Hall',
   'Workshop',
   'Market Square',
   'Dungeons',
-  'Class Hall',
 ]
-const scenes = ['auction', 'trainers', 'home', 'market', 'portal']
+// Where each page is in the list above.
+const at = { auction: 0, trainers: 1, classes: 2, home: 3, market: 4, portal: 5 }
+const scenes = Object.keys(at)
 const faces = {
   auction: [
     [
@@ -184,7 +186,7 @@ const faces = {
     ]),
   ),
 }
-let page = s.fight || s.report ? 4 : 0,
+let page = s.fight || s.report ? at.portal : at.auction,
   wing = 0,
   panel = s.report ? 'report' : '',
   npc = 0,
@@ -207,7 +209,11 @@ let page = s.fight || s.report ? 4 : 0,
   where = '',
   timer
 const scene = () =>
-  page === 5 ? wings[wing][0] : page === 1 && wing ? 'masters' : scenes[page]
+  page === at.classes
+    ? wings[wing][0]
+    : page === at.trainers && wing
+      ? 'masters'
+      : scenes[page]
 // The rules finish a round before the screen shows it. This is the state on
 // screen: during a round being played back, on the way through the portal, and
 // while the party that made it home stands behind the report.
@@ -359,7 +365,7 @@ const crew = () =>
 function workshop() {
   const keys = Object.keys(s.skills)
   if (!keys.length)
-    return `<div class="dock">Your workshop awaits its first craft. ${btn('page', 'Visit Professions Hall', 1)}</div>`
+    return `<div class="dock">Your workshop awaits its first craft. ${btn('page', 'Visit Professions Hall', at.trainers)}</div>`
   return `<div class="benches">${join(keys, (k) => {
     const { rank, level } = s.skills[k]
     return btn(
@@ -370,15 +376,15 @@ function workshop() {
   })}</div>`
 }
 function world() {
-  const crafting = page === 1
+  const crafting = page === at.trainers
   const sub = crafting
     ? `<div class="dock">${btn('wing', 'Forge Hall', 0, false, !wing ? 'active' : '')}${btn('wing', 'Arcane Hall', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
-    : page === 5
+    : page === at.classes
       ? `<div class="dock">${join(wings, ([, name], i) => btn('wing', name, i, false, wing === i ? 'active' : ''))}</div>`
       : ''
   const content = faces[scene()]
     ? people() + sub
-    : page === 2
+    : page === at.home
       ? workshop()
       : seen().fight
         ? '<div class="arena"></div><div class="dock run"></div><div class="floats" aria-hidden="true"></div>'
@@ -391,17 +397,17 @@ const entry = () =>
   '<small class="risk">Keep loot and coins. Defeat costs gear and supplies.</small>'
 const { trainer, book, loadout, gains, about } = school({ btn, coins, join, title })
 function dialogue() {
-  if (page === 5) return trainer(s, pupil, subject, asking)
+  if (page === at.classes) return trainer(s, pupil, subject, asking)
   const [name, role, text] = faces[scene()][npc]
   let options
-  if (page === 0)
+  if (page === at.auction)
     options =
       action('panel', 'Browse the auction house', 'browse') +
       action('panel', 'List a lot for sale', 'sell')
-  if (page === 3)
+  if (page === at.market)
     options =
       action('panel', 'Show me your wares', 'shop') + (npc ? repairs() : '')
-  if (page === 1) {
+  if (page === at.trainers) {
     const skill = s.skills[j],
       rank = skill ? skill.rank + 1 : 0
     const locked = !skill && Object.keys(s.skills).length >= slots(s)
@@ -430,7 +436,7 @@ function dialogue() {
         '</small>' +
         options +
         action('panel', 'Teach me a recipe', 'lessons') +
-        action('page', 'Visit workshop', 2)
+        action('page', 'Visit workshop', at.home)
   }
   return (
     title(name) +
@@ -1058,9 +1064,9 @@ function heading() {
   draw(
     $('header'),
     '<div class="brand">' +
-      (page === 5
+      (page === at.classes
         ? emblem('academy')
-        : picture(['bank', 'castle', 'anvil', 'stall', 'portal'][page])) +
+        : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][page])) +
       '<div><small>Emberfall</small><h1>' +
       (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
@@ -1268,8 +1274,8 @@ document.addEventListener('click', (e) => {
   } else if (a === 'wing') wing = n
   else if (a === 'talk') {
     npc = n
-    if (page === 1) j = jobs.indexOf(faces[scene()][n][1])
-    if (page === 5) pupil = wings[wing][2][n]
+    if (page === at.trainers) j = jobs.indexOf(faces[scene()][n][1])
+    if (page === at.classes) pupil = wings[wing][2][n]
     panel = 'talk'
   } else if (a === 'panel') panel = v
   else if (a === 'book') {
@@ -1277,7 +1283,7 @@ document.addEventListener('click', (e) => {
     panel = 'book'
   } else if (a === 'trainer') {
     pupil = n
-    page = 5
+    page = at.classes
     wing = wings.findIndex(([, , list]) => list.includes(n))
     npc = wings[wing][2].indexOf(n)
     panel = 'talk'
