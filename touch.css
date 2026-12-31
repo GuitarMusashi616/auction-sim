@@ -19,6 +19,10 @@ html[data-input='touch'] main {
 html[data-input='touch'] button {
   touch-action: manipulation;
 }
+/* Fingers turn and zoom the scene from the nameplates too. See world.js. */
+html[data-input='touch'] :is(.person, .benches button) {
+  touch-action: none;
+}
 /* Browsers take a swipe sideways for a step back, so panels only move up and down. */
 html[data-input='touch'] :is(.window, aside, .sheet) {
   touch-action: pan-y pinch-zoom;

@@ -1,6 +1,6 @@
 # Playing on a phone
 
-The plan and the agreements for phones and tablets. Desktop with a mouse stays exactly as it is, in looks and in behavior. No rule, price, odd, stat or save changes.
+How the game works on phones and tablets, and why. Desktop with a mouse stays exactly as it is, in looks and in behavior. No rule, price, odd, stat or save changes.
 
 ## Decisions
 
@@ -26,17 +26,23 @@ The plan and the agreements for phones and tablets. Desktop with a mouse stays e
 
 **Speed.** Aim for a steady 60 frames on a recent phone and a steady 30 on one that is five years old. No single frame over 50 ms after a place has loaded. Look and sharpness come second, but the game must stay handsome: keep shadows under people, the grade and some bloom. Textures of a fight take less than 100 MB on a phone. Nothing here was measured on a real phone, so automatic graphics must find the right level by itself, quickly and in both directions of resolution.
 
-## Who owns what
+## Where things are
 
-| Part | Files | Notes |
-| --- | --- | --- |
-| Touch | `touch.js`, `touch.css`, in `main.js` everything about `tip`, `inspect`, `contextmenu`, `back` and the phone's back button | |
-| Layout | `phone.css`, `keyboard.js`, `index.html`, in `main.js` and `school.js` the markup of header, nav, docks, panels and fights | Keeps the selectors `header`, `nav`, `.dock`, `.arena`, `.window`, `aside`, `.tile`, `[data-a]` |
-| Scene | in `world.js` the pointer handlers and the camera, in `battle.js` `director` and `float`, the edges of `halls.js`, `portal.js` and `areas/` | Measures the space between header and dock itself, from their elements |
-| Drawing | `renderer.js`, `load.js`, `models.js`, `effects.js`, in `world.js` the start of `frame`, `sizeShadows` and lights | |
-| Main thread | in `main.js` `render`, `save`, `gauges`, `pulse`, `loop`, in `world.js` `sync`, `begin` and portraits, `audio.js`, updates in `battle.js` | |
+| Part | Files |
+| --- | --- |
+| Item sheet, holding, the phone's back button | `touch.js`, `touch.css` |
+| Layout and the keyboard | `phone.css`, `keyboard.js` |
+| Framing, nameplates and gestures | `framing.js`, `world.js`, `view.arrange` in `halls.js`, `portal.js` and `battle.js` |
+| Graphics levels, automatic quality, fewer draw calls, smaller pictures | `renderer.js`, `pace.js`, `fold.js`, `load.js` |
+| Redrawing only what changed | `patch.js` |
 
-Stay inside your part. When you need something elsewhere, make the smallest change possible and say so in your report.
+- `fold.js` joins furniture into one model. Whatever moves has to be in place before, or carry `userData.moves`. Turning the phone folds again.
+- A panel redrawn by `patch.js` keeps its elements, so focus, scroll position and typed values survive.
+- A new module needs a `modulepreload` line in `index.html`. `modules.test.js` checks it.
+
+## Known limits
+
+Measured on an emulated phone six times slower than this computer: about 4 to 7 ms of script a frame in halls and 11 ms in fights, and pauses of 0.1 to 0.3 s on entering a place. No real phone, Safari or on-screen keyboard has been tried.
 
 ## Testing
 

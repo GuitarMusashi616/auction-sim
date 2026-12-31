@@ -487,12 +487,12 @@ function spreadOf() {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 const grip = (id, { x, y }, on) => ({ id, x, y, yaw, pitch, on, far: 0 })
-canvas.addEventListener('pointerdown', (e) => {
+function press(e) {
   if (e.button !== 0 || touching.size > 1) return
   resting = false
   if (!touching.size) move(e)
   touching.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  canvas.setPointerCapture(e.pointerId)
+  if (e.currentTarget === canvas) canvas.setPointerCapture(e.pointerId)
   if (touching.size > 1) {
     pinch = { gap: Math.max(1, spreadOf()), zoom }
     drag = view.hover = null
@@ -500,7 +500,8 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   // Figures move during a fight, so the one under the press counts.
   drag = { ...grip(e.pointerId, touching.get(e.pointerId), view.hover?.userData.selector), at: e.timeStamp }
-})
+}
+canvas.addEventListener('pointerdown', press)
 canvas.addEventListener('pointermove', (e) => {
   // Without a finger on the canvas, only a mouse points at anything.
   if (e.pointerType !== 'touch' || touching.has(e.pointerId)) move(e)
@@ -522,6 +523,14 @@ const reset = () => {
   zoom = 1
 }
 canvas.addEventListener('pointercancel', lift)
+// Nameplates cover much of a small screen, so fingers may turn and zoom from there as
+// well. A tap remains a click on the button.
+const plates = document.querySelector('main')
+plates.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' && e.target.closest('.person, .benches button')) press(e)
+})
+plates.addEventListener('pointermove', (e) => touching.has(e.pointerId) && move(e))
+for (const name of ['pointerup', 'pointercancel']) plates.addEventListener(name, lift)
 canvas.addEventListener('pointerup', (e) => {
   if (e.button !== 0) return
   const held = lift(e)

@@ -410,7 +410,7 @@ export function touch({ state, explain, coins, notify, steps, back }) {
     if (known || !byFinger()) return
     if (!document.querySelector(direct.map((a) => `.tile[data-a="${a}"]`).join())) return
     learned()
-    notify('Hold an item to see its details', 6000)
+    notify('Hold an item for details', 6000)
   }
   return { refresh, close }
 }

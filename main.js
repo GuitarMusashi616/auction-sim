@@ -1195,6 +1195,10 @@ function render(keep = false) {
         (!classList.contains('tile') || classList.contains('spell')) &&
         // Recruits have a button in the hall and others in the panel.
         `${document.activeElement.closest('.window') ? '.window ' : ''}[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
+  // Lots above the field in use may be gone afterwards. It stays where the eye is, and
+  // out from under the keyboard.
+  const field = keep && document.activeElement?.closest('.window input[type=number]'),
+    height = field && field.getBoundingClientRect().top
   const top = $('.window')?.scrollTop || 0,
     slid = $('.wide .tabs')?.scrollLeft
   const drafts = keep
@@ -1258,6 +1262,7 @@ function render(keep = false) {
           : typed
       if (input.value !== value) input.value = value
     }
+    if (field?.isConnected) $('.window').scrollTop += field.getBoundingClientRect().top - height
   }
   tally()
   scale()
