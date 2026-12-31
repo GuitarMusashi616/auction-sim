@@ -6,7 +6,8 @@ import { glow, once, piece, put, stage } from './models.js'
 // the screen by raising veil from 0 to 1. Look develops the picture: exposure,
 // bloom, saturation, contrast and vignette, each 1 by default. All three reset when
 // a scene is rebuilt. Key is the light that casts shadows and fill the even light
-// that people and other models without baked light receive.
+// that people and other models without baked light receive. Covered is true while a
+// panel hides the whole scene, which then hardly moves.
 export const view = {
   current: null,
   hover: null,
@@ -17,7 +18,11 @@ export const view = {
   look: {},
   key: null,
   fill: null,
+  covered: false,
 }
+// The size of the window. Asking the browser for it can lay out the page again, so
+// world.js notes it down.
+export const pane = { w: globalThis.innerWidth, h: globalThis.innerHeight }
 export const pointer = new T.Vector2()
 export const updates = [],
   targets = [],

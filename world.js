@@ -28,12 +28,14 @@ import {
   clamp,
   labels,
   light,
+  pane,
   pointer,
   targets,
   updates,
   view,
 } from './scene.js'
 import { file } from './creatures.js'
+import { handheld } from './device.js'
 import { everyone, figure, files } from './figures.js'
 import { interior, needs, staff } from './halls.js'
 import { fight } from './battle.js'
@@ -75,6 +77,14 @@ function sizeShadows() {
     o.shadow.mapSize.set(size, size)
     o.shadow.map?.dispose()
     o.shadow.map = null
+  })
+}
+// The renderer sorts by the middle of each mesh. For meshes with bones it would pose
+// every corner to find that, although people are never left out of a picture. The order
+// of solid things changes nothing on screen.
+function outline(root) {
+  root.traverse((o) => {
+    if (o.isSkinnedMesh && !o.frustumCulled && !o.material.transparent) o.boundingSphere ??= new T.Sphere(new T.Vector3(0, 1, 0), 1)
   })
 }
 function build() {
@@ -140,20 +150,25 @@ function build() {
   if (!outside) interior(room, s)
   else if (s.fight) fight(s)
   else portalHall(s)
+  outline(stage)
   sizeShadows()
 }
 // Render character cards from the same meshes as the fighting party.
 const portraits = new Map()
 const kit = (m) => [...files(outfitFor(m)), 'gear']
 const posing = new Set()
+// What each canvas on the page shows.
+const painted = new WeakMap()
 // Cards whose models are here, waiting to be painted. Each takes a few frames, so that none of them stutters.
 const easel = new Map()
 function paintCards() {
   for (const el of document.querySelectorAll('[data-hero]')) {
     const id = el.dataset.hero,
       copy = portraits.get(id)
-    if (copy) el.getContext('2d').drawImage(copy, 0, 0)
-    else if (!posing.has(id)) {
+    if (copy) {
+      if (painted.get(el) !== copy) el.getContext('2d').drawImage(copy, 0, 0)
+      painted.set(el, copy)
+    } else if (!posing.has(id)) {
       posing.add(id)
       Promise.all(kit(JSON.parse(id)).map(load)).then(
         () => easel.set(id, null),
@@ -161,6 +176,20 @@ function paintCards() {
       )
     }
   }
+}
+// Shaders whose inputs are known. Asking for them makes the page wait for the graphics
+// card, so new ones are asked a few at a time. Returns true once all are known.
+const met = new WeakSet()
+function meet() {
+  const from = performance.now()
+  for (const program of renderer.info.programs) {
+    if (met.has(program)) continue
+    if (performance.now() - from > 5) return false
+    program.getUniforms()
+    program.getAttributes()
+    met.add(program)
+  }
+  return true
 }
 function pose(id) {
   const card = new T.Scene(),
@@ -180,16 +209,34 @@ function pose(id) {
   const k = 0.55 + 0.45 * (height / 1.85)
   cam.position.set(face.x, face.y + 0.06 * k, face.z + 1.62 * k)
   cam.lookAt(face.x, face.y - 0.03 * k, face.z)
-  renderer.compile(card, cam)
-  return { card, cam }
+  outline(card)
+  const textures = new Set()
+  card.traverse(({ material }) => {
+    for (const t of Object.values(material ?? {})) if (t?.isTexture && t.image) textures.add(t)
+  })
+  return { card, cam, textures: [...textures] }
 }
 // Paints one waiting card at most. It uses a corner of the screen, which the scene
-// covers right after.
+// covers right after. Returns true after a step that leaves the screen alone but takes
+// long enough on a phone to do without drawing the scene as well.
 function paintNext() {
   const [id, posed] = easel.entries().next().value || []
   if (!id) return
-  if (!posed) return easel.set(id, pose(id))
+  if (!posed) return !!easel.set(id, pose(id))
+  if (!posed.ready) {
+    renderer.compile(posed.card, posed.cam)
+    posed.ready = true
+    return true
+  }
   if (!compiled()) return
+  if (handheld) {
+    const from = performance.now()
+    if (!meet()) return true
+    while (posed.textures.length) {
+      renderer.initTexture(posed.textures.pop())
+      if (performance.now() - from > 5) return true
+    }
+  }
   easel.delete(id)
   posing.delete(id)
   const { card, cam } = posed
@@ -289,22 +336,32 @@ function sync() {
     build()
     wait(all)
     fresh = true
-    const own = ++builds
-    // Compiling comes before disposing, because both scenes may use the same shader.
-    prime(stage, camera).then(() => {
+    const own = ++builds,
+      past = belongings.splice(0, old)
+    // Building and compiling each take long on a phone, so the page gets to breathe in
+    // between. Compiling comes before disposing, because both scenes may use the same
+    // shader.
+    const compile = () => {
+      const done = own === builds && prime(stage, camera)
+      for (const thing of past) thing.dispose()
+      if (!done) return
+      for (const name of keep(all)) {
+        forget(adopted.get(name) || [])
+        adopted.delete(name)
+      }
+      return done
+    }
+    new Promise((next) => setTimeout(() => next(compile()))).then(async () => {
+      while (own === builds && !meet()) await new Promise((done) => setTimeout(done))
       if (own !== builds) return
       fresh = false
       rest()
       if (own === 1) begin()
       arrive()
+      foresee(view.current)
       // Whoever is for hire comes next.
-      if (room === 'portal' && !s.fight) for (const name of s.offers[s.dungeon].flatMap(kit)) load(name).catch(() => {})
+      if (room === 'portal' && !s.fight) greet(s.offers[s.dungeon].flatMap(kit))
     })
-    for (const thing of belongings.splice(0, old)) thing.dispose()
-    for (const name of keep(all)) {
-      forget(adopted.get(name) || [])
-      adopted.delete(name)
-    }
     signature = key
   }
   if (lastTurn !== s.fight?.turn) {
@@ -316,11 +373,32 @@ function sync() {
   paintCards()
   if (!fresh) arrive()
 }
+// Loads files one by one, because unpacking several at once would hold up the scene.
+async function greet(names) {
+  for (const name of names) await load(name).catch(() => {})
+}
 // Runs once, when the first place is on screen.
 function begin() {
   renderer.setAnimationLoop(frame)
-  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
-  idle(() => warm([...Object.values(needs).flat(), ...everyone, 'gear']))
+  if (!handheld) idle(() => warm([...Object.values(needs).flat(), ...everyone, 'gear']))
+}
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500))
+// Phones pay for what they load, so they fetch no more than the place that most players
+// go to next, after a while in the present one.
+const onward = { auction: 'trainers', trainers: 'home', masters: 'home', home: 'market', market: 'portal' }
+let leaving
+function foresee({ room, s }) {
+  clearTimeout(leaving)
+  const { saveData, effectiveType = '4g' } = navigator.connection || {}
+  if (!handheld || saveData || effectiveType !== '4g') return
+  const next = onward[room]
+  const names = next
+    ? [...needs[next], ...staff(next)]
+    : // Whoever has hired somebody means to go.
+      room === 'portal' && !s.fight && team(s).length
+      ? [...areas[s.dungeon].needs, file(s.dungeon)]
+      : []
+  leaving = setTimeout(() => idle(() => warm(names)), 6000)
 }
 export function display(room, s, panel, npc) {
   view.current = { room, s, panel, npc }
@@ -376,14 +454,24 @@ canvas.addEventListener('dblclick', () => {
   zoom = 1
 })
 function fit() {
-  camera.aspect = innerWidth / innerHeight
+  pane.w = innerWidth
+  pane.h = innerHeight
+  shown = 0
+  camera.aspect = pane.w / pane.h
   camera.updateProjectionMatrix()
   resize()
 }
 let target = new T.Vector3(0, 1.37, 0)
-let previous = 0
+let previous = 0,
+  shown = 0
 function frame(ms) {
-  pace(ms, ms - previous)
+  // Behind a panel that hides everything, one picture a second is enough.
+  if (view.covered && !fresh && !easel.size && ms - shown < 1000) {
+    previous = ms
+    return
+  }
+  if (!view.covered) pace(ms, ms - previous)
+  shown = ms
   const alpha = 1 - Math.exp(-Math.min(120, ms - previous) * 0.006)
   previous = ms
   const t = ms * 0.001
@@ -452,12 +540,12 @@ function frame(ms) {
     if (!el) continue
     const p = rig.localToWorld(new T.Vector3(0, height, 0)).project(camera)
     el.style.left =
-      Math.round((clamp((p.x + 1) * 50, 7, 93) * innerWidth) / 100) + 'px'
+      Math.round((clamp((p.x + 1) * 50, 7, 93) * pane.w) / 100) + 'px'
     el.style.top =
-      Math.round((clamp((1 - p.y) * 50, 13, 82) * innerHeight) / 100) + 'px'
+      Math.round((clamp((1 - p.y) * 50, 13, 82) * pane.h) / 100) + 'px'
     el.classList.toggle('lit', rig === view.hover)
   }
-  paintNext()
+  if (paintNext() && handheld) return
   draw(stage, camera, view.look)
 }
 async function start() {

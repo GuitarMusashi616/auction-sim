@@ -6,7 +6,7 @@ import { classes, goods } from './items.js'
 import { team } from './party.js'
 import { glow, group, part } from './models.js'
 import { areas, arena, flames, grounds, howl, spots } from './arenas.js'
-import { fire, light, targets, updates, view } from './scene.js'
+import { fire, light, pane, targets, updates, view } from './scene.js'
 import { clips } from './actor.js'
 import { creature } from './creatures.js'
 import { figure } from './figures.js'
@@ -45,9 +45,7 @@ function stand(made, { home, face, size }) {
 function socket(u, up) {
   // Without a skeleton, the weapon hangs from the first arm.
   const s = u.grasp || u.arms?.[0].children.find((o) => o.isGroup && o.position.z > 0.4)
-  if (!s) return
-  s.updateWorldMatrix(true, false)
-  return s.localToWorld(V(0, up, 0))
+  return s && V(0, up, 0).applyMatrix4(s.matrixWorld)
 }
 // Models without clips bend at the joints they have.
 function bend(u, o, clipped) {
@@ -218,7 +216,7 @@ const lens = new T.PerspectiveCamera()
 function float(list, unit) {
   const box = document.querySelector('.floats')
   if (!box) return
-  const { innerWidth: w, innerHeight: h } = window
+  const { w, h } = pane
   lens.aspect = w / h
   lens.fov = view.camera.fov
   lens.position.copy(view.camera.eye)
@@ -283,7 +281,7 @@ function director(height = 0) {
       .add(V(clamp(x * 0.42, -1, 0.9) * at.push, 0.4 * tall - 0.34 * at.push, 1.6 * tall - 1.45 * at.push))
     from.sub(aim).applyAxisAngle(V(0, 1, 0), yaw)
     from.y += pitch * 6
-    from.multiplyScalar(zoom * Math.max(1, 1.55 / (innerWidth / innerHeight))).add(aim)
+    from.multiplyScalar(zoom * Math.max(1, 1.55 / (pane.w / pane.h))).add(aim)
     from.y = Math.max(0.5, from.y + 0.014 * Math.sin(t * 0.88))
     from.x += shake * 0.045 * Math.sin(t * 83)
     from.y += shake * 0.05 * Math.sin(t * 71)
@@ -401,6 +399,8 @@ export function fight(s) {
       if (u.mixer) u.mixer.timeScale = stop && !calm() ? 0.06 : 1
       bend(u, o, u.moving)
       // Where the weapon really was drawn, for the effects of the next frame.
+      if (u.grasp) u.grasp.updateWorldMatrix(true, false)
+      else u.rig.updateWorldMatrix(true, true)
       u.grip = [socket(u, 0), socket(u, 0.95)]
     }
     for (const show of answers) show(t)
