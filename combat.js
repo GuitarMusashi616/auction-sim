@@ -4,6 +4,28 @@ import { dungeons, duties, foeFor, foes, grit, waves } from './dungeons.js'
 import { duty, missing, post, stats, team } from './party.js'
 import { cooldown, sip } from './supplies.js'
 import { spoils } from './loot.js'
+import {
+  apply,
+  breathe,
+  calm,
+  choose,
+  drain,
+  fester,
+  frailty,
+  pay,
+  prime,
+  recover,
+  refill,
+  settle,
+  soak,
+  suffer,
+  uplift,
+  wane,
+  weakness,
+} from './casting.js'
+import { lesson, practice, taught } from './mastery.js'
+import { effectsOf, strength } from './spells.js'
+import { talentBonus } from './talents.js'
 
 // Class skills. Guard and toxin always work and the others cost mana. Taunt is
 // the number of rounds between two taunts, and basic scales the attacks of a
@@ -20,7 +42,7 @@ const skills = {
 const help = 0.2
 const skill = (m) => skills[classes[m.type].skill]
 export const manaCost = (m) => 3 + Math.round(m.lv * 0.35)
-const alive = (s) => team(s).filter((m) => m.hp > 0)
+export const alive = (s) => team(s).filter((m) => m.hp > 0)
 // The share of poison that lasts into the next round, so stacks level off.
 const linger = 0.4
 // Enemies grow stronger every round after this one, so no fight can drag on.
@@ -38,6 +60,7 @@ export function enter(s) {
   for (const m of party) {
     const { health, mana } = stats(m)
     Object.assign(m, { hp: health, mana, shield: 0, poison: 0, wait: 0 })
+    prime(m)
   }
   s.fight = { turn: 0, gold: 0, loot: [], cheer: 0 }
   spawn(s, 0)
@@ -67,6 +90,7 @@ function spawn(s, wave) {
     events: [],
   })
   for (const m of team(s)) Object.assign(m, { threat: 0, taunt: 0 })
+  calm(s.fight)
   s.fight.focus = front(s)
 }
 // Leaves the camp for the next wave.
@@ -75,8 +99,12 @@ export function march(s) {
 }
 function rest(s) {
   Object.assign(s.fight, { camp: true, cheer: 0, fed: false, events: [] })
-  for (const m of team(s))
+  calm(s.fight)
+  for (const m of team(s)) {
     Object.assign(m, { shield: 0, poison: 0, wait: 0, threat: 0 })
+    prime(m)
+    refill(m)
+  }
 }
 // Every kill pays. Equipment and supplies only come home after a victory or a
 // retreat.
@@ -96,6 +124,7 @@ function conclude(s, won, fled = false) {
     fallen,
   }
   if (fled) s.report.fled = true
+  if (s.fight.taught) s.report.classes = taught(s)
   s.gold += gold
   for (const { id, qty } of loot) add(s, id, qty)
   if (won || fled) {
@@ -130,7 +159,8 @@ export function retreat(s, now) {
 //   health, mana  i drinks a potion worth n
 //   taunt         i forces the enemy to turn around
 //   strike        by attacks for n, with miss, crit, cast, the mana it cost and the
-//                 threat by has afterward
+//                 threat by has afterward. A spell adds its id, force and pool what
+//                 is left to pay with, and parts the damage of several hits
 //   heal, shield  by casts n on i
 //   venom         poison takes n from the enemy and left remains
 //   hit, crit     the enemy takes n from i, of which a shield absorbs some, and
@@ -139,9 +169,18 @@ export function retreat(s, now) {
 //   dodge         i avoids a blow
 //   poison        poison takes n from i and left remains
 //   focus         the enemy will attack i next
+// Spells and talents add these, with the id of the spell where there is one:
+//   boon, bane    by gives i, or the enemy, something that lasts for some rounds
+//   dot           a wound takes n from the enemy
+//   mend          i regains n, over time or from the damage it dealt
+//   well          i regains n mana
+//   stunned       the enemy loses its turn
 const threat = (m) => m.threat || 0
-const menace = (m, n) =>
-  (m.threat = Math.round(threat(m) + n * duties[duty(m)].threat))
+export const menace = (m, n) =>
+  (m.threat = Math.round(
+    threat(m) +
+      n * duties[duty(m)].threat * (1 + talentBonus(m, 'threat') / 100),
+  ))
 // A tank leads the party into a wave, or else the toughest member.
 function front(s) {
   const party = team(s)
@@ -160,6 +199,7 @@ function look(s) {
     party = team(s)
   const top = alive(s).reduce((a, b) => (threat(b) > threat(a) ? b : a))
   const held = party[f.focus]
+  if (f.grip && held?.hp > 0) return
   if (held?.hp > 0 && threat(top) <= threat(held) * margin) return
   f.focus = party.indexOf(top)
   f.events.push({ i: f.focus, kind: 'focus' })
@@ -170,8 +210,14 @@ function taunt(s, m) {
   if (!skill(m).taunt || m.taunt || duty(team(s)[f.focus]) === 'tank') return
   m.taunt = skill(m).taunt
   m.threat = Math.max(...alive(s).map(threat))
+  turnTo(s, m)
+}
+// Turns the enemy at once. By marks a taunt that is a spell.
+export function turnTo(s, m, by) {
+  const f = s.fight
   f.focus = team(s).indexOf(m)
-  f.events.push({ i: f.focus, kind: 'taunt', threat: m.threat })
+  const e = { i: f.focus, kind: 'taunt', threat: threat(m) }
+  f.events.push(by == null ? e : { ...e, by })
 }
 // Without a hand to help, one member drinks at a time, the neediest first.
 function quench(s, kit) {
@@ -191,14 +237,57 @@ function quench(s, kit) {
       return
     }
 }
+// The attack in every turn. X is a multiple of the member's attack.
+function hit(s, m, own, strike, { x, crit = 0, pure = false, times = 1 }) {
+  const f = s.fight
+  const { spread = 0, venom = 1 } = weapons[goods[m.gear.weapon]?.type] || {}
+  const { armor = 0, dodge = 0 } = foes[f.foe]
+  if (rand(s) * 100 < dodge) {
+    strike.miss = true
+    return
+  }
+  const parts = Array.from({ length: times }, () => {
+    const lucky = rand(s) * 100 < own.crit + crit
+    const swing = 1 + spread * (rand(s) * 2 - 1)
+    const force = own.attack * swing * (lucky ? 2 * (1 + talentBonus(m, 'crush') / 100) : 1) * x
+    strike.crit ||= lucky
+    // Spells, fire and poison ignore armor.
+    return Math.round(force / (1 + (pure ? 0 : armor)) * frailty(f))
+  })
+  parts[0] += own.fire
+  strike.n = parts.reduce((a, b) => a + b)
+  if (times > 1) strike.parts = parts
+  f.damage += strike.n
+  f.crit ||= strike.crit
+  const poison = (skill(m).poison || 0) * (1 + talentBonus(m, 'skill') / 100)
+  const toxin = (own.poison + own.attack * poison) * venom
+  f.venom += toxin
+  strike.threat = menace(m, strike.n + toxin / (1 - linger))
+  drain(s, m, own, strike)
+}
+// A learned spell. Those that hit nobody still come with a plain attack.
+function conjure(s, m, kit, id) {
+  const own = kit.get(m),
+    { basic = 1 } = skill(m)
+  const cost = pay(m, id)
+  taunt(s, m)
+  const strike = { by: team(s).indexOf(m), kind: 'strike', n: 0, cast: true, cost, threat: threat(m), spell: id }
+  s.fight.events.push(strike)
+  const e = effectsOf(id, m.ranks[id]).find((e) => e.do === 'hit')
+  hit(s, m, own, strike, e ? { ...e, x: strength(m, id, e) } : { x: basic })
+  apply(s, m, kit, id, strike)
+  settle(m, strike)
+}
 // One member's turn. Spells need mana. Heals and shields wait until they help.
 function act(s, m, kit) {
   const f = s.fight,
     own = kit.get(m),
     trick = skill(m)
-  const { basic = 1, crit = 0, power = basic, amount, poison = 0 } = trick
-  const { spread = 0, venom = 1 } = weapons[goods[m.gear.weapon]?.type] || {}
-  const { armor = 0, dodge = 0 } = foes[f.foe]
+  breathe(m)
+  const spell = choose(s, m, kit)
+  if (spell) return conjure(s, m, kit, spell)
+  const { basic = 1, crit = 0, power = basic, amount } = trick
+  const more = 1 + talentBonus(m, 'skill') / 100
   const share = (ally) => ally.hp / kit.get(ally).health
   const weakest = alive(s).sort((a, b) => share(a) - share(b))[0]
   // A shield goes to whoever is about to be attacked, then to the weakest.
@@ -217,7 +306,7 @@ function act(s, m, kit) {
   const strike = { by, kind: 'strike', n: 0, cast, cost, threat: threat(m) }
   f.events.push(strike)
   if (cast && amount) {
-    let n = Math.round(own.attack * amount)
+    let n = Math.round(own.attack * amount * more)
     const heals = trick === skills.heal,
       ally = heals ? weakest : ward
     if (heals) {
@@ -232,22 +321,12 @@ function act(s, m, kit) {
       by,
     })
   }
-  if (rand(s) * 100 < dodge) {
-    strike.miss = true
-    return
-  }
-  const spell = cast && trick === skills.burst
-  const lucky = rand(s) * 100 < own.crit + (cast ? crit : 0)
-  const swing = 1 + spread * (rand(s) * 2 - 1)
-  const force = own.attack * swing * (lucky ? 2 : 1) * (cast ? power : basic)
-  // Spells, fire and poison ignore armor.
-  strike.n = Math.round(force / (1 + (spell ? 0 : armor))) + own.fire
-  strike.crit = lucky
-  f.damage += strike.n
-  f.crit ||= lucky
-  const toxin = (own.poison + own.attack * poison) * venom
-  f.venom += toxin
-  strike.threat = menace(m, strike.n + toxin / (1 - linger))
+  hit(s, m, own, strike, {
+    x: cast ? (amount ? power : power * more) : basic,
+    crit: cast ? crit : 0,
+    pure: cast && trick === skills.burst,
+  })
+  settle(m, strike)
 }
 function wound(s, m, raw, own, manner) {
   const f = s.fight,
@@ -260,14 +339,19 @@ function wound(s, m, raw, own, manner) {
   const hit =
     (raw * (0.8 + rand(s) * 0.4) * (lucky ? 2 : 1) * scale) /
     (scale + own.armor)
-  const n = Math.max(1, Math.round(hit * (1 - (skill(m).armor || 0))))
+  const n = Math.max(
+    1,
+    Math.round(hit * (1 - (skill(m).armor || 0)) * soak(m, own)),
+  )
   const absorbed = Math.min(m.shield, n)
   m.shield -= absorbed
   m.hp = Math.max(0, m.hp - n + absorbed)
   const left = Math.round(n * venom)
   m.poison += left
   const kind = lucky ? 'crit' : 'hit'
-  f.events.push({ i, kind, n, absorbed, venom: left, ...manner })
+  const blow = { i, kind, n, absorbed, venom: left, ...manner }
+  suffer(m, own, blow)
+  f.events.push(blow)
 }
 // One round. The party acts first, then the enemy strikes back.
 export function step(s) {
@@ -284,11 +368,15 @@ export function step(s) {
     events: [],
   })
   const kit = new Map(team(s).map((m) => [m, stats(m)]))
-  for (const own of kit.values()) own.attack *= 1 + f.cheer / 100
+  for (const [m, own] of kit) {
+    own.attack *= 1 + f.cheer / 100
+    uplift(m, own)
+  }
   // Older saves have no threat in a fight that already began.
   f.focus ??= front(s)
   quench(s, kit)
   for (const m of alive(s)) act(s, m, kit)
+  fester(s)
   f.damage += f.poison
   const left = Math.round(f.poison * linger + f.venom)
   if (f.poison || left) f.events.push({ kind: 'venom', n: f.poison, left })
@@ -300,13 +388,16 @@ export function step(s) {
     f.gold += Math.round(
       dungeons[s.dungeon].coins * [0.4, 0.2, 0.2, 0.2][f.wave],
     )
+    practice(s, team(s).map((m) => m.type), lesson(s.dungeon, boss))
     return
   }
   const chill = alive(s).reduce((n, m) => n + kit.get(m).frost, 0)
   const cold = (2 * grit(s.dungeon)) / (2 * grit(s.dungeon) + chill)
-  const raw = f.attack * cold * 1.1 ** Math.max(0, f.round - patience)
+  const raw =
+    f.attack * cold * weakness(f) * 1.1 ** Math.max(0, f.round - patience)
   const { strikes = 1, sweep } = foes[f.foe]
-  for (let n = 0; n < strikes; n++) {
+  if (f.dazed) f.events.push({ kind: 'stunned' })
+  for (let n = 0; n < (f.dazed ? 0 : strikes); n++) {
     const targets = alive(s)
     if (!targets.length) break
     if (!(team(s)[f.focus].hp > 0)) look(s)
@@ -322,6 +413,9 @@ export function step(s) {
       m.poison = Math.round(n * linger)
       f.events.push({ i: team(s).indexOf(m), kind: 'poison', n, left: m.poison })
     }
+  delete f.dazed
+  recover(s, kit)
+  wane(s)
   f.auto = Math.max(0, (f.auto || 0) - 1)
   for (const m of team(s)) {
     m.wait = Math.max(0, cooldown(m) - 1)

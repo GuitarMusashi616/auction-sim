@@ -1419,3 +1419,194 @@ button.give.lit {
     grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
   }
 }
+/* The class hall, the spell book and the spells of a recruit. */
+.k0 {
+  --rarity: #b8623f;
+}
+.k1 {
+  --rarity: #4f9d92;
+}
+.k2 {
+  --rarity: #7f9f4a;
+}
+.k3 {
+  --rarity: #c9a052;
+}
+.k4 {
+  --rarity: #5f86c9;
+}
+.k5 {
+  --rarity: #94709f;
+}
+.mastery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.mastery b {
+  color: var(--gold);
+  font: 16px Georgia;
+  white-space: nowrap;
+}
+.mastery small {
+  margin: 0;
+  white-space: nowrap;
+}
+.mastery progress {
+  flex: 1;
+  width: auto;
+  min-width: 60px;
+}
+.pips {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+.pips i {
+  width: 7px;
+  height: 7px;
+  border: 1px solid #a08350;
+  rotate: 45deg;
+}
+.pips .on {
+  background: #f0c56c;
+  border-color: #ffe5a5;
+}
+.lesson {
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+}
+.lesson b {
+  color: #f0dfbd;
+  font: 16px Georgia;
+}
+.lesson.closed .art,
+.tree .closed .art {
+  filter: grayscale(0.85) brightness(0.55);
+}
+.tree {
+  display: grid;
+  grid-template-columns: 22px repeat(4, minmax(58px, 72px));
+  justify-content: center;
+  gap: 11px 8px;
+  margin: 12px 0;
+}
+.tree > * {
+  place-self: center;
+  z-index: 1;
+}
+.tree .open:is(small) {
+  margin: 0;
+  color: #968a74;
+}
+.tree small.green {
+  color: #87d958;
+}
+.tree .link {
+  z-index: 0;
+  place-self: stretch center;
+  width: 5px;
+  margin: 28px 0;
+  background: #4a3d2b;
+  box-shadow: 0 0 0 1px #000;
+}
+.tree .link.on {
+  background: #d8a94e;
+}
+.tree .open .art {
+  box-shadow:
+    0 0 0 1px #0a0806,
+    0 0 9px 1px #87d95899;
+}
+.tree .full .art {
+  outline: 2px solid #e5b95c;
+  outline-offset: 0;
+}
+.count {
+  grid-area: 1 / 2;
+  place-self: end;
+  position: relative;
+  margin: 0 -3px -5px 0;
+  padding: 0 5px;
+  border: 1px solid #6c583d;
+  border-radius: 3px;
+  background: #0f0e0e;
+  color: #f0dfbd;
+  font: 600 11px/15px system-ui;
+}
+.spells .pips {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.grid.loadout {
+  grid-template-columns: repeat(5, 1fr);
+}
+.loadout .closed {
+  opacity: 0.5;
+}
+.classes {
+  flex-wrap: nowrap;
+}
+.classes button {
+  flex: 1;
+  padding: 6px 2px;
+}
+.gains p {
+  margin: 8px 0;
+}
+.tip div + small {
+  margin-top: 6px;
+}
+header .book {
+  margin-right: 2px;
+}
+@media (max-width: 680px) {
+  .tabs.classes button {
+    font-size: 12px;
+  }
+  .lesson {
+    grid-template-columns: 48px 1fr;
+  }
+  .lesson > :last-child {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .tree {
+    grid-template-columns: 16px repeat(4, 58px);
+    gap: 14px 4px;
+  }
+}
+@media (max-width: 940px) {
+  header .bag {
+    padding: 0 2px;
+  }
+}
+.floats .burn {
+  color: #ffa04e;
+}
+.floats .bleed {
+  color: #f0705a;
+}
+.meter.rage i {
+  background: linear-gradient(#e08a4a, #b04a22 48%, #8d3416 52%, #66220c);
+}
+.meter.energy i {
+  background: linear-gradient(#f0de7a, #c9a232 48%, #a5811f 52%, #775b12);
+}
+.marks .last {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px 1px 2px;
+  color: #d8c9a8;
+}
+.marks .last .art {
+  width: 18px;
+  height: 18px;
+  border-width: 1px;
+  border-radius: 2px;
+}
+.ally .marks {
+  flex-wrap: wrap;
+}

@@ -1,5 +1,6 @@
 // Which sound belongs to what. Nothing here plays anything, audio.js does that.
 import { goods } from './items.js'
+import { spells } from './spells.js'
 // How many recordings each effect has and how loud it is. All files are equally loud,
 // so the level alone sets the balance.
 export const effects = {
@@ -197,6 +198,10 @@ const strokes = {
   shoot: { go: 'launch', ahead: 0.1, land: 'weapon' },
   zap: { go: 'zap', ahead: 0.14, land: 'burst' },
   punch: { go: 'swing', ahead: 0.12, land: 'bash' },
+  volley: { go: 'launch', ahead: 0.1, land: 'weapon' },
+  flurry: { go: 'swing', ahead: 0.12, land: 'slice' },
+  stars: { go: 'zap', ahead: 0.3, land: 'burst' },
+  comet: { go: 'ignite', from: 0.2, land: 'blaze', more: 'crush' },
 }
 export function stroke(move, type) {
   const { go, land, ...rest } = strokes[move]
@@ -209,6 +214,23 @@ export function stroke(move, type) {
         ? landing[type] || (go === 'launch' ? 'arrow' : 'bash')
         : land,
   }
+}
+// What spells add to the attack they come with, by the first thing they do.
+const spice = {
+  taunt: 'horn',
+  wall: 'block',
+  stun: 'bash',
+  weaken: 'spark',
+  expose: 'spark',
+  rally: 'horn',
+  keen: 'spark',
+  fade: 'smoke',
+  mana: 'holy',
+}
+const wounds = { bleed: 'slice', burn: 'ignite', poison: 'poison' }
+export function savor(id) {
+  const [{ do: what, kind }] = spells[id].effects
+  return wounds[kind] || spice[what]
 }
 // All sounds of one round, in order. At is a time on the clock of the show, and
 // side the half of the field it comes from.
@@ -238,6 +260,8 @@ export function score(show, dungeon) {
       put(at, land, 1)
       if (more) put(at, more, 1)
     })
+    const extra = b.spell && savor(b.spell)
+    if (extra) put(b.start + 0.12, extra, -1, 1, 0.7)
     if (b.miss) put(b.hits.at(-1), 'miss', 1)
     else if (b.crit) put(b.hits.at(-1), 'crit', 1)
   }
@@ -250,13 +274,14 @@ export function score(show, dungeon) {
   let sick = -1
   for (const e of cues) {
     const { at, kind, i, n, absorbed = 0 } = e
-    if (kind === 'heal') put(at, 'heal', -1)
+    if (kind === 'heal' || (kind === 'boon' && e.do === 'hot')) put(at, 'heal', -1)
+    if (kind === 'stunned') put(at, 'miss', 1, 1, 0.7)
     if (kind === 'shield') put(at, 'ward', -1)
     if (kind === 'health' || kind === 'mana') put(at, 'drink', -1)
     if (kind === 'dodge') put(at, 'miss', -1)
     // Poison bites several at once, but one sound is enough.
-    if ((kind === 'poison' || kind === 'venom') && n && at > sick + 0.3)
-      put((sick = at), 'poison', kind === 'venom' ? 1 : -1)
+    if (['poison', 'venom', 'dot'].includes(kind) && n && at > sick + 0.3)
+      put((sick = at), 'poison', kind === 'poison' ? -1 : 1)
     if (kind === 'hit' || kind === 'crit') {
       if (!e.sweep) put(at, strike, -1)
       if (kind === 'crit') put(at, 'crit', -1)
@@ -282,7 +307,10 @@ export function kit(party, dungeon) {
   names.push('poison', 'drink', 'claw', 'slam', 'thud', 'earn', 'horn')
   const skills = ['leap', 'storm', 'pierce', 'hammer', 'fireball', 'vanish']
   const basics = { bow: 'shoot', gun: 'shoot', staff: 'zap', wand: 'zap' }
-  for (const { type, gear } of party) {
+  for (const { type, gear, spells: list = [] } of party) {
+    names.push(...list.map(savor).filter(Boolean))
+    if (list.length)
+      names.push(...'ignite blaze crush burst zap slice bow arrow'.split(' '))
     const weapon = goods[gear.weapon]?.type
     for (const move of [skills[type], basics[weapon] || 'swing']) {
       const { go, land, more = land } = stroke(move, weapon)
@@ -322,15 +350,16 @@ export const wear = (id) =>
   slots[goods[id]?.slot] || materials[goods[id]?.type] || 'leather'
 // Buttons that only work when they can do what they say, by their data-a name.
 const buttons = {
-  tap: 'manual haste graphics mute give all stack disenchant retreat',
-  page: 'filter choose select bids cancel',
-  bag: 'bag',
+  tap: 'manual haste graphics mute give all stack disenchant retreat sooner',
+  page: 'filter choose select bids cancel subject trainer',
+  bag: 'bag book',
   earn: 'dump labor',
-  pack: 'pack unpack',
+  pack: 'pack unpack ready unready',
   steps: 'dismiss',
   hire: 'hire',
-  learn: 'study',
-  rank: 'train',
+  learn: 'study learn',
+  rank: 'train talent',
+  shatter: 'untrain',
   repair: 'repair',
 }
 const clicks = Object.fromEntries(
@@ -362,6 +391,9 @@ const halls = {
   home: ['workshop', 'fire'],
   market: ['market', 'market'],
   portal: ['portal', 'night'],
+  vanguard: ['guild', 'forge'],
+  mystic: ['guild', 'cauldron'],
+  shadow: ['guild', 'fire'],
 }
 export function setting({ room, s }, playing) {
   const [tune, air] = halls[room]

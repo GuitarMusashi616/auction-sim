@@ -1,4 +1,4 @@
-import { picture } from './art.js'
+import { emblem, picture } from './art.js'
 import { display } from './world.js'
 import { choices, graphics, setGraphics } from './renderer.js'
 import { count, log } from './core.js'
@@ -95,6 +95,10 @@ import { areas } from './arenas.js'
 import { file, names, trait } from './creatures.js'
 import { load } from './load.js'
 import { migrate } from './saves.js'
+import { learn, ready, reset, sooner, spend, unready } from './mastery.js'
+import { school, teachers, wings } from './school.js'
+import { resourceOf, spells } from './spells.js'
+import { full } from './casting.js'
 import { setVolume as setSound, volume } from './audio.js'
 
 const key = 'ember-exchange-v3'
@@ -108,11 +112,14 @@ const $ = (q) => document.querySelector(q)
 const pages = [
   'Auction House',
   'Professions Hall',
+  'Class Hall',
   'Workshop',
   'Market Square',
   'Dungeons',
 ]
-const scenes = ['auction', 'trainers', 'home', 'market', 'portal']
+// Where each page is in the list above.
+const at = { auction: 0, trainers: 1, classes: 2, home: 3, market: 4, portal: 5 }
+const scenes = Object.keys(at)
 const faces = {
   auction: [
     [
@@ -177,8 +184,14 @@ const faces = {
       'Bring me your battered steel. I’ll have it fit for battle by sundown.',
     ],
   ],
+  ...Object.fromEntries(
+    wings.map(([room, , list]) => [
+      room,
+      list.map((type) => [teachers[type][0], classes[type].name]),
+    ]),
+  ),
 }
-let page = s.fight || s.report ? 4 : 0,
+let page = s.fight || s.report ? at.portal : at.auction,
   wing = 0,
   panel = s.report ? 'report' : '',
   npc = 0,
@@ -187,6 +200,9 @@ let page = s.fight || s.report ? 4 : 0,
   filter = 'Materials',
   selected = '',
   member = 0,
+  // The class on show at a trainer and in the spell book, and what is taught.
+  pupil = 0,
+  subject = 'spells',
   chosen = '',
   bidding = false,
   // The button waiting for a second click.
@@ -197,7 +213,12 @@ let page = s.fight || s.report ? 4 : 0,
   giving = null,
   where = '',
   timer
-const scene = () => (page === 1 && wing ? 'masters' : scenes[page])
+const scene = () =>
+  page === at.classes
+    ? wings[wing][0]
+    : page === at.trainers && wing
+      ? 'masters'
+      : scenes[page]
 // The rules finish a round before the screen shows it. This is the state on
 // screen: during a round being played back, on the way through the portal, and
 // while the party that made it home stands behind the report.
@@ -349,7 +370,7 @@ const crew = () =>
 function workshop() {
   const keys = Object.keys(s.skills)
   if (!keys.length)
-    return `<div class="dock">Your workshop awaits its first craft. ${btn('page', 'Visit Professions Hall', 1)}</div>`
+    return `<div class="dock">Your workshop awaits its first craft. ${btn('page', 'Visit Professions Hall', at.trainers)}</div>`
   return `<div class="benches">${join(keys, (k) => {
     const { rank, level } = s.skills[k]
     return btn(
@@ -360,13 +381,15 @@ function workshop() {
   })}</div>`
 }
 function world() {
-  const crafting = page === 1
+  const crafting = page === at.trainers
   const sub = crafting
     ? `<div class="dock">${btn('wing', 'Forge Hall', 0, false, !wing ? 'active' : '')}${btn('wing', 'Arcane Hall', 1, false, wing ? 'active' : '')}<span>${Object.keys(s.skills).length} / ${slots(s)} professions</span></div>`
-    : ''
+    : page === at.classes
+      ? `<div class="dock">${join(wings, ([, name], i) => btn('wing', name, i, false, wing === i ? 'active' : ''))}</div>`
+      : ''
   const content = faces[scene()]
     ? people() + sub
-    : page === 2
+    : page === at.home
       ? workshop()
       : seen().fight
         ? '<div class="arena"></div><div class="dock run"></div><div class="floats" aria-hidden="true"></div>'
@@ -377,17 +400,19 @@ function world() {
 const entry = () =>
   btn('enter', 'Enter', 0, !team(s).length, 'active') +
   '<small class="risk">Keep loot and coins. Defeat costs gear and supplies.</small>'
+const { trainer, book, loadout, gains, about } = school({ btn, coins, join, title })
 function dialogue() {
+  if (page === at.classes) return trainer(s, pupil, subject, asking)
   const [name, role, text] = faces[scene()][npc]
   let options
-  if (page === 0)
+  if (page === at.auction)
     options =
       action('panel', 'Browse the auction house', 'browse') +
       action('panel', 'List a lot for sale', 'sell')
-  if (page === 3)
+  if (page === at.market)
     options =
       action('panel', 'Show me your wares', 'shop') + (npc ? repairs() : '')
-  if (page === 1) {
+  if (page === at.trainers) {
     const skill = s.skills[j],
       rank = skill ? skill.rank + 1 : 0
     const locked = !skill && Object.keys(s.skills).length >= slots(s)
@@ -416,7 +441,7 @@ function dialogue() {
         '</small>' +
         options +
         action('panel', 'Teach me a recipe', 'lessons') +
-        action('page', 'Visit workshop', 2)
+        action('page', 'Visit workshop', at.home)
   }
   return (
     title(name) +
@@ -820,6 +845,7 @@ function gear() {
     '<div class="grid worn">' +
     join(places, slot) +
     '</div>' +
+    loadout(s, member) +
     title('Backpack') +
     '<small>Personal potions are used before shared supplies.</small>' +
     (grid(usable) || '<p>Nothing to equip.</p>') +
@@ -860,7 +886,7 @@ function battle() {
       : no
         ? `<span class="why">${no}</span>`
         : `<button class="give ${slot}" data-a="give" data-v="${i}" aria-label="Give ${goods[giving.id].name} to ${classes[m.type].name}"></button>`
-    return `<div class="ally${no ? ' refuses' : ''}">${portrait(m)}<div><b>${classes[m.type].name}</b><div class="threat" title="Threat"><small>${roleOf(m)}</small><span><i></i></span></div>${meter()}${stats(m).mana ? meter('mana') : ''}${doses && `<div class="doses"${giving ? ' inert' : ''}>${doses}</div>`}</div><p class="marks"></p>${give}</div>`
+    return `<div class="ally${no ? ' refuses' : ''}">${portrait(m)}<div><b>${classes[m.type].name}</b><div class="threat" title="Threat"><small>${roleOf(m)}</small><span><i></i></span></div>${meter()}${stats(m).mana ? meter('mana') : m.force != null ? meter(resourceOf(m)) : ''}${doses && `<div class="doses"${giving ? ' inert' : ''}>${doses}</div>`}</div><p class="marks"></p>${give}</div>`
   }
   const steps = join([1, 2, 3, '☠'], (n, i) => {
     const state = i < f.wave || (f.camp && i === f.wave) ? 'done' : ''
@@ -914,6 +940,13 @@ function escape() {
 const marks = ({ shield, poison }) =>
   (shield > 0 ? `<em class="shield">${shield}</em>` : '') +
   (poison > 0 ? `<em class="venom">${poison}</em>` : '')
+// Spells that still work on someone, with the rounds they have left.
+const lasting = (list = []) =>
+  join(
+    list.filter((e, i) => list.findIndex((o) => o.spell === e.spell) === i),
+    ({ spell, rounds }) =>
+      `<em class="last" title="${spells[spell].name}">${emblem(spell)}${rounds}</em>`,
+  )
 function fill(el, n, max) {
   const width = Math.max(0, Math.min(100, (100 * n) / max)) + '%'
   // The pale bar behind follows more slowly and shows what was just lost.
@@ -940,13 +973,14 @@ function gauges() {
       )
     const [life, mana] = el.querySelectorAll('.meter')
     fill(life, m.hp && Math.min(max.health, m.hp + extra('health')), max.health)
-    if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
+    if (mana && m.force != null) fill(mana, m.force, full)
+    else if (mana) fill(mana, Math.min(max.mana, m.mana + extra('mana')), max.mana)
     const target = !f.camp && f.hp > 0 && m.hp > 0 && f.focus === i
     const rest = m.hp && s.fight ? cooldown(team(s)[i]) : 0
     draw(
       el.querySelector('.marks'),
       (target ? '<em class="aim">Target</em>' : '') +
-        (m.hp ? marks(m) : '') +
+        (m.hp ? marks(m) + lasting(m.boons) : '') +
         (rest ? `<em class="rest" title="Rounds until the next potion">${rest}</em>` : ''),
     )
     el.querySelector('.threat i').style.width =
@@ -958,7 +992,7 @@ function gauges() {
   const foe = $('.foe')
   if (f.camp || !foe) return
   fill(foe.querySelector('.enemy'), f.hp, f.max)
-  draw(foe.querySelector('.marks'), f.hp ? marks(f) : '')
+  draw(foe.querySelector('.marks'), f.hp ? marks(f) + lasting(f.banes) : '')
   foe.classList.toggle('dead', !f.hp)
   foe.classList.toggle('acting', !!turn?.foe)
 }
@@ -973,6 +1007,7 @@ function report() {
           : '') +
         part('Loot', loot) +
         coins(gold) +
+        gains(s.report) +
         part('Damaged gear', gear) +
         (gear.length
           ? '<small>Tarn or your forge can repair it.</small>'
@@ -985,6 +1020,7 @@ function report() {
         part('Supplies lost', belt) +
         part('Loot kept', loot) +
         (gold ? coins(gold) : '') +
+        gains(s.report) +
         again
 }
 const again = `<div class="tabs">${btn('panel', 'Recruit', 'hire')}${btn('panel', 'Choose dungeon', 'map')}</div>`
@@ -1001,6 +1037,7 @@ const panels = {
   pack: larder,
   repair: workbench,
   disenchant: altar,
+  book: () => book(s, pupil),
   report,
   map: () =>
     title('Choose a dungeon') +
@@ -1051,7 +1088,7 @@ const panels = {
     ) +
     btn('mute', volume.mute ? 'Unmute' : 'Mute') +
     title('Emberfall') +
-    '<p>1–5 travel · B backpack · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p>' +
+    '<p>1–6 travel · B backpack · S spell book · Right click or Esc to go back</p><p>Four crafts or a dungeon clear unlock another trade.</p><p>Hire three, equip them, pack supplies. Eat at camp. Each kill earns loot and coins, even on defeat. Win to recover damaged gear and unused supplies. A hearthstone does the same from any camp.</p><p>Enchanters disenchant gear at the runic altar for the essences in every enchant.</p><p>Bring a tank, a healer and damage. Enemies attack whoever has the most threat. The bar on each card shows how close a member is to becoming the target.</p><p>Classes gain levels as their recruits fight. Trainers in the Class Hall teach spells and talents for them. Recruits use their spells on their own, the first slot first.</p>' +
     btn('reset', 'Start over'),
 }
 // Replaces only what changed, so buttons survive the rounds of a fight.
@@ -1067,16 +1104,20 @@ function heading() {
   draw(
     $('header'),
     '<div class="brand">' +
-      picture(['bank', 'castle', 'anvil', 'stall', 'portal'][page]) +
+      (page === at.classes
+        ? emblem('academy')
+        : picture(['bank', 'castle', '', 'anvil', 'stall', 'portal'][page])) +
       '<div><small>Emberfall</small><h1>' +
       (seen().fight ? dungeons[s.dungeon].name : pages[page]) +
       '</h1></div></div>' +
       wallet() +
       btn('mute', speaker(volume.mute), 1, false, 'mute') +
-      btn('guide', 'Menu') +
-      btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag'),
+      btn('book', emblem('spellbook') + '<span>Spells</span>', pupil, false, 'bag book') +
+      btn('bag', picture('bag') + '<span>Backpack</span>', 0, false, 'bag') +
+      btn('guide', 'Menu'),
   )
-  $('.bag').setAttribute('aria-label', 'Backpack')
+  $('.bag:not(.book)').setAttribute('aria-label', 'Backpack')
+  $('.book').setAttribute('aria-label', 'Spell book')
   $('.mute').setAttribute('aria-label', volume.mute ? 'Unmute' : 'Mute')
 }
 function render(keep = false) {
@@ -1094,7 +1135,7 @@ function render(keep = false) {
     (id
       ? '#' + id
       : dataset?.a &&
-        !classList.contains('tile') &&
+        (!classList.contains('tile') || classList.contains('spell')) &&
         // Recruits have a button in the hall and others in the panel.
         `${document.activeElement.closest('.window') ? '.window ' : ''}[data-a="${dataset.a}"][data-v="${dataset.v}"]`)
   const top = $('.window')?.scrollTop || 0
@@ -1167,7 +1208,7 @@ function back() {
   else if (panel === 'sell' && selected) selected = ''
   else if (trail.length) {
     const prev = trail.pop()
-    ;({ page, panel, filter, chosen, selected, wing, npc, j, member } = prev)
+    ;({ page, panel, filter, chosen, selected, wing, npc, j, member, pupil } = prev)
   } else panel = ''
   tip.hidden = true
   render()
@@ -1213,6 +1254,8 @@ document.addEventListener('click', (e) => {
       'filter',
       'map',
       'page',
+      'book',
+      'trainer',
     ].includes(a)
   ) {
     const repeated =
@@ -1221,6 +1264,7 @@ document.addEventListener('click', (e) => {
       (a === 'filter' && filter === v && panel === 'browse' && !chosen) ||
       (a === 'guide' && panel === 'guide') ||
       (a === 'gear' && panel === 'gear') ||
+      (a === 'book' && panel === 'book') ||
       (a === 'panel' && panel === v)
     if (!repeated)
       trail.push({
@@ -1233,6 +1277,7 @@ document.addEventListener('click', (e) => {
         npc,
         j,
         member,
+        pupil,
       })
     if (a === 'filter' || a === 'panel' || a === 'page') chosen = selected = ''
   }
@@ -1272,9 +1317,29 @@ document.addEventListener('click', (e) => {
   } else if (a === 'wing') wing = n
   else if (a === 'talk') {
     npc = n
-    if (page === 1) j = jobs.indexOf(faces[scene()][n][1])
+    if (page === at.trainers) j = jobs.indexOf(faces[scene()][n][1])
+    if (page === at.classes) pupil = wings[wing][2][n]
     panel = 'talk'
   } else if (a === 'panel') panel = v
+  else if (a === 'book') {
+    pupil = n
+    panel = 'book'
+  } else if (a === 'trainer') {
+    pupil = n
+    page = at.classes
+    wing = wings.findIndex(([, , list]) => list.includes(n))
+    npc = wings[wing][2].indexOf(n)
+    panel = 'talk'
+  } else if (a === 'subject') subject = v
+  else if (a === 'learn') msg = learn(s, v)
+  else if (a === 'talent') msg = spend(s, v)
+  else if (a === 'untrain') {
+    if (sure) msg = reset(s, n)
+    else asking = a + v
+  } else if (a === 'ready')
+    (team(s)[member].spells?.includes(v) ? unready : ready)(s, member, v)
+  else if (a === 'unready') unready(s, member, v)
+  else if (a === 'sooner') sooner(s, member, v)
   else if (a === 'train') msg = train(s, j)
   else if (a === 'study') msg = study(s, v)
   else if (a === 'bench') {
@@ -1361,7 +1426,7 @@ document.addEventListener('keydown', (e) => {
     !e.altKey &&
     !e.metaKey &&
     e.target.tagName !== 'INPUT' &&
-    /^[1-5]$/.test(e.key)
+    /^[1-6]$/.test(e.key)
   )
     document.querySelectorAll('nav button')[Number(e.key) - 1].click()
   if (e.key === 'Escape') back()
@@ -1371,7 +1436,9 @@ document.addEventListener('keydown', (e) => {
     !e.metaKey &&
     e.target.tagName !== 'INPUT'
   )
-    $('.bag').click()
+    $('.bag:not(.book)').click()
+  if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== 'INPUT')
+    panel === 'book' ? back() : $('.book').click()
 })
 setInterval(() => {
   if (!s.cast) return
@@ -1563,16 +1630,17 @@ function inspect(e) {
     tip.hidden = true
     return
   }
-  const { item: id, hint } = el.dataset
-  tip.innerHTML =
-    named(id) +
-    '<small>' +
-    kindOf(id) +
-    '</small>' +
-    (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
-    // Damaged gear cannot be sold before it is repaired.
-    (el.closest('.damaged') ? '' : appraise(id)) +
-    (hint ? '<small>' + hint + '</small>' : '')
+  const { item: id, hint, spell } = el.dataset
+  tip.innerHTML = spell
+    ? about(el.dataset, s, panel === 'gear' && team(s)[member])
+    : named(id) +
+      '<small>' +
+      kindOf(id) +
+      '</small>' +
+      (goods[id].stats ? compare(id) : '<small>' + describe(id) + '</small>') +
+      // Damaged gear cannot be sold before it is repaired.
+      (el.closest('.damaged') ? '' : appraise(id)) +
+      (hint ? '<small>' + hint + '</small>' : '')
   tip.hidden = false
   const r = el.getBoundingClientRect()
   tip.style.left =
@@ -1592,6 +1660,12 @@ for (const name of ['pointerover', 'focusin'])
   document.addEventListener(name, inspect)
 for (const name of ['pointerout', 'focusout', 'click', 'scroll'])
   document.addEventListener(name, () => (tip.hidden = true), true)
+// A tap has no hover, so spells and talents explain themselves after a click too.
+document.addEventListener('click', (e) => {
+  const id = e.target.closest('.spell')?.dataset.spell
+  const el = id && $(`.window [data-spell="${id}"]`)
+  if (el) inspect({ target: el })
+})
 
 document.addEventListener('input', ({ target }) => {
   if (target.id === 'amount') tally()

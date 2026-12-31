@@ -21,6 +21,7 @@ import { classes, goods, ids, weapons } from './items.js'
 import { dungeons, foeFor } from './dungeons.js'
 import { perform } from './playback.js'
 import { jobs } from './crafts.js'
+import { wings } from './school.js'
 
 const files = [
   ...Object.keys(effects).flatMap((name) =>
@@ -48,6 +49,7 @@ test('every place, camp, fight and ending has music and ambience', () => {
     return tune
   }
   const halls = ['auction', 'trainers', 'masters', 'home', 'market', 'portal']
+  for (const [room] of wings) heard({ room, s: { fight: null } })
   const tunes = halls.map((room) => heard({ room, s: { fight: null } }))
   // Both professions halls belong to one place.
   assert.equal(new Set(tunes).size, 5)
@@ -74,7 +76,7 @@ test('every item, profession, move and button has a sound that exists', () => {
   assert.equal(wear('plate_0'), 'metal')
   for (const j of jobs.keys())
     for (const part of ['craft-', 'made-']) assert.ok(effects[part + j])
-  const moves = 'leap storm pierce hammer fireball vanish swing stab shoot zap punch'
+  const moves = 'leap storm pierce hammer fireball vanish swing stab shoot zap punch volley flurry stars comet'
   for (const move of moves.split(' '))
     for (const type of [undefined, ...Object.keys(weapons)]) {
       const { go, land, more = land } = stroke(move, type)

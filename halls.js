@@ -1,9 +1,12 @@
-// The five trading halls and the characters who work there. The rooms themselves are
+// The trading halls, the class hall and the characters who work there. The rooms themselves are
 // modeled and lit in models/halls_*.py, with their lamps and flames.
 import * as T from './assets/engine.js'
 import { accent, glow, group, piece, shadow, stage, stain } from './models.js'
 import { interactive, light, place, sky, updates, view } from './scene.js'
 import { figure } from './figures.js'
+import { goods } from './items.js'
+import { piece as arm } from './gear.js'
+import { outfitFor } from './wardrobe.js'
 // Files each place loads when the player goes there.
 export const needs = {
   auction: ['halls_auction'],
@@ -12,6 +15,14 @@ export const needs = {
   home: ['halls_workshop', 'halls_stations'],
   market: ['halls_market'],
   portal: ['halls_gate'],
+  vanguard: ['halls_guild', 'halls_classes'],
+  mystic: ['halls_guild', 'halls_classes', 'halls_stations'],
+  shadow: ['halls_guild', 'halls_classes'],
+}
+// Gear by kind and rank, as recruits wear it.
+function wearing(list, weaponRune) {
+  const gear = Object.fromEntries(list.split(' ').map((id) => [goods[id].slot, id]))
+  return weaponRune ? { ...gear, weaponRune } : gear
 }
 const merchant = {
   auction: [
@@ -33,6 +44,19 @@ const merchant = {
     ['elf', 'robe', '3c763e', ''],
     ['troll', 'plate', '793330', 'Sword'],
   ],
+  // The trainers are heroes in the best gear of their class.
+  vanguard: [
+    outfitFor({ type: 0, gear: wearing('axe_4 plate_4 bracers_4 cloak_2', 'ember_4') }),
+    outfitFor({ type: 3, gear: wearing('mace_3 plate_3 bracers_3 cloak_3') }),
+  ],
+  mystic: [
+    outfitFor({ type: 4, gear: wearing('staff_4 robe_3 cuffs_3 cloak_3') }),
+    outfitFor({ type: 1, gear: wearing('staff_2 robe_2 hood_1 cuffs_2 ward_4') }),
+  ],
+  shadow: [
+    outfitFor({ type: 2, gear: wearing('bow_4 jerkin_3 bands_3 cloak_1') }),
+    outfitFor({ type: 5, gear: wearing('dagger_4 jerkin_4 hood_4 bands_4', 'venom_4') }),
+  ],
 }
 // Craft stations by profession, and the professions taught in each hall.
 const stations = ['Kettle', 'Anvil', 'Gears', 'Loom', 'Retort', 'Altar', 'Rack']
@@ -43,6 +67,9 @@ const halls = { trainers: [0, 1, 2, 6], masters: [3, 4, 5] }
 const wings = {
   trainers: { light: 0x4f9bff, glass: ['#3f93ff', '#1f3fb8', '#ffcf86'] },
   masters: { light: 0x9a5cff, glass: ['#a878ff', '#4a24b0', '#ff9fd0'] },
+  vanguard: { light: 0xff7a3c, glass: ['#e0562c', '#8f1f1a', '#ffd48a'] },
+  mystic: { light: 0x5cc0e8, glass: ['#58b8dc', '#2f5f9c', '#e6f3d0'] },
+  shadow: { light: 0x74b06a, glass: ['#5f9c62', '#1f4a44', '#e8c878'] },
 }
 function guild(room) {
   const { light: color, glass } = wings[room]
@@ -50,12 +77,58 @@ function guild(room) {
   accent.value.set(color)
   stain(glass)
   light(0, 3.1, -3.7, color, 5, 6)
-  halls[room].forEach((j, i, { length }) => {
+  furnish(room)
+  halls[room]?.forEach((j, i, { length }) => {
     const x = (i - (length - 1) / 2) * (length > 3 ? 1.5 : 1.64)
     const size = length > 3 ? 0.72 : 0.79
     station(j, group(x, 0, 0.93, size))
     shadow(stage, x, 0.02, 0.93, 1.5, 1.04)
   })
+}
+// What stands around the trainers: model, place, turn and size.
+const furniture = {
+  vanguard: [
+    ['Arms', 0, -1.55, 0, 1.12],
+    ['Pell', -2.62, -0.35, 0.45, 1],
+    ['Pell', 2.7, -0.75, -0.5, 1],
+  ],
+  mystic: [
+    ['Tomes', -2.62, -0.55, 0.42, 1.05],
+    ['Lectern', -0.1, -0.75, 0.15, 1],
+    ['Totem', 2.62, -0.45, -0.35, 1.12],
+  ],
+  shadow: [
+    ['Butt', -2.6, -0.55, 0.45, 1.08],
+    ['Arms', 0, -1.55, 0, 1.05],
+    ['Stash', 2.45, -0.45, -0.4, 1.02],
+  ],
+}
+// Real weapons on the rack, from left to right.
+const armory = {
+  vanguard: ['sword_4', 'axe_3', 'mace_2', 'sword_2', 'mace_4', 'axe_1'],
+  shadow: ['bow_2', 'dagger_3', 'bow_3', 'sword_1', 'dagger_2', 'bow_1'],
+}
+function furnish(room) {
+  for (const [name, x, z, turned, size] of furniture[room] || []) {
+    const base = place(name, x, 0, z, size)
+    base.rotation.y = turned
+    shadow(stage, x, 0.021, z, 1.7 * size, 1.1 * size)
+    if (name !== 'Arms') continue
+    armory[room].forEach((id, i) => {
+      const hold = arm(id, base)
+      if (!hold) return
+      // Points up, with the pommel on the lower beam and the flat to the front.
+      const box = new T.Box3().setFromObject(hold.children[0])
+      const tall = box.max.y - box.min.y,
+        fit = Math.min(1, 1.2 / tall)
+      hold.scale.setScalar(fit)
+      hold.rotation.set(-0.16, Math.PI / 2, 0, 'XYZ')
+      hold.position.set(-0.7 + i * 0.28, 0.27, 0.2)
+      hold.updateWorldMatrix(true, true)
+      const low = new T.Box3().setFromObject(hold).min.y
+      hold.position.y += (0.25 * size - low) / size
+    })
+  }
 }
 // Masters keep a floating crystal over their station. The altar always has one.
 function station(j, root, rank = 0) {
@@ -133,7 +206,8 @@ function residents(room) {
   const list = merchant[room]
   // Soft light from the viewer's side keeps faces readable in warm rooms.
   if (room !== 'market') light(0, 2.35, room === 'auction' ? 3.3 : 3.7, 0xffe6cc, room === 'auction' ? 13 : 17, 7.5)
-  const gap = [0, 0, 2.18, 1.69, 1.5][list.length]
+  // Class trainers have no counter in front of them and stand further apart.
+  const gap = furniture[room] ? 2.5 : [0, 0, 2.18, 1.69, 1.5][list.length]
   list.forEach((def, i) => {
     const x = (i - (list.length - 1) / 2) * gap
     // Goblins stand on a step to look over the counter.

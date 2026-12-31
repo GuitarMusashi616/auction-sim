@@ -56,6 +56,9 @@ const atmosphere = {
   home: 'hall',
   trainers: 'forge',
   masters: 'arcane',
+  vanguard: 'forge',
+  mystic: 'arcane',
+  shadow: 'hall',
   market: 'day',
   portal: 'night',
 }
@@ -109,7 +112,7 @@ function build() {
     light(1.37, 2.55, -1.12, 0x85baff, 3.17, 4.9)
   }
   // Slowly drifting embers catch the light close to the fire or portal.
-  if (outside || room === 'home' || room === 'trainers') {
+  if (outside || room === 'home' || room === 'trainers' || room === 'vanguard') {
     for (let i = 0; i < 22; i++) {
       const ember = glow(
         stage,

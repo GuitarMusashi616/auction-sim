@@ -5,6 +5,7 @@ import { dungeons } from './dungeons.js'
 import { rerollCost } from './party.js'
 import { start, startingGold, price, quoteUnits } from './town.js'
 import { kits, plain, sample } from './simulate.js'
+import { spells, spellsOf } from './spells.js'
 
 // Seeded, so a failure always means that a rule or number changed.
 const runs = 1000
@@ -54,6 +55,47 @@ test('win rates stay within the balance targets of every dungeon', () => {
         `${dungeons[d].name}, ${party}: ${rate}`,
       )
     }
+})
+// The class levels a player has at about the middle of their time in a dungeon, with
+// random spells and talents of those open by then.
+const levels = [2, 5, 8, 11, 14, 17]
+const learned = dungeons.map(({ rank }, d) =>
+  [2, 1, 0].map((tier) =>
+    sample(runs, d, tier, { kit: kits[rank], lore: { level: levels[d] } }),
+  ),
+)
+test('spells and talents are a clear but bounded advantage', () => {
+  const gains = learned.map((list, d) =>
+    list.map(({ rate }, i) => rate - results[d][['high', 'middle', 'low'][i]].rate),
+  )
+  for (const [d, [high, middle, low]] of gains.entries()) {
+    const label = dungeons[d].name + ': ' + gains[d]
+    assert.ok(high > 0.03 && high < 0.24, label)
+    // Closer fights feel the difference more.
+    assert.ok(middle > 0.03 && middle < 0.34, label)
+    assert.ok(low > -0.01 && low < 0.36, label)
+    // Even a learned party loses now and then.
+    assert.ok(learned[d][0].rate < 0.95, label)
+  }
+  const mean = gains.reduce((n, [high]) => n + high, 0) / gains.length
+  assert.ok(mean > 0.1 && mean < 0.2, mean)
+})
+test('no spell is a must and none does harm', () => {
+  const none = Object.fromEntries(classes.map((_, type) => [type, []]))
+  const mates = { tank: [1, 4], healer: [0, 4], damage: [0, 1] }
+  const rate = (type, list) =>
+    sample(runs, 5, 2, {
+      kit: kits[4],
+      types: [type, ...mates[classes[type].duty]],
+      lore: { level: 17, talents: null, spells: { ...none, [type]: list } },
+    }).rate
+  for (const type of classes.keys()) {
+    const base = rate(type, [])
+    for (const id of spellsOf(type)) {
+      const gain = rate(type, [id]) - base
+      assert.ok(gain > -0.05 && gain < 0.15, spells[id].name + ' ' + gain)
+    }
+  }
 })
 test('underpowered parties fall at different points', () => {
   for (const [d, { middle, low }] of results.entries()) {
