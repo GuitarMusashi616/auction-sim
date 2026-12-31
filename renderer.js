@@ -758,7 +758,8 @@ export function surround(kind) {
   )
   const room = new T.Scene().add(dome)
   const maker = new T.PMREMGenerator(renderer)
-  const { texture } = maker.fromScene(room, 0.02, 0.1, 30)
+  // A quarter of the memory is enough for lamps this soft.
+  const { texture } = maker.fromScene(room, 0.02, 0.1, 30, { size: handheld ? 128 : 256 })
   maker.dispose()
   dome.geometry.dispose()
   dome.material.dispose()

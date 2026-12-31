@@ -489,6 +489,8 @@ async function start() {
     easel.clear()
     posing.clear()
     signature = null
+    // Whatever is on the stage has lost its pictures, so the last frame stays.
+    fresh = true
     sync()
   })
   camera.position.set(0, 2, 5)

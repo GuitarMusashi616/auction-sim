@@ -218,9 +218,18 @@ function trim(stage) {
     if (ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld).radius < 0.11) o.castShadow = false
   })
 }
+// Every pixel of every surface works out every lamp. Four are enough on a small screen, and
+// an equal number lets more places share their shaders. The strongest stay, and so does the
+// one of the spells, which is still dark.
+function lamps(stage) {
+  const all = stage.children.filter((o) => o.isPointLight)
+  const reach = (o) => (o.intensity ? o.intensity * o.distance : Infinity)
+  for (const o of all.sort((a, b) => reach(b) - reach(a)).slice(4)) stage.remove(o)
+}
 export function fold(stage) {
   stencils.clear()
   stage.onBeforeRender = () => {}
+  lamps(stage)
   stage.updateMatrixWorld(true)
   halls(stage)
   cards(stage)

@@ -103,13 +103,15 @@ export function release({ source }) {
   source.data = null
 }
 // Paints and surfaces marked as kept serve several places.
-function free(object, spare) {
+function free(object, name, spare) {
   object.traverse((o) => {
     o.geometry?.dispose()
     o.skeleton?.dispose()
     for (const m of [o.material].flat()) {
       if (!m) continue
-      for (const value of Object.values(m)) if (value?.isTexture && !value.userData.kept) value.dispose()
+      // People wear paint from other files, which stay.
+      const foreign = ({ source }) => spare && origins.get(source) !== name
+      for (const value of Object.values(m)) if (value?.isTexture && !value.userData.kept && !foreign(value)) value.dispose()
       // Without its last material a shader would have to be compiled again.
       if (!m.userData.kept && !spare) m.dispose()
     }
@@ -142,7 +144,7 @@ export function keep(names) {
   )
   if (handheld) gone.push(...leaving(names))
   for (const name of gone) {
-    free(files.get(name).scene, roaming.test(name))
+    free(files.get(name).scene, name, roaming.test(name))
     if (held.has(name)) continue
     files.delete(name)
     pending.delete(name)

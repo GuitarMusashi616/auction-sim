@@ -65,6 +65,7 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 | Dungeon areas | `arenas.js`, `areas/`, `models/area_*.py` |
 | Fights and portal | `playback.js`, `battle.js`, `moves.js`, `charms.js`, `effects.js`, `portal.js` |
 | Halls and renderer | `halls.js`, `world.js`, `renderer.js`, `scene.js`, `load.js`, `models.js`, `models/halls*.py` |
+| Phones | `device.js`, `pace.js`, `fold.js` |
 
 ## Renderer
 
@@ -76,3 +77,11 @@ Sockets carry scale. Gear is modeled for a head 0.20 wide, 0.25 deep and 0.27 ta
 - Any light with `castShadow` gets its map size from the graphics setting. `shadow.radius` scales the softness.
 - See-through and cut-out materials take no occlusion. Set `userData.airy` on other meshes to leave them out.
 - `share('halls_surfaces')` in `load.js` names a file that every scene waits for. Files in `needs` load on arrival and are freed on leaving. Pass anything else made for one scene to `own()` in `scene.js`.
+
+## Phones
+
+- `renderer.js` has levels of its own for phones. Automatic follows `pace.js`, which only knows frame times and is tested with made-up phones. It mostly changes how much of the target is drawn, so use `target.viewport` instead of the size of the target in shaders.
+- `fold.js` joins the pieces of a hall after the scene is built. Set `userData.moves` on a piece that moves. Halos, flames and the dark patches under people are drawn together, and follow their originals.
+- At most four point lights remain, the strongest ones.
+- Pictures are reduced on loading and leave main memory once they are on the graphics card. Files of people are freed when they were not needed for a while, so ask `loaded()` for them each time instead of holding on to their pictures.
+- `tools/count.mjs` counts draw calls, triangles, passes and memory of a frame.
