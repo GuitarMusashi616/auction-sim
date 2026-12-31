@@ -234,7 +234,7 @@ export function setGraphics(choice) {
   } catch {}
   if (!renderer) return
   scale = 1
-  slow = 0
+  rest()
   apply(choice === 'auto' ? starting() : choice)
 }
 // Browsers without a graphics card draw on the processor. They start at the bottom.
@@ -244,20 +244,32 @@ function starting() {
   const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
   return /swiftshader|llvmpipe|software|basic render/i.test(name) ? 'low' : 'high'
 }
-let slow = 0,
-  settle = 0
-// On automatic, slow frames lower the level first and the resolution after that.
-// Changing scenes and hidden tabs do not count.
-export const rest = () => (settle = performance.now() + 1200)
+let settle = 0,
+  spent = 0,
+  strikes = 0,
+  times = []
+// On automatic, slow frames lower the level first and the resolution after that. It
+// never goes up again by itself, so the picture cannot flicker between levels. Changing
+// scenes and hidden tabs do not count.
+export const rest = (ms = 1200) => {
+  settle = performance.now() + ms
+  spent = strikes = times.length = 0
+}
 export function pace(ms, elapsed) {
   if (graphics.choice !== 'auto' || document.hidden || ms < settle) return
+  spent += elapsed
+  times.push(elapsed)
+  if (spent < 800 || times.length < 5) return
+  // The middle one of about a second of frames, so that a single hitch changes nothing.
+  const usual = times.sort((a, b) => a - b)[times.length >> 1]
+  spent = times.length = 0
   const limit = graphics.level === 'high' ? 24 : graphics.level === 'medium' ? 30 : 50
-  slow = elapsed > limit ? slow + (elapsed > 50 ? 3 : 1) : Math.max(0, slow - 1)
-  if (slow < 60) return
-  slow = 0
-  settle = ms + 1500
-  const next = order[order.indexOf(graphics.level) + 1]
-  if (next) apply(next)
+  const crawling = usual > limit * 2.5
+  strikes = usual > limit ? strikes + 1 : 0
+  if (strikes < 2 && !crawling) return
+  rest()
+  const next = crawling ? 'low' : order[order.indexOf(graphics.level) + 1]
+  if (next && next !== graphics.level) apply(next)
   else if (scale > 0.61) {
     scale *= 0.77
     resize()
